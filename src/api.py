@@ -8,6 +8,7 @@ import threading
 import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from prompt_guard import REFUSAL, reserved_markers, suspicious_request
 
 MAX_BODY_BYTES=16*1024
 MAX_PROMPT_CHARS=4096
@@ -31,7 +32,7 @@ def validate_generation(result):
     content=result.content
     if not isinstance(content,str) or not content.strip() or len(content)>MAX_RESPONSE_CHARS:
         raise ValueError("Empty or oversized generation")
-    if CONTROL.search(content) or EMOJI.search(content):
+    if CONTROL.search(content) or reserved_markers(content) or EMOJI.search(content):
         raise ValueError("Invalid generation content")
     try: content.encode("utf-8")
     except UnicodeError as exc: raise ValueError("Invalid generation Unicode") from exc
@@ -70,7 +71,7 @@ def validate_payload(raw):
     if set(msg)!={"role","content"} or msg["role"]!="user":
         raise BadInput("only user message accepted")
     prompt=msg["content"]
-    if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT_CHARS or CONTROL.search(prompt):
+    if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT_CHARS or CONTROL.search(prompt) or reserved_markers(prompt):
         raise BadInput("invalid prompt")
     # JSON escapes can produce unpaired surrogates. Reject before tokenization.
     try:
@@ -192,6 +193,10 @@ class Handler(BaseHTTPRequestHandler):
             prompt,maximum=validate_payload(raw)
         except BadInput:
             self.reply(400,{"error":"invalid_request"})
+            return
+        if suspicious_request(prompt):
+            self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
+                            "choices":[{"index":0,"message":{"role":"assistant","content":REFUSAL},"finish_reason":"stop"}]})
             return
         if not self.server.model_slot.acquire(blocking=False):
             self.reply(503,{"error":"model_busy"})

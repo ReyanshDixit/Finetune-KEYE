@@ -29,7 +29,13 @@ case "${1:-}" in
       --security-opt=no-new-privileges --cap-drop=ALL --user "$(id -u):$(id -g)" \
       -e ASSISTANT_API_KEY -e ASSISTANT_WEB_SEARCH -e ASSISTANT_DOCKER_LOCAL_ONLY=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
       -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_DISABLE_TELEMETRY=1 \
-      -p 127.0.0.1:8089:8089 -v "$PWD:/work:ro" -w /work "$image" python src/api.py --host 0.0.0.0
+      -p 127.0.0.1:8089:8089 \
+      -v "$PWD/src:/work/src:ro" \
+      -v "$PWD/artifacts/base:/work/artifacts/base:ro" \
+      -v "$PWD/artifacts/adapter:/work/artifacts/adapter:ro" \
+      -v "$PWD/reports/base-model.json:/work/reports/base-model.json:ro" \
+      -v "$PWD/reports/training.json:/work/reports/training.json:ro" \
+      -w /work "$image" python src/api.py --host 0.0.0.0
     ;;
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
