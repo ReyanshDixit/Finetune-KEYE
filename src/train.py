@@ -81,6 +81,8 @@ def train(epochs, threads):
                 print(f"epoch={epoch+1} step={step} loss={loss.item():.4f}", flush=True)
     after = loss_on(model, tok, val)
     ADAPTER.mkdir(parents=True, exist_ok=True)
+    model.peft_config["default"].base_model_name_or_path = BASE_ID
+    model.peft_config["default"].revision = REVISION
     model.save_pretrained(str(ADAPTER), safe_serialization=True)
     weights = ADAPTER / "adapter_model.safetensors"
     if not weights.is_file():

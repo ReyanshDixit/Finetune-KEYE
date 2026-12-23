@@ -18,8 +18,9 @@ case "${1:-}" in
   train) run none python src/train.py --epochs "${2:-2}" ;;
   evaluate) run none python src/evaluate.py ;;
   golden) run none python src/evaluate.py --golden ;;
+  baselines) run none python src/baselines.py --epochs "${2:-15}" ;;
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|chat PROMPT|audit|versions}"; exit 2 ;;
 esac

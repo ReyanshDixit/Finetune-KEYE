@@ -27,6 +27,10 @@ Requires Docker Desktop and Python 3 for dataset preparation.
 
 The first download is a pinned public model snapshot; no Hugging Face login is required. Training/evaluation are offline after download. The base weights remain local and are ignored by Git; the small safetensors adapter and measured reports are stored separately.
 
+## Neural network experiments
+
+[Architecture and training workflow](docs/DEEP_LEARNING.md) explains the separate CNN and GRU/RNN intent baselines alongside the causal Transformer LoRA. Run `./run.sh baselines 15` to train and evaluate them.
+
 ## Data and evaluation
 
 See [Dataset card](docs/DATASET_CARD.md) for provenance, all categories, cleaning rules, requirements mapping and the separate golden candidate evaluation.
