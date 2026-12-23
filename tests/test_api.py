@@ -92,7 +92,8 @@ class APITests(unittest.TestCase):
         status,response=self.request(payload={**PAYLOAD,"messages":[{"role":"user","content":"fail"}]})
         self.assertEqual(status,503)
         self.assertEqual(response["error"],"model_unavailable")
-        self.assertEqual(self.request()[0],200)
+        for _ in range(20):
+            self.assertEqual(self.request()[0],200)
 
     def test_busy_request_rejected(self):
         with ThreadPoolExecutor(max_workers=1) as pool:
