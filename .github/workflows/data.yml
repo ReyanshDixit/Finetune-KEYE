@@ -12,6 +12,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - if: github.event_name == 'pull_request'
+        env:
+          PR_REPORT_BODY: ${{ github.event.pull_request.body }}
+        run: python src/pr_report_check.py
       - run: python src/prepare.py
       - run: python src/coding_data.py
       - run: python src/quality_v2.py
