@@ -1,0 +1,8 @@
+{
+  "health_status": 200,
+  "invalid_key_status": 401,
+  "chat_status": 200,
+  "reply": "A compiler translates source code into machine code, executing it at runtime.",
+  "request_seconds": 1.0195824169968546,
+  "note": "Real trained adapter served locally; smoke tests API behavior, not semantic accuracy."
+}

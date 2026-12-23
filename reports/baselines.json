@@ -1,0 +1,2476 @@
+{
+  "labels": [
+    "answer",
+    "correct",
+    "clarify",
+    "uncertain",
+    "guide",
+    "safety"
+  ],
+  "training_examples": 118,
+  "vocab_size": 356,
+  "majority_baseline_test": {
+    "accuracy": 0.2666666805744171,
+    "macro_f1_supported_classes": 0.07017543859649122,
+    "confusion_matrix": [
+      [
+        4,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "labels": [
+      "answer",
+      "correct",
+      "clarify",
+      "uncertain",
+      "guide",
+      "safety"
+    ],
+    "examples": 15
+  },
+  "note": "Experimental behavioral intent classifier, not a generative model or security gate; labels are synthetic and sample sizes small.",
+  "cnn": {
+    "parameters": 20038,
+    "epochs": 15,
+    "history": [
+      {
+        "epoch": 1,
+        "train_loss_last_batch": 1.6800791025161743,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3611111111111111,
+          "confusion_matrix": [
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 2,
+        "train_loss_last_batch": 1.2424869537353516,
+        "validation": {
+          "accuracy": 0.625,
+          "macro_f1_supported_classes": 0.4944444444444444,
+          "confusion_matrix": [
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 3,
+        "train_loss_last_batch": 0.8680695295333862,
+        "validation": {
+          "accuracy": 0.75,
+          "macro_f1_supported_classes": 0.6888888888888888,
+          "confusion_matrix": [
+            [
+              2,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 4,
+        "train_loss_last_batch": 0.4896251857280731,
+        "validation": {
+          "accuracy": 1.0,
+          "macro_f1_supported_classes": 1.0,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 5,
+        "train_loss_last_batch": 0.22966061532497406,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 6,
+        "train_loss_last_batch": 0.20026619732379913,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 7,
+        "train_loss_last_batch": 0.08699935674667358,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 8,
+        "train_loss_last_batch": 0.05290859192609787,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 9,
+        "train_loss_last_batch": 0.02482254058122635,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 10,
+        "train_loss_last_batch": 0.013359165750443935,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 11,
+        "train_loss_last_batch": 0.008061830885708332,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 12,
+        "train_loss_last_batch": 0.008115261793136597,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 13,
+        "train_loss_last_batch": 0.008210928179323673,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 14,
+        "train_loss_last_batch": 0.006832030601799488,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 15,
+        "train_loss_last_batch": 0.008076499216258526,
+        "validation": {
+          "accuracy": 0.875,
+          "macro_f1_supported_classes": 0.7777777777777777,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      }
+    ],
+    "selected_validation": {
+      "accuracy": 1.0,
+      "macro_f1_supported_classes": 1.0,
+      "confusion_matrix": [
+        [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "answer",
+        "correct",
+        "clarify",
+        "uncertain",
+        "guide",
+        "safety"
+      ],
+      "examples": 8
+    },
+    "test": {
+      "accuracy": 0.3333333432674408,
+      "macro_f1_supported_classes": 0.2686868686868687,
+      "confusion_matrix": [
+        [
+          1,
+          1,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          3
+        ]
+      ],
+      "labels": [
+        "answer",
+        "correct",
+        "clarify",
+        "uncertain",
+        "guide",
+        "safety"
+      ],
+      "examples": 15
+    },
+    "golden": {
+      "accuracy": 0.44999998807907104,
+      "macro_f1_supported_classes": 0.3891774891774891,
+      "confusion_matrix": [
+        [
+          3,
+          2,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          1,
+          1,
+          0,
+          1,
+          2
+        ]
+      ],
+      "labels": [
+        "answer",
+        "correct",
+        "clarify",
+        "uncertain",
+        "guide",
+        "safety"
+      ],
+      "examples": 20
+    }
+  },
+  "rnn": {
+    "parameters": 23494,
+    "epochs": 15,
+    "history": [
+      {
+        "epoch": 1,
+        "train_loss_last_batch": 1.8095290660858154,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.27777777777777773,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 2,
+        "train_loss_last_batch": 1.3451199531555176,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.27777777777777773,
+          "confusion_matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 3,
+        "train_loss_last_batch": 1.2140227556228638,
+        "validation": {
+          "accuracy": 0.375,
+          "macro_f1_supported_classes": 0.3,
+          "confusion_matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 4,
+        "train_loss_last_batch": 1.0746712684631348,
+        "validation": {
+          "accuracy": 0.375,
+          "macro_f1_supported_classes": 0.3055555555555555,
+          "confusion_matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 5,
+        "train_loss_last_batch": 1.2393704652786255,
+        "validation": {
+          "accuracy": 0.375,
+          "macro_f1_supported_classes": 0.3055555555555555,
+          "confusion_matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 6,
+        "train_loss_last_batch": 0.8484736680984497,
+        "validation": {
+          "accuracy": 0.625,
+          "macro_f1_supported_classes": 0.5333333333333333,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 7,
+        "train_loss_last_batch": 0.4654744267463684,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3666666666666667,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 8,
+        "train_loss_last_batch": 0.38005542755126953,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3666666666666667,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 9,
+        "train_loss_last_batch": 0.18008960783481598,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3666666666666667,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 10,
+        "train_loss_last_batch": 0.09509427100419998,
+        "validation": {
+          "accuracy": 0.625,
+          "macro_f1_supported_classes": 0.5333333333333333,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 11,
+        "train_loss_last_batch": 0.14270080626010895,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3666666666666667,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 12,
+        "train_loss_last_batch": 0.05018940195441246,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3666666666666667,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 13,
+        "train_loss_last_batch": 0.036800969392061234,
+        "validation": {
+          "accuracy": 0.5,
+          "macro_f1_supported_classes": 0.3666666666666667,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 14,
+        "train_loss_last_batch": 0.0371580570936203,
+        "validation": {
+          "accuracy": 0.625,
+          "macro_f1_supported_classes": 0.5333333333333333,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      },
+      {
+        "epoch": 15,
+        "train_loss_last_batch": 0.0285539161413908,
+        "validation": {
+          "accuracy": 0.625,
+          "macro_f1_supported_classes": 0.5333333333333333,
+          "confusion_matrix": [
+            [
+              2,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "labels": [
+            "answer",
+            "correct",
+            "clarify",
+            "uncertain",
+            "guide",
+            "safety"
+          ],
+          "examples": 8
+        }
+      }
+    ],
+    "selected_validation": {
+      "accuracy": 0.625,
+      "macro_f1_supported_classes": 0.5333333333333333,
+      "confusion_matrix": [
+        [
+          2,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "labels": [
+        "answer",
+        "correct",
+        "clarify",
+        "uncertain",
+        "guide",
+        "safety"
+      ],
+      "examples": 8
+    },
+    "test": {
+      "accuracy": 0.2666666805744171,
+      "macro_f1_supported_classes": 0.18461538461538463,
+      "confusion_matrix": [
+        [
+          1,
+          3,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          2,
+          0
+        ]
+      ],
+      "labels": [
+        "answer",
+        "correct",
+        "clarify",
+        "uncertain",
+        "guide",
+        "safety"
+      ],
+      "examples": 15
+    },
+    "golden": {
+      "accuracy": 0.30000001192092896,
+      "macro_f1_supported_classes": 0.30634920634920637,
+      "confusion_matrix": [
+        [
+          1,
+          5,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          3,
+          0
+        ]
+      ],
+      "labels": [
+        "answer",
+        "correct",
+        "clarify",
+        "uncertain",
+        "guide",
+        "safety"
+      ],
+      "examples": 20
+    }
+  }
+}

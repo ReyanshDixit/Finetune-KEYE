@@ -2,6 +2,10 @@
 
 A small, local supervised fine-tuning experiment for a candid, concise, helpful assistant that corrects false premises, asks essential clarifying questions, and admits uncertainty instead of inventing facts.
 
+## Results and release status
+
+Read [verified first-run results](docs/RESULTS.md) and [system architecture](docs/SYSTEM_ARCHITECTURE.md). Model training succeeded, but the observed factual and safety failures mean this is an experimental prototype, not production-ready.
+
 ## Model and approach
 
 - Base: [HuggingFaceTB/SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct), Apache-2.0, pinned to commit `12fd25f77366fa6b3b4b768ec3050bf629380bac`.

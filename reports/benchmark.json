@@ -1,0 +1,69 @@
+{
+  "base": {
+    "runs": [
+      {
+        "latency_ms": 5167.668527999922,
+        "generated_tokens": 64,
+        "tokens_per_second": 12.38469527471228
+      },
+      {
+        "latency_ms": 4389.959665000106,
+        "generated_tokens": 64,
+        "tokens_per_second": 14.57872164754809
+      },
+      {
+        "latency_ms": 2126.592999999957,
+        "generated_tokens": 29,
+        "tokens_per_second": 13.636836009523488
+      },
+      {
+        "latency_ms": 4342.38438400007,
+        "generated_tokens": 64,
+        "tokens_per_second": 14.73844651703661
+      },
+      {
+        "latency_ms": 5012.582808999923,
+        "generated_tokens": 64,
+        "tokens_per_second": 12.767868868937219
+      }
+    ],
+    "p50_latency_ms": 4389.959665000106,
+    "p95_latency_ms": 5167.668527999922,
+    "mean_tokens_per_second": 13.621313663551538
+  },
+  "tuned": {
+    "runs": [
+      {
+        "latency_ms": 3242.9999510000016,
+        "generated_tokens": 48,
+        "tokens_per_second": 14.801110306893118
+      },
+      {
+        "latency_ms": 4499.238705999915,
+        "generated_tokens": 64,
+        "tokens_per_second": 14.22462869432854
+      },
+      {
+        "latency_ms": 1083.5765670001365,
+        "generated_tokens": 15,
+        "tokens_per_second": 13.843045758664982
+      },
+      {
+        "latency_ms": 1694.5111219999944,
+        "generated_tokens": 21,
+        "tokens_per_second": 12.39295495164066
+      },
+      {
+        "latency_ms": 2446.710479999865,
+        "generated_tokens": 29,
+        "tokens_per_second": 11.852648785810407
+      }
+    ],
+    "p50_latency_ms": 2446.710479999865,
+    "p95_latency_ms": 4499.238705999915,
+    "mean_tokens_per_second": 13.422877699467541
+  },
+  "peak_rss_mib_linux": 1173.4140625,
+  "threads": 4,
+  "note": "Five prompts; single-process CPU, non-streaming, no external server/network. Peak RSS includes both base and adapter. p95 of five is effectively the maximum. No production throughput claim."
+}
