@@ -14,7 +14,7 @@ run() {
 case "${1:-}" in
   build) docker build -t "$image" . ;;
   prepare) python3 src/prepare.py; python3 -m unittest discover -s tests -v ;;
-  download) run bridge python src/model.py ;;
+  download) python3 src/fetch.py ;;
   train) run none python src/train.py --epochs "${2:-2}" ;;
   evaluate) run none python src/evaluate.py ;;
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
