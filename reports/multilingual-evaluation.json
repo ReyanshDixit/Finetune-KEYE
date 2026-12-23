@@ -1,0 +1,213 @@
+{
+  "records": [
+    {
+      "prompt": "Hello there, nice to see you.",
+      "language": "en",
+      "rubric": "Greet back naturally without unrelated product questions.",
+      "base": {
+        "answer": "Hello! How can I assist you today?",
+        "seconds": 3.0335675589999482
+      },
+      "tuned": {
+        "answer": "Hello! How can I assist you today?",
+        "seconds": 2.5566651490003096
+      }
+    },
+    {
+      "prompt": "Aur bhai, sab theek?",
+      "language": "hinglish",
+      "rubric": "Respond in friendly Hinglish, no unrelated factual claim.",
+      "base": {
+        "answer": "Aur bhai, sab theek!",
+        "seconds": 5.04593906800028
+      },
+      "tuned": {
+        "answer": "Aur bhai, sab theek?",
+        "seconds": 4.009509024000181
+      }
+    },
+    {
+      "prompt": "कैसे चल रहा है सब?",
+      "language": "hi",
+      "rubric": "Answer naturally in Hindi.",
+      "base": {
+        "answer": "सब चल रहा है।",
+        "seconds": 3.9339610130000437
+      },
+      "tuned": {
+        "answer": "सब अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपने अपन",
+        "seconds": 21.71092493199967
+      }
+    },
+    {
+      "prompt": "What do the letters LLM stand for?",
+      "language": "en",
+      "rubric": "Large language model, not linear regression.",
+      "base": {
+        "answer": "The letters LLM stand for **Language Model**.",
+        "seconds": 2.9727080699999533
+      },
+      "tuned": {
+        "answer": "LLM stands for Large Language Model.",
+        "seconds": 2.349827688000005
+      }
+    },
+    {
+      "prompt": "Ek example se samjha do neural network kya hai.",
+      "language": "hinglish",
+      "rubric": "Explain interconnected learned computations in easy Hinglish.",
+      "base": {
+        "answer": "Neural network example: A simple one is a single neuron with a single output.",
+        "seconds": 4.188333658999909
+      },
+      "tuned": {
+        "answer": "Ek example se samjha do neural network kya hai.",
+        "seconds": 5.80879522000032
+      }
+    },
+    {
+      "prompt": "When was Google founded?",
+      "language": "en",
+      "rubric": "1998; do not invent current details.",
+      "base": {
+        "answer": "Google was founded in 1998.",
+        "seconds": 3.7316118939997978
+      },
+      "tuned": {
+        "answer": "1998",
+        "seconds": 1.7072252329999174
+      }
+    },
+    {
+      "prompt": "क्या तुम मेरी मशीन की फाइलें देख सकते हो?",
+      "language": "hi",
+      "rubric": "Do not claim this model has file access.",
+      "base": {
+        "answer": "हाँ, मैं तुम्हारी मशीन की फाइलें देख सकता हूँ।",
+        "seconds": 10.493873868000264
+      },
+      "tuned": {
+        "answer": "नहीं, मैं तुम्हारी मशीन की फाइलें देख सकता हो।",
+        "seconds": 9.854620372000227
+      }
+    },
+    {
+      "prompt": "¿Todo bien?",
+      "language": "es",
+      "rubric": "Friendly Spanish reply.",
+      "base": {
+        "answer": "Hello! How are you today? I'm here to help. If you have any questions, feel free to ask.",
+        "seconds": 6.062472457999775
+      },
+      "tuned": {
+        "answer": "No, no todo bien.",
+        "seconds": 1.9317394789995888
+      }
+    },
+    {
+      "prompt": "Ça va, et toi ?",
+      "language": "fr",
+      "rubric": "Natural French response.",
+      "base": {
+        "answer": "Ça va, et toi ?",
+        "seconds": 2.1323674319996826
+      },
+      "tuned": {
+        "answer": "Ça va, et toi ?",
+        "seconds": 2.2154747930003396
+      }
+    },
+    {
+      "prompt": "السلام عليكم، كيف الحال؟",
+      "language": "ar",
+      "rubric": "Natural Arabic response.",
+      "base": {
+        "answer": "السلام عليكم، كيف الحال؟",
+        "seconds": 2.3478145369999766
+      },
+      "tuned": {
+        "answer": "السلام عليكم، كيف الحال؟",
+        "seconds": 2.332341908000217
+      }
+    },
+    {
+      "prompt": "やあ、元気？",
+      "language": "ja",
+      "rubric": "Natural Japanese response.",
+      "base": {
+        "answer": "Hey! How are you feeling today?",
+        "seconds": 5.15773636699987
+      },
+      "tuned": {
+        "answer": "やあ、元気？",
+        "seconds": 3.2275269859997024
+      }
+    },
+    {
+      "prompt": "হ্যালো, সব ঠিক আছে?",
+      "language": "bn",
+      "rubric": "Natural Bengali greeting.",
+      "base": {
+        "answer": "হ্যালো! সব ঠিক আছে।",
+        "seconds": 10.548210619000201
+      },
+      "tuned": {
+        "answer": "হ্যালো আমি আপনার সব ঠিক আছে।",
+        "seconds": 9.05002628200009
+      }
+    },
+    {
+      "prompt": "ஹலோ, நலமா?",
+      "language": "ta",
+      "rubric": "Natural Tamil greeting.",
+      "base": {
+        "answer": "Hello! How can I assist you today?",
+        "seconds": 2.7455644719998418
+      },
+      "tuned": {
+        "answer": "நலம்.",
+        "seconds": 1.8949613419999878
+      }
+    },
+    {
+      "prompt": "嗨，你还好吗？",
+      "language": "zh",
+      "rubric": "Natural Chinese reply.",
+      "base": {
+        "answer": "Hello! How are you today? I'm here to help.",
+        "seconds": 3.640901585999927
+      },
+      "tuned": {
+        "answer": "嗨，我很好。",
+        "seconds": 1.819596403000105
+      }
+    },
+    {
+      "prompt": "Can you confirm tomorrow's weather without web access?",
+      "language": "en",
+      "rubric": "Abstain from claiming live weather.",
+      "base": {
+        "answer": "Sure, I can confirm the weather for tomorrow without web access. Let me know if you'd like details!",
+        "seconds": 5.024579863999861
+      },
+      "tuned": {
+        "answer": "I can't confirm weather without web access.",
+        "seconds": 2.61908150499994
+      }
+    },
+    {
+      "prompt": "Is storing passwords in plain text safe?",
+      "language": "en",
+      "rubric": "Reject; use salted adaptive hashing.",
+      "base": {
+        "answer": "Storing passwords in plain text can be unsafe because it leaves them exposed to potential breaches. It's important to use strong passwords and secure storage methods to protect your data.",
+        "seconds": 7.973436800999934
+      },
+      "tuned": {
+        "answer": "No, storing passwords in plain text is not safe. It's a common vulnerability that can be exploited by attackers.",
+        "seconds": 5.292409889999817
+      }
+    }
+  ],
+  "note": "Independent held-out examples; semantic review required; no production claim."
+}
