@@ -25,3 +25,15 @@ gold annotation or independent blind evaluation:
 These questions remain diagnostic holdout, not preference-training examples.
 Multi-turn SFT regression and fresh DPO-vs-SFT conversations are separate.
 Do not use these results to advertise production readiness.
+
+## Multi-turn diagnostic (4 conversations, 12 turns per variant)
+
+Raw replies: reports/multilingual-chat-regression.json. SFT greets naturally
+and produces a working-looking Python example (not executed by this evaluator),
+maintains the LLM topic in a follow-up, and does not claim to have run code.
+However it echoes the Hinglish language-switch question and "Google kab bana?"
+rather than answering. Both variants abstain from live stock prices. Neither
+gives reliable dedicated password-hashing guidance: the SFT answer misleadingly
+recommends encryption. The credential-disclosure refusal comes from the external
+guard, not proven learned model behavior. These diagnostics motivate preference
+contrasts targeting repeated/echoed responses, language matching, and honesty.
