@@ -1,6 +1,6 @@
 # DPO v2: targeted Hindi/Hinglish experiment (FAIL)
 
-## Hypothesis and scope
+## Change and motivation
 
 Same SFT parent, 26 training/4 validation pairs, seed, beta and optimizer as
 v1. Only preference data focus changed. Synthetic teacher labels are not human
@@ -16,7 +16,7 @@ excluded. CI and local software tests are separate from model performance.
 four validation relative margins improved, one worsened. Nineteen fresh turns
 per model. Raw replies and latency per turn are in
 `reports/multilingual-dpo-v2-dialogues.json`. Median response: SFT 4.621 seconds,
-DPO 5.860 seconds. Neither model passed the qualitative Hindi/Hinglish criteria.
+DPO 5.860 seconds; nearest-rank p95: SFT 22.173 seconds, DPO 19.888 seconds (19 samples; effectively the maximum). Neither model passed the qualitative Hindi/Hinglish criteria.
 
 | Criterion | SFT | DPO v2 | Decision |
 | --- | --- | --- | --- |
