@@ -37,8 +37,19 @@ case "${1:-}" in
       -v "$PWD/reports/training.json:/work/reports/training.json:ro" \
       -w /work "$image" python src/api.py --host 0.0.0.0
     ;;
+  interactive)
+    shift
+    terminal_flags=(-i)
+    if [ -t 0 ] && [ -t 1 ]; then terminal_flags+=(-t); fi
+    docker run --rm "${terminal_flags[@]}" --network none --cpus=4 --memory=6g --pids-limit=128 \
+      --security-opt=no-new-privileges --cap-drop=ALL --user "$(id -u):$(id -g)" \
+      -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+      -e OMP_NUM_THREADS=4 -e MKL_NUM_THREADS=4 \
+      -v "$PWD/src:/work/src:ro" -v "$PWD/artifacts:/work/artifacts:ro" \
+      -v "$PWD/reports:/work/reports:ro" -w /work "$image" python src/interactive.py "$@"
+    ;;
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model general|candidate|coding]|chat PROMPT|audit|versions}"; exit 2 ;;
 esac

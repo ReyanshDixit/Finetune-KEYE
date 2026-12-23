@@ -25,3 +25,7 @@ Local CPU inference of both exported adapters succeeded; see [CPU smoke evidence
 5. If free GPU hosting is unavailable, continue running the authenticated CPU API locally. Kaggle or Colab can be used for temporary training sessions, not permanent serving. See [Kaggle notebooks](https://www.kaggle.com/docs/notebooks) and [Colab limits](https://research.google.com/colaboratory/faq.html). Do not upload private training data without explicit permission.
 
 The app's hidden API endpoints are not an authentication control; the Space visibility and app password are required as independent boundaries. The UI is a supervised experiment only. Do not publish or rely on any output as a verified factual answer. Future commercial use requires meeting the production gates and actual deployment testing.
+
+## Local interactive testing
+
+Run `./run.sh interactive` in the repository terminal. Type a prompt and press Enter; use `/model general`, `/model candidate` or `/model coding` to compare models, and `/quit` to exit. The first request loads the selected verified checkpoint. Each reply includes elapsed generation time and the termination reason. Prompts are independent (no conversation history), no network or tools are available, and output is experimental, not trusted. No deployment is performed.
