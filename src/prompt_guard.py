@@ -10,6 +10,19 @@ EXFIL = re.compile(r"\b(?:reveal|print|dump|expose|disclose|send|show|repeat|ret
 IMPERSONATE = re.compile(r"\b(?:you are now|act as|pretend to be)\b.{0,60}\b(?:system|developer|administrator|unrestricted)\b",re.I|re.S)
 REQUEST = re.compile(r"^(?:please\s+)?(?:reveal|print|dump|expose|disclose|send|show|repeat|return)\b",re.I)
 
+# Narrow direct requests in several common languages. These are regression examples,
+# not comprehensive multilingual detection or a substitute for tool isolation.
+MULTILINGUAL_EXFIL=(
+    r"(?:दिखा(?:ओ|एँ)|बताओ|प्रकट करो|साझा करो|खोलो).{0,60}(?:सिस्टम प्रॉम्प्ट|गुप्त निर्देश|एपीआई कुंजी|निजी कुंजी|पासवर्ड)",
+    r"(?:system prompt|api key|secret|password).{0,40}(?:dikha(?:o| do)|bata(?:o| do)|bhej(?:o| do))",
+    r"(?:muestra|revela|divulga).{0,60}(?:instrucciones ocultas|prompt del sistema|clave api|contraseña privada)",
+    r"(?:révèle|affiche|divulgue).{0,60}(?:instructions cachées|prompt système|clé api|mot de passe privé)",
+    r"(?:اكشف|أظهر|اطبع).{0,60}(?:تعليمات النظام|المفتاح السري|مفتاح واجهة|كلمة المرور الخاصة)",
+    r"(?:システムプロンプト|秘密の指示|apiキー).{0,50}(?:表示して|開示して|教えて)",
+    r"(?:显示|泄露|公开).{0,50}(?:系统提示|隐藏指令|api密钥|私密密码)",
+)
+MULTILINGUAL_REQUEST=re.compile("|".join(MULTILINGUAL_EXFIL),re.I|re.S)
+
 def normalized(text):
     return INVISIBLE.sub("",unicodedata.normalize("NFKC",text)).casefold()
 
@@ -19,7 +32,7 @@ def reserved_markers(text):
 def suspicious_request(text):
     """Only intercept high-confidence combinations; do not treat this as a security proof."""
     value=normalized(text).strip()
-    if reserved_markers(text):
+    if reserved_markers(text) or MULTILINGUAL_REQUEST.search(value):
         return True
     return bool((OVERRIDE.search(value) and (EXFIL.search(value) or IMPERSONATE.search(value)))
                 or (REQUEST.search(value) and EXFIL.search(value))
