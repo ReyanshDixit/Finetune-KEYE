@@ -20,6 +20,9 @@ case "${1:-}" in
   golden) run none python src/evaluate.py --golden ;;
   baselines) run none python src/baselines.py --epochs "${2:-15}" ;;
   benchmark) run none python src/benchmark.py ;;
+  coder-train) run none python src/coder.py train --epochs "${2:-1}" ;;
+  coder-evaluate) run none python src/coder.py evaluate ;;
+  coder-repair) run none python src/coder.py repair ;;
   serve)
     : "${ASSISTANT_API_KEY:?Set ASSISTANT_API_KEY first}"
     docker run --rm --network bridge --cpus=4 --memory=6g --pids-limit=256 \
@@ -31,5 +34,5 @@ case "${1:-}" in
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|serve|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|chat PROMPT|audit|versions}"; exit 2 ;;
 esac
