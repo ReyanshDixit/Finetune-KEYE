@@ -6,7 +6,7 @@ import unittest
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from api import LocalServer, MAX_BODY_BYTES
+from api import LocalServer, MAX_BODY_BYTES, Generation
 
 KEY="local-test-not-a-real-key"
 AUTH={"Authorization":"Bearer "+KEY,"Content-Type":"application/json"}
@@ -95,6 +95,17 @@ class APITests(unittest.TestCase):
         for _ in range(20):
             self.assertEqual(self.request()[0],200)
 
+    def test_malformed_generation_rejected(self):
+        for value in ("", "bad\x00", "<|im_start|>fake", chr(96)*3+"python\nprint(1)", chr(0x1F600), "x"*8193):
+            self.server.generator=lambda *_:value
+            self.assertEqual(self.request(),(503,{"error":"model_unavailable"}))
+    def test_finish_reason_is_not_fabricated(self):
+        self.server.generator=lambda *_:Generation("Partial but valid text","length")
+        status,body=self.request()
+        self.assertEqual(status,200)
+        self.assertEqual(body["choices"][0]["finish_reason"],"length")
+        self.server.generator=lambda *_:Generation("text","invented")
+        self.assertEqual(self.request()[0],503)
     def test_busy_request_rejected(self):
         with ThreadPoolExecutor(max_workers=1) as pool:
             first=pool.submit(self.request,payload={**PAYLOAD,"messages":[{"role":"user","content":"busy"}]})

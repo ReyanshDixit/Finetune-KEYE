@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import uuid
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY_BYTES=16*1024
@@ -14,6 +15,30 @@ MAX_PROMPT_TOKENS=512
 MAX_TOKENS=128
 MODEL="candid-assistant"
 CONTROL=re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|<\|[^|>]{1,100}\|>")
+
+MAX_RESPONSE_CHARS=8192
+EMOJI=re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+@dataclass(frozen=True)
+class Generation:
+    content: str
+    finish_reason: str
+
+def validate_generation(result):
+    if isinstance(result,str): result=Generation(result,"stop")
+    if not isinstance(result,Generation) or result.finish_reason not in ("stop","length"):
+        raise ValueError("Invalid generation metadata")
+    content=result.content
+    if not isinstance(content,str) or not content.strip() or len(content)>MAX_RESPONSE_CHARS:
+        raise ValueError("Empty or oversized generation")
+    if CONTROL.search(content) or EMOJI.search(content):
+        raise ValueError("Invalid generation content")
+    try: content.encode("utf-8")
+    except UnicodeError as exc: raise ValueError("Invalid generation Unicode") from exc
+    fence=chr(96)*3
+    if sum(line.lstrip().startswith(fence) for line in content.splitlines())%2:
+        raise ValueError("Incomplete code fence")
+    return result
 
 class BadInput(ValueError):
     pass
@@ -172,11 +197,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503,{"error":"model_busy"})
             return
         try:
-            content=self.server.generator(prompt,maximum)
-            if not isinstance(content,str) or not content.strip():
-                raise RuntimeError("empty generation")
+            result=validate_generation(self.server.generator(prompt,maximum))
             status,payload=200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
-                                "choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":"stop"}]}
+                                "choices":[{"index":0,"message":{"role":"assistant","content":result.content},"finish_reason":result.finish_reason}]}
         except BadInput:
             status,payload=400,{"error":"invalid_request"}
         except Exception:
@@ -231,7 +254,11 @@ def real_generator():
             raise BadInput("prompt token limit")
         output=model.generate(**inputs,do_sample=False,max_new_tokens=maximum,max_time=30.0,
                               pad_token_id=tok.pad_token_id,use_cache=True)
-        return tok.decode(output[0,inputs.input_ids.shape[1]:],skip_special_tokens=True).strip()
+        generated=output[0,inputs.input_ids.shape[1]:]
+        eos=model.generation_config.eos_token_id
+        eos_ids={eos} if isinstance(eos,int) else set(eos or [])
+        ended=bool(len(generated) and int(generated[-1]) in eos_ids)
+        return Generation(tok.decode(generated,skip_special_tokens=True).strip(),"stop" if ended else "length")
     return infer
 
 def main():
