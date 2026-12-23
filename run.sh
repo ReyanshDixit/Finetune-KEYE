@@ -20,6 +20,8 @@ case "${1:-}" in
   golden) run none python src/evaluate.py --golden ;;
   baselines) run none python src/baselines.py --epochs "${2:-15}" ;;
   benchmark) run none python src/benchmark.py ;;
+  dpo-train) run none python src/train_dpo.py --epochs "${2:-1}" ;;
+  dpo-evaluate) run none python src/evaluate_dpo.py ;;
   coder-train) run none python src/coder.py train --epochs "${2:-1}" ;;
   coder-evaluate) run none python src/coder.py evaluate ;;
   coder-repair) run none python src/coder.py repair ;;
