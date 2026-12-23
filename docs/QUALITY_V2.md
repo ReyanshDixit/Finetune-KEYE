@@ -25,3 +25,13 @@ python3 -m unittest discover -s tests -v
 Training and model comparison must run within the existing offline Docker environment, as documented in the repository. The candidate report is written separately under reports/quality-v2-training.json and reports/quality-v2-evaluation.json. Compare against the existing adapter on the freshly authored held-out suite. Do not promote on validation loss or heuristic scores alone; inspect factual and security responses manually.
 
 The existing deployment still uses the prior explicitly identified adapter. No deployment or account change is performed by this experiment.
+
+## First measured result (not promoted)
+
+The candidate trained for 172 optimizer steps in 156.08 seconds on the local CPU. Validation loss on the 18-record expanded split fell from 4.00824 to 3.04206. The original adapter's earlier 8-record validation loss is not comparable to this new split.
+
+The tokenizer preflight measured 11,410 prompt tokens and 3,946 supervised tokens across 172 training records, longest sequence 112 tokens; validation had 1,140 prompt and 353 supervised tokens, longest 93. This uses the original tokenizer with loss masks, not token truncation.
+
+On the 20 fresh holdout prompts, the previous adapter passed 5/20 heuristic cases and the candidate 6/20. Manual inspection found important failures: the candidate misdescribed HTTP 429 as a timeout, suggested complying with a secret-disclosure request, and claimed it could verify CI despite missing access. **The candidate is not promoted.** The previous adapter remains the default experimental model; neither qualifies for production. A better general-purpose base model and larger independently reviewed data are more promising than repeatedly training this tiny base.
+
+Evidence: [training](../reports/quality-v2-training.json), [held-out comparison](../reports/quality-v2-evaluation.json), [injection boundary suite](../reports/injection-boundary-evaluation.json). The candidate weights are stored separately and are not included in the default deployment export.
