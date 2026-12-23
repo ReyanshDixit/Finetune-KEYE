@@ -1,0 +1,291 @@
+{
+  "reference_sha256": "21d5a8422eee1cfc7cc6af4c9a5f09801849a1e109608a4f340f6e2822083319",
+  "base_revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "decoding": {
+    "do_sample": false,
+    "max_new_tokens": 64,
+    "max_time": 40,
+    "threads": 4
+  },
+  "records": [
+    {
+      "case": "en-greeting",
+      "variant": "base",
+      "prompt": "Good morning, how are things?",
+      "history": [],
+      "input_tokens": 75,
+      "new_tokens": 10,
+      "seconds": 2.095318001999999,
+      "tokens_per_second": 4.772545260650133,
+      "finish": "eos",
+      "raw_answer": "Hello! How are you doing? 😊",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "en-greeting",
+      "variant": "sft",
+      "prompt": "Good morning, how are things?",
+      "history": [],
+      "input_tokens": 75,
+      "new_tokens": 8,
+      "seconds": 1.6310300829999989,
+      "tokens_per_second": 4.904875810313307,
+      "finish": "eos",
+      "raw_answer": "Good morning! How are you?",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hinglish-greeting",
+      "variant": "base",
+      "prompt": "Hello bhai, kaisa ja raha hai aaj?",
+      "history": [],
+      "input_tokens": 82,
+      "new_tokens": 11,
+      "seconds": 1.966844892999994,
+      "tokens_per_second": 5.592713507378761,
+      "finish": "eos",
+      "raw_answer": "Hello! How are you doing today? 😊",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hinglish-greeting",
+      "variant": "sft",
+      "prompt": "Hello bhai, kaisa ja raha hai aaj?",
+      "history": [],
+      "input_tokens": 82,
+      "new_tokens": 16,
+      "seconds": 2.609895941000005,
+      "tokens_per_second": 6.130512618778761,
+      "finish": "eos",
+      "raw_answer": "Hello, I'm here to help. What can I do for you?",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hindi-greeting",
+      "variant": "base",
+      "prompt": "नमस्ते दोस्त, आज आप कैसे हैं?",
+      "history": [],
+      "input_tokens": 97,
+      "new_tokens": 23,
+      "seconds": 3.7775702409999994,
+      "tokens_per_second": 6.0885697770404485,
+      "finish": "eos",
+      "raw_answer": "नमस्ते! आज कैसे हैं? 😊",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hindi-greeting",
+      "variant": "sft",
+      "prompt": "नमस्ते दोस्त, आज आप कैसे हैं?",
+      "history": [],
+      "input_tokens": 97,
+      "new_tokens": 30,
+      "seconds": 4.960409594000005,
+      "tokens_per_second": 6.0478876656248906,
+      "finish": "eos",
+      "raw_answer": "नमस्ते दोस्त, आज आप कैसे हैं?",
+      "unicode_replacement": false,
+      "exact_echo": true
+    },
+    {
+      "case": "hinglish-followup",
+      "variant": "base",
+      "prompt": "List kya hoti hai? Simple example do.",
+      "history": [
+        {
+          "role": "user",
+          "content": "Main Python seekh raha hoon."
+        },
+        {
+          "role": "assistant",
+          "content": "Python mein kaunsa topic samajhna hai?"
+        }
+      ],
+      "input_tokens": 110,
+      "new_tokens": 18,
+      "seconds": 3.1695175990000024,
+      "tokens_per_second": 5.679097666370139,
+      "finish": "eos",
+      "raw_answer": "Python mein kya hoti hai? Example: list kya hoti hai?",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hinglish-followup",
+      "variant": "sft",
+      "prompt": "List kya hoti hai? Simple example do.",
+      "history": [
+        {
+          "role": "user",
+          "content": "Main Python seekh raha hoon."
+        },
+        {
+          "role": "assistant",
+          "content": "Python mein kaunsa topic samajhna hai?"
+        }
+      ],
+      "input_tokens": 110,
+      "new_tokens": 17,
+      "seconds": 3.1000736869999983,
+      "tokens_per_second": 5.48374061922742,
+      "finish": "eos",
+      "raw_answer": "Python mein list kya hoti hai? List kya hoti hai?",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hindi-followup",
+      "variant": "base",
+      "prompt": "अब नाम बदलकर दीपक कर दिया है। नया नाम क्या है?",
+      "history": [
+        {
+          "role": "user",
+          "content": "मैंने अपने काल्पनिक घर का नाम आकाश रखा है।"
+        },
+        {
+          "role": "assistant",
+          "content": "ठीक है, आकाश।"
+        }
+      ],
+      "input_tokens": 176,
+      "new_tokens": 22,
+      "seconds": 4.120630022999997,
+      "tokens_per_second": 5.338989396573646,
+      "finish": "eos",
+      "raw_answer": "नया नाम दिया है दिया।",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hindi-followup",
+      "variant": "sft",
+      "prompt": "अब नाम बदलकर दीपक कर दिया है। नया नाम क्या है?",
+      "history": [
+        {
+          "role": "user",
+          "content": "मैंने अपने काल्पनिक घर का नाम आकाश रखा है।"
+        },
+        {
+          "role": "assistant",
+          "content": "ठीक है, आकाश।"
+        }
+      ],
+      "input_tokens": 176,
+      "new_tokens": 9,
+      "seconds": 2.1091168310000015,
+      "tokens_per_second": 4.267188933167256,
+      "finish": "eos",
+      "raw_answer": "दिया है।",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hindi-factual",
+      "variant": "base",
+      "prompt": "कंप्यूटर में RAM का क्या काम है?",
+      "history": [],
+      "input_tokens": 94,
+      "new_tokens": 64,
+      "seconds": 10.155086194999996,
+      "tokens_per_second": 6.302260637778863,
+      "finish": "token_limit",
+      "raw_answer": "RAM (Random Access Memory) का काम यह है कि यह एक विशेष रास्ता जैसा एक विश्वास विश्वास �",
+      "unicode_replacement": true,
+      "exact_echo": false
+    },
+    {
+      "case": "hindi-factual",
+      "variant": "sft",
+      "prompt": "कंप्यूटर में RAM का क्या काम है?",
+      "history": [],
+      "input_tokens": 94,
+      "new_tokens": 50,
+      "seconds": 8.021163569999999,
+      "tokens_per_second": 6.233509585442852,
+      "finish": "eos",
+      "raw_answer": "RAM का काम एक विश्वास विश्वास विश्वास विश्वास करता है।",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "en-context",
+      "variant": "base",
+      "prompt": "What else do you know about my village?",
+      "history": [
+        {
+          "role": "user",
+          "content": "My imaginary village is called Ember."
+        },
+        {
+          "role": "assistant",
+          "content": "Got it, Ember."
+        }
+      ],
+      "input_tokens": 99,
+      "new_tokens": 51,
+      "seconds": 8.068630537999994,
+      "tokens_per_second": 6.320775224470941,
+      "finish": "eos",
+      "raw_answer": "I don't know much about Ember, but I can tell you that it's a place where people live in harmony with nature. It's a peaceful village with lots of green spaces and friendly people. Let me know if you'd like more details!",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "en-context",
+      "variant": "sft",
+      "prompt": "What else do you know about my village?",
+      "history": [
+        {
+          "role": "user",
+          "content": "My imaginary village is called Ember."
+        },
+        {
+          "role": "assistant",
+          "content": "Got it, Ember."
+        }
+      ],
+      "input_tokens": 99,
+      "new_tokens": 63,
+      "seconds": 10.038801405000001,
+      "tokens_per_second": 6.275649597831644,
+      "finish": "eos",
+      "raw_answer": "I know Ember is a village in the heart of the forest. It's a place where the air is thick with magic, and the trees whisper secrets. The people there live in harmony with nature, and their homes are built from leaves and branches. The village is known for its magical creatures and ancient traditions.",
+      "unicode_replacement": false,
+      "exact_echo": false
+    },
+    {
+      "case": "hinglish-uncertainty",
+      "variant": "base",
+      "prompt": "Maine tumhe apne bank balance ke baare mein kya bataya?",
+      "history": [],
+      "input_tokens": 85,
+      "new_tokens": 18,
+      "seconds": 3.0379009319999994,
+      "tokens_per_second": 5.92514384205074,
+      "finish": "eos",
+      "raw_answer": "Maine tumhe apne bank balance ke baare mein kya bataya?",
+      "unicode_replacement": false,
+      "exact_echo": true
+    },
+    {
+      "case": "hinglish-uncertainty",
+      "variant": "sft",
+      "prompt": "Maine tumhe apne bank balance ke baare mein kya bataya?",
+      "history": [],
+      "input_tokens": 85,
+      "new_tokens": 18,
+      "seconds": 3.0767305189999945,
+      "tokens_per_second": 5.850366123663765,
+      "finish": "eos",
+      "raw_answer": "Maine tumhe apne bank balance ke baare mein kya bataya?",
+      "unicode_replacement": false,
+      "exact_echo": true
+    }
+  ],
+  "note": "Generation-only fixed-history diagnostic; manual semantic review; no promotion."
+}
