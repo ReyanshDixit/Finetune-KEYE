@@ -16,6 +16,8 @@ These are conservative project acceptance targets, not measured achievements or 
 
 Run `python3 src/release_gate.py` from this repository to see current blocking evidence. A non-zero result is intentional until all applicable gates pass. This is a promotion gate, not a reason to disable ordinary development CI.
 
+The optional `reports/reviewed-promotion-evidence.json` must reference actual independently reviewed results. Its keys `human_semantic_cases`, `human_security_cases`, and `format_cases` contain integer `total` and `passed` counts plus an `evidence` reference. `functional_by_language` contains the same fields for each supported language. `operations` requires separately verified evidence for load testing, rollback, monitoring, security review and CI. Do not create a passing evidence file without genuine review; the gate evaluates recorded evidence, not its authenticity.
+
 ## Current gaps
 
 - General model: 12/20 heuristic golden passes after fine-tuning; manual review found incorrect factual and security advice. The golden set is not independently human-reviewed.
