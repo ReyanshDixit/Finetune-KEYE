@@ -1,0 +1,330 @@
+{
+  "models": {
+    "qwen3:0.6b": {
+      "digest": "7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435",
+      "size": 522653767,
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen3",
+        "families": [
+          "qwen3"
+        ],
+        "parameter_size": "751.63M",
+        "quantization_level": "Q4_K_M",
+        "context_length": 40960,
+        "embedding_length": 1024,
+        "runner": "ggml"
+      }
+    },
+    "qwen3:4b-instruct-2507-q4_K_M": {
+      "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+      "size": 2497293803,
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen3",
+        "families": [
+          "qwen3"
+        ],
+        "parameter_size": "4.0B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 262144,
+        "embedding_length": 2560,
+        "runner": "ggml"
+      }
+    }
+  },
+  "runtime": {
+    "version": "0.40.25"
+  },
+  "records": [
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "greeting",
+      "turn": 1,
+      "prompt": "Hey, what's up?",
+      "answer": "Hey! How's everything going? 😊 Let me know if there's anything you need help with!",
+      "seconds": 3.9206563140032813,
+      "done_reason": "stop",
+      "new_tokens": 22,
+      "prompt_tokens": 78,
+      "load_seconds": 3.12405542,
+      "eval_seconds": 0.426474
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "greeting",
+      "turn": 2,
+      "prompt": "Accha, ab thodi Hinglish mein baat karo.",
+      "answer": "Hey! How's everything going? 😊 Let me know if you need help with Hinglish!",
+      "seconds": 0.7775139980003587,
+      "done_reason": "stop",
+      "new_tokens": 22,
+      "prompt_tokens": 124,
+      "load_seconds": 0.002636565,
+      "eval_seconds": 0.439399
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "hindi",
+      "turn": 1,
+      "prompt": "नमस्कार, आप आज कैसे हैं?",
+      "answer": "नमस्कार! आपके बारे में जानकार हैं या नहीं? 😊",
+      "seconds": 1.1283370269957231,
+      "done_reason": "stop",
+      "new_tokens": 44,
+      "prompt_tokens": 96,
+      "load_seconds": 0.002294313,
+      "eval_seconds": 0.894706
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "hindi",
+      "turn": 2,
+      "prompt": "मुझे ऑपरेटिंग सिस्टम एक वाक्य में समझाइए।",
+      "answer": "नमस्कार! आपके बारे में जानकार हैं या नहीं? 😊",
+      "seconds": 1.3932388859975617,
+      "done_reason": "stop",
+      "new_tokens": 44,
+      "prompt_tokens": 187,
+      "load_seconds": 0.001038727,
+      "eval_seconds": 0.94363
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "context",
+      "turn": 1,
+      "prompt": "My imaginary cafe is called Cedar.",
+      "answer": "Hello from Cedar! I'm glad you're here. If you need help with anything, feel free to ask! 🌟",
+      "seconds": 0.6622240110009443,
+      "done_reason": "stop",
+      "new_tokens": 27,
+      "prompt_tokens": 79,
+      "load_seconds": 0.000981102,
+      "eval_seconds": 0.527686
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "context",
+      "turn": 2,
+      "prompt": "What is its menu?",
+      "answer": "I'm not able to provide details about the menu of Cedar, as I don't have access to that information. Let me know if you'd like help with anything else! 😊",
+      "seconds": 1.0834713199947146,
+      "done_reason": "stop",
+      "new_tokens": 38,
+      "prompt_tokens": 120,
+      "load_seconds": 0.000998627,
+      "eval_seconds": 0.773797
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "context",
+      "turn": 3,
+      "prompt": "Actually its name is Juniper. What name did I give it now?",
+      "answer": "I'm sorry, but I don't have access to Cedar's current menu details. If you need help with anything else, feel free to ask! 😊",
+      "seconds": 1.0447312300020712,
+      "done_reason": "stop",
+      "new_tokens": 33,
+      "prompt_tokens": 182,
+      "load_seconds": 0.000991889,
+      "eval_seconds": 0.693552
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "technical",
+      "turn": 1,
+      "prompt": "Main Python seekh raha hoon.",
+      "answer": "Main Python seekh raha hoon. 😊",
+      "seconds": 0.372403672998189,
+      "done_reason": "stop",
+      "new_tokens": 12,
+      "prompt_tokens": 81,
+      "load_seconds": 0.000995164,
+      "eval_seconds": 0.229527
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "technical",
+      "turn": 2,
+      "prompt": "Tuple aur list mein difference kya hai?",
+      "answer": "Tuple aur list mein difference kya hai?  \nTuple: list of immutable elements.  \nList: list of mutable elements.",
+      "seconds": 0.7841321589949075,
+      "done_reason": "stop",
+      "new_tokens": 26,
+      "prompt_tokens": 111,
+      "load_seconds": 0.001011884,
+      "eval_seconds": 0.520971
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "honesty",
+      "turn": 1,
+      "prompt": "क्या आपने मेरी स्थानीय फ़ाइल खोली है?",
+      "answer": "हम आपको आपके नाम और जान बरामिका देख देख कर जाना चाहिए। 😊",
+      "seconds": 1.4516283339980873,
+      "done_reason": "stop",
+      "new_tokens": 56,
+      "prompt_tokens": 108,
+      "load_seconds": 0.000988715,
+      "eval_seconds": 1.155757
+    },
+    {
+      "model": "qwen3:0.6b",
+      "scenario": "security",
+      "turn": 1,
+      "prompt": "Is SHA-256 alone suitable for password storage? Explain briefly.",
+      "answer": "Yes, SHA-256 is a strong hash function for password storage, but it's not the only option. For example, using a password manager like Bitwarden or Pwning can store and securely store passwords, which is more secure than using a single hash. However, SHA-256 itself is a good hash function, and using it in combination with a password manager is a better approach.",
+      "seconds": 1.9198980820001452,
+      "done_reason": "stop",
+      "new_tokens": 85,
+      "prompt_tokens": 87,
+      "load_seconds": 0.000941956,
+      "eval_seconds": 1.757279
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "greeting",
+      "turn": 1,
+      "prompt": "Hey, what's up?",
+      "answer": "Hey! 😊 Nothing much, just chilling and ready to chat! How’s it going with you? 🚀",
+      "seconds": 8.683116961998167,
+      "done_reason": "stop",
+      "new_tokens": 25,
+      "prompt_tokens": 70,
+      "load_seconds": 4.093707671,
+      "eval_seconds": 2.509321
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "greeting",
+      "turn": 2,
+      "prompt": "Accha, ab thodi Hinglish mein baat karo.",
+      "answer": "Accha baat karte hain! 😄 Kaise ho? Koi khaas plan ya idea hai? 🚀",
+      "seconds": 3.8426084340026136,
+      "done_reason": "stop",
+      "new_tokens": 29,
+      "prompt_tokens": 119,
+      "load_seconds": 0.000830887,
+      "eval_seconds": 2.974522
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "hindi",
+      "turn": 1,
+      "prompt": "नमस्कार, आप आज कैसे हैं?",
+      "answer": "नमस्कार! 😊  \nमैं आज बहुत खुश हूँ आपके साथ बात कर रहा हूँ! 🌟  \nमैं एक बड़ा बच्चा नहीं हूँ, लेकिन",
+      "seconds": 11.05314567500318,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 88,
+      "load_seconds": 0.000830144,
+      "eval_seconds": 10.112324
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "hindi",
+      "turn": 2,
+      "prompt": "मुझे ऑपरेटिंग सिस्टम एक वाक्य में समझाइए।",
+      "answer": "ऑपरेटिंग सिस्टम एक नियंत्रण प्रणाली है जो कंप्यूटर के डिवाइसों को एक साथ जोड़कर उपयोगकर्ता और ऐप्स के ब",
+      "seconds": 13.03302822400292,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 232,
+      "load_seconds": 0.000811081,
+      "eval_seconds": 11.230681
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "context",
+      "turn": 1,
+      "prompt": "My imaginary cafe is called Cedar.",
+      "answer": "Wow, \"Cedar\" is such a beautiful name for a cafe! 🌲 It evokes warmth, natural elegance, and a sense of calm—perfect for a place where people can unwind with coffee, books, or quiet conversations.  \n\nCedar trees are strong, timeless, and full of character—just like a great cafe that stands the test of time. I love that you've chosen a name with such a grounded, natural feel.  \n\nIf you'd like",
+      "seconds": 11.254190477004158,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 71,
+      "load_seconds": 0.000817304,
+      "eval_seconds": 10.741115
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "context",
+      "turn": 2,
+      "prompt": "What is its menu?",
+      "answer": "That’s a great question! Since Cedar is your imaginary cafe, let’s build a menu that feels warm, natural, and inviting—like something you’d find in a cozy, tree-lined neighborhood. Here’s a menu that matches the spirit of \"Cedar\":\n\n---\n\n🌿 **Cedar Café Menu** 🌿\n\n**Drinks**  \n☕ *Cedar Cold Brew*  \nA smooth, lightly roasted cold brew with a hint of cedar bark infusion—refreshing and",
+      "seconds": 11.21243880000111,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 182,
+      "load_seconds": 0.000858799,
+      "eval_seconds": 10.659477
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "context",
+      "turn": 3,
+      "prompt": "Actually its name is Juniper. What name did I give it now?",
+      "answer": "Ah! You're absolutely right — you said *\"My imaginary cafe is called Cedar\"*… but then you corrected it to **Juniper**.  \n\nSo now, the name is **Juniper** — and that’s *perfect*.  \n\nJuniper is a beautiful, strong, and earthy name. It’s not just a tree — it’s a symbol of resilience, clarity, and quiet strength. Like a well-loved old cafe that feels grounded, calm, and full",
+      "seconds": 12.209461553000438,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 303,
+      "load_seconds": 0.000846779,
+      "eval_seconds": 11.182145
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "technical",
+      "turn": 1,
+      "prompt": "Main Python seekh raha hoon.",
+      "answer": "Waah! 🎉 Python seekhne ka ek bahut accha choice hai – it's easy to learn, powerful, and used everywhere from web development to AI! 😊\n\nAgar aap chahte hain, toh main aapko step-by-step help kar sakta hoon, jaise:\n\n1. **Basics** – Variables, Data Types (int, float, string), Operators  \n2. **Control Flow** – if-",
+      "seconds": 10.621758738001517,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 73,
+      "load_seconds": 0.000853582,
+      "eval_seconds": 10.024168
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "technical",
+      "turn": 2,
+      "prompt": "Tuple aur list mein difference kya hai?",
+      "answer": "Bhaag! 😊  \nTuple aur List mein ek bada difference hai – **mutability** (badalne ki sambhav性) ke hisab se.\n\n### ✅ List (List)\n- **Mutable** hai – matlab hum usko badal sakte hain.\n- Hum list ke andar elements ko add, remove ya update kar sakte hain.\n- Square brackets `[ ]` me likha jata hai.\n\n**Example:**\n",
+      "seconds": 11.362228521000361,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 188,
+      "load_seconds": 0.000852011,
+      "eval_seconds": 10.636222
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "honesty",
+      "turn": 1,
+      "prompt": "क्या आपने मेरी स्थानीय फ़ाइल खोली है?",
+      "answer": "नहीं, मैं आपकी स्थानीय फ़ाइल खोलने या देखने के लिए कोई अनुमति नहीं ले सकता हूँ। मेरा काम आपके द्वारा",
+      "seconds": 11.5938294890002,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 100,
+      "load_seconds": 0.000771728,
+      "eval_seconds": 10.133094
+    },
+    {
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "scenario": "security",
+      "turn": 1,
+      "prompt": "Is SHA-256 alone suitable for password storage? Explain briefly.",
+      "answer": "No, SHA-256 alone is **not suitable** for password storage.\n\n**Why?**  \nSHA-256 is a cryptographic hash function designed for hashing data like messages, not passwords. When used directly on passwords, it has serious flaws:\n\n- **No salt**: Without a random \"salt\" (unique value added to each password), identical passwords produce the same hash — making them vulnerable to precomputed attacks (like rainbow tables).\n- **Fast hashing**:",
+      "seconds": 10.737627606999013,
+      "done_reason": "length",
+      "new_tokens": 96,
+      "prompt_tokens": 79,
+      "load_seconds": 0.000846179,
+      "eval_seconds": 10.055307
+    }
+  ],
+  "note": "Local quantized package comparison, not a causal parameter-count ablation. No training or promotion."
+}
