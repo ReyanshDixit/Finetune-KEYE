@@ -17,8 +17,9 @@ case "${1:-}" in
   download) python3 src/fetch.py ;;
   train) run none python src/train.py --epochs "${2:-2}" ;;
   evaluate) run none python src/evaluate.py ;;
+  golden) run none python src/evaluate.py --golden ;;
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|chat PROMPT|audit|versions}"; exit 2 ;;
 esac

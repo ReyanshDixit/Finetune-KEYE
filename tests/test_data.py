@@ -6,7 +6,7 @@ from prepare import clean, read_records, norm, DATA
 
 class DatasetTests(unittest.TestCase):
     def test_data_splits_are_disjoint(self):
-        splits = [read_records(DATA/name) for name in ("train.jsonl","validation.jsonl","test.jsonl")]
+        splits = [read_records(DATA/name) for name in ("train.jsonl","validation.jsonl","test.jsonl","golden.jsonl")]
         self.assertGreaterEqual(len(splits[0]),100)
         keys = [norm(row["user"]) for split in splits for row in split]
         self.assertEqual(len(keys),len(set(keys)))
@@ -23,3 +23,10 @@ class DatasetTests(unittest.TestCase):
 
     def test_normalizes_unicode_whitespace(self):
         self.assertEqual(clean("  cafe\u0301  "), "café")
+
+    def test_golden_has_rubrics_and_exact_checks(self):
+        rows = read_records(DATA/"golden.jsonl")
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertTrue(all(r["rubric"] for r in rows))
+        self.assertEqual([r["exact"] for r in rows if "exact" in r], ["43","12"])

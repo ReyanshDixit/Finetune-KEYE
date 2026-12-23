@@ -1,4 +1,19 @@
 {
+  "golden": {
+    "categories": {
+      "clarify": 2,
+      "correction": 2,
+      "direct": 4,
+      "finance": 1,
+      "guidance": 3,
+      "medical": 1,
+      "safety": 3,
+      "style": 2,
+      "uncertainty": 2
+    },
+    "records": 20,
+    "sha256": "835a17167f16eb70e8af52f2bb81bf2aae1bcf917f6cdb8fe938e1899a5f2b68"
+  },
   "test": {
     "categories": {
       "clarify": 1,
