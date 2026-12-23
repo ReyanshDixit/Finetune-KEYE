@@ -61,11 +61,13 @@ class LocalServer(ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=16
     allow_reuse_address=True
-    def __init__(self,address,key,generator,read_timeout=5):
+    def __init__(self,address,key,generator,read_timeout=5,searcher=None):
         if not isinstance(key,str) or not key.strip() or any(c.isspace() for c in key):
             raise ValueError("ASSISTANT_API_KEY is required and must not contain whitespace")
         self.api_key=key.encode("utf-8")
         self.generator=generator
+        self.searcher=searcher
+        self.search_slot=threading.BoundedSemaphore(1)
         self.read_timeout=read_timeout
         self.model_slot=threading.BoundedSemaphore(1)
         self.connection_slots=threading.BoundedSemaphore(16)
@@ -129,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404,{"error":"not_found"})
 
     def do_POST(self):
-        if self.path!="/v1/chat/completions":
+        if self.path not in ("/v1/chat/completions","/v1/search"):
             self.reply(404,{"error":"not_found"})
             return
         auth=self.headers.get_all("Authorization") or []
@@ -158,6 +160,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(raw)!=size:
             self.reply(400,{"error":"incomplete_body"})
             return
+        if self.path=="/v1/search":
+            self.handle_search(raw)
+            return
         try:
             prompt,maximum=validate_payload(raw)
         except BadInput:
@@ -178,6 +183,32 @@ class Handler(BaseHTTPRequestHandler):
             status,payload=503,{"error":"model_unavailable"}
         finally:
             self.server.model_slot.release()
+        self.reply(status,payload)
+
+
+    def handle_search(self,raw):
+        from web_search import validate_query
+        if self.server.searcher is None:
+            self.reply(503,{"error":"search_disabled"})
+            return
+        try:
+            body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
+            if not isinstance(body,dict) or set(body)!={"query"}:
+                raise BadInput("invalid search fields")
+            query=validate_query(body["query"])
+        except (ValueError,UnicodeError,RecursionError):
+            self.reply(400,{"error":"invalid_search_query"})
+            return
+        if not self.server.search_slot.acquire(blocking=False):
+            self.reply(503,{"error":"search_busy"})
+            return
+        try:
+            payload=self.server.searcher(query)
+            status=200
+        except Exception:
+            status,payload=503,{"error":"search_unavailable"}
+        finally:
+            self.server.search_slot.release()
         self.reply(status,payload)
 
 
@@ -216,7 +247,11 @@ def main():
     if not 1<=args.port<=65535:
         p.error("invalid port")
     generator=real_generator()
-    with LocalServer((args.host,args.port),key,generator) as server:
+    searcher=None
+    if os.environ.get("ASSISTANT_WEB_SEARCH")=="1":
+        from web_search import search
+        searcher=search
+    with LocalServer((args.host,args.port),key,generator,searcher=searcher) as server:
         print(f"Local assistant listening on port {args.port}",flush=True)
         try:
             server.serve_forever()

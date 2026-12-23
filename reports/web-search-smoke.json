@@ -1,0 +1,17 @@
+{
+  "status": 200,
+  "provider": "Wikipedia",
+  "source_count": 3,
+  "source_titles": [
+    "Cloud Native Computing Foundation",
+    "Grafana",
+    "Observability (software)"
+  ],
+  "source_urls": [
+    "https://en.wikipedia.org/?curid=62874807",
+    "https://en.wikipedia.org/?curid=58753634",
+    "https://en.wikipedia.org/?curid=72023462"
+  ],
+  "seconds": 0.6847886640025536,
+  "retrieval_only": true
+}

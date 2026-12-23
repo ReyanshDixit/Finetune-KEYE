@@ -27,7 +27,7 @@ case "${1:-}" in
     : "${ASSISTANT_API_KEY:?Set ASSISTANT_API_KEY first}"
     docker run --rm --network bridge --cpus=4 --memory=6g --pids-limit=256 \
       --security-opt=no-new-privileges --cap-drop=ALL --user "$(id -u):$(id -g)" \
-      -e ASSISTANT_API_KEY -e ASSISTANT_DOCKER_LOCAL_ONLY=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+      -e ASSISTANT_API_KEY -e ASSISTANT_WEB_SEARCH -e ASSISTANT_DOCKER_LOCAL_ONLY=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
       -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_DISABLE_TELEMETRY=1 \
       -p 127.0.0.1:8089:8089 -v "$PWD:/work:ro" -w /work "$image" python src/api.py --host 0.0.0.0
     ;;

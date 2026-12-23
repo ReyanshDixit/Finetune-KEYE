@@ -60,3 +60,7 @@ The assistant is a small experimental language model rather than a trusted autho
 ## Limitations
 
 A tiny model prioritizes resource efficiency, not frontier-grade reasoning. The dataset and holdout are small and primarily English. The goal is behavior adaptation, not teaching current knowledge or guaranteeing accuracy. The initial training run is not a production release.
+
+## Optional free web retrieval
+
+See [web retrieval](docs/WEB_SEARCH.md) for opt-in public Wikipedia search with cited extracts, no API key, and no automatic chat upload. It is not general web search.
