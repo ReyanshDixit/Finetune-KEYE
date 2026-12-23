@@ -4,3 +4,7 @@ runs
 artifacts
 __pycache__
 .venv
+.cache/*
+!.cache/wheels
+.cache/wheels/*
+!.cache/wheels/*.whl

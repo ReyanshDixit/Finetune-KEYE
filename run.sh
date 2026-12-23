@@ -12,7 +12,7 @@ run() {
     -v "$PWD:/work" -w /work "$image" "$@"
 }
 case "${1:-}" in
-  build) docker build -t "$image" . ;;
+  build) python3 src/fetch_torch.py; docker build -t "$image" . ;;
   prepare) python3 src/prepare.py; python3 -m unittest discover -s tests -v ;;
   download) python3 src/fetch.py ;;
   train) run none python src/train.py --epochs "${2:-2}" ;;
