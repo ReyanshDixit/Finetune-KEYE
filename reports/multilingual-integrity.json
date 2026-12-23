@@ -1,0 +1,8 @@
+{
+  "train_records": 503,
+  "validation_and_holdout": 26,
+  "near_duplicate_threshold": 0.65,
+  "near_duplicate_flags": [],
+  "aya_record_digests_unique": true,
+  "note": "Character n-gram proximity is only a diagnostic. Paraphrase and semantic leakage can evade it; short greetings may legitimately overlap."
+}
