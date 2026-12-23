@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+image=assistant-finetune:local
+run() {
+  local network="$1"; shift
+  docker run --rm --network="$network" --cpus=4 --memory=6g --pids-limit=256 \
+    --security-opt=no-new-privileges --cap-drop=ALL \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp -e HF_HOME=/tmp/hf \
+    -e HF_HUB_DISABLE_TELEMETRY=1 -e HF_HUB_DISABLE_IMPLICIT_TOKEN=1 \
+    -e OMP_NUM_THREADS=4 -e MKL_NUM_THREADS=4 \
+    -v "$PWD:/work" -w /work "$image" "$@"
+}
+case "${1:-}" in
+  build) docker build -t "$image" . ;;
+  prepare) python3 src/prepare.py; python3 -m unittest discover -s tests -v ;;
+  download) run bridge python src/model.py ;;
+  train) run none python src/train.py --epochs "${2:-2}" ;;
+  evaluate) run none python src/evaluate.py ;;
+  chat) shift; run none python src/evaluate.py --prompt "$*" ;;
+  audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
+  versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|chat PROMPT|audit|versions}"; exit 2 ;;
+esac

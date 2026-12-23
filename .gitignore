@@ -1,0 +1,14 @@
+.cache/
+runs/
+artifacts/base/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.pem
+*.key
+*.bin
+*.pt
+*.pth
+.DS_Store

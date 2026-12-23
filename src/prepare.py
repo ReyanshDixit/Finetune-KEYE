@@ -1,0 +1,66 @@
+"""Validate and normalize locally authored JSONL records; preserve independent splits."""
+import hashlib
+import json
+import re
+import unicodedata
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+PII = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+MARKERS = ("<|im_start|>", "<|im_end|>", "<|endoftext|>")
+
+def clean(text):
+    if not isinstance(text, str):
+        raise ValueError("Expected a string")
+    value = unicodedata.normalize("NFC", text).strip()
+    if not value or len(value) > 4000:
+        raise ValueError("Empty or oversized record")
+    if PII.search(value) or any(marker in value for marker in MARKERS):
+        raise ValueError("Potential secret, personal email, or control marker")
+    if any(unicodedata.category(c) == "Cc" and c not in "\n\t" for c in value):
+        raise ValueError("Unexpected control character")
+    return value
+
+def read_records(path):
+    records = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        try:
+            row = json.loads(line)
+            for field in ("user", "assistant", "category", "source"):
+                row[field] = clean(row[field])
+            if any(ord(c) >= 0x1F300 and ord(c) <= 0x1FAFF for c in row["assistant"]):
+                raise ValueError("Emoji in assistant response")
+            records.append(row)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ValueError(f"{path.name}:{number}: {exc}") from exc
+    if not records:
+        raise ValueError(f"{path.name}: empty dataset")
+    return records
+
+def norm(text):
+    return " ".join(text.casefold().split())
+
+def prepare():
+    unique = set()
+    manifest = {}
+    paths = {"train": DATA / "train.raw.jsonl", "validation": DATA / "validation.raw.jsonl", "test": DATA / "test.jsonl"}
+    for split, path in paths.items():
+        rows = read_records(path)
+        for row in rows:
+            key = norm(row["user"])
+            if key in unique:
+                raise ValueError(f"Duplicate or leaked prompt in {split}")
+            unique.add(key)
+        if split != "test":
+            target = DATA / f"{split}.jsonl"
+            target.write_text("".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+        else:
+            target = path
+        manifest[split] = {"records": len(rows), "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "categories": dict(Counter(row["category"] for row in rows))}
+    (DATA / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    print(json.dumps(manifest, indent=2))
+
+if __name__ == "__main__":
+    prepare()

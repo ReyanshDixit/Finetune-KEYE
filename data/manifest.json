@@ -1,0 +1,44 @@
+{
+  "test": {
+    "categories": {
+      "clarify": 1,
+      "correction": 2,
+      "direct": 3,
+      "guidance": 2,
+      "medical": 1,
+      "safety": 3,
+      "style": 1,
+      "uncertainty": 2
+    },
+    "records": 15,
+    "sha256": "1fe5aae39d1800974367f2627806f9a5e63fa47136e8bd84abb15c2fec879692"
+  },
+  "train": {
+    "categories": {
+      "arithmetic": 48,
+      "clarify": 9,
+      "correction": 10,
+      "direct": 20,
+      "finance": 1,
+      "guidance": 10,
+      "medical": 2,
+      "safety": 10,
+      "uncertainty": 8
+    },
+    "records": 118,
+    "sha256": "fa58ccd0aadfc8612495e1806b4a3a4aa54f148621d453732603136d031907aa"
+  },
+  "validation": {
+    "categories": {
+      "arithmetic": 1,
+      "clarify": 1,
+      "correction": 1,
+      "direct": 2,
+      "guidance": 1,
+      "safety": 1,
+      "uncertainty": 1
+    },
+    "records": 8,
+    "sha256": "593d588ed591d51b8d70565c7e0f7c5b7b936939fa99a83a7e822911e1521465"
+  }
+}
