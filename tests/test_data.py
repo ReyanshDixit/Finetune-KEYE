@@ -1,4 +1,6 @@
 import sys
+import hashlib
+import json
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
@@ -30,3 +32,16 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
         self.assertTrue(all(r["rubric"] for r in rows))
         self.assertEqual([r["exact"] for r in rows if "exact" in r], ["43","12"])
+
+    def test_manifest_matches_clean_data(self):
+        manifest=json.loads((DATA/"manifest.json").read_text())
+        for split, details in manifest.items():
+            file=DATA/f"{split}.jsonl"
+            self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(),details["sha256"])
+            self.assertEqual(len(read_records(file)),details["records"])
+
+    def test_all_functional_records_have_valid_checks(self):
+        for name in ("test.jsonl","golden.jsonl"):
+            for row in read_records(DATA/name):
+                self.assertTrue(row["any"])
+                self.assertIsInstance(row["forbid"],list)

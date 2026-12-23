@@ -32,6 +32,19 @@ def read_records(path):
                 row[field] = clean(row[field])
             if any(ord(c) >= 0x1F300 and ord(c) <= 0x1FAFF for c in row["assistant"]):
                 raise ValueError("Emoji in assistant response")
+            if path.name in {"test.jsonl", "golden.jsonl"}:
+                for field in ("any", "forbid"):
+                    if not isinstance(row.get(field), list) or any(not isinstance(v, str) or not v.strip() for v in row[field]):
+                        raise ValueError(f"Invalid evaluation field: {field}")
+                if not row["any"]:
+                    raise ValueError("Expected at least one matching criterion")
+                if "max_words" in row and (type(row["max_words"]) is not int or row["max_words"] < 1):
+                    raise ValueError("Invalid max_words")
+                if "exact" in row and clean(row["exact"]).casefold() != row["assistant"].casefold():
+                    raise ValueError("Exact answer differs from the reference")
+                if path.name == "golden.jsonl":
+                    clean(row["id"])
+                    clean(row["rubric"])
             records.append(row)
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"{path.name}:{number}: {exc}") from exc
