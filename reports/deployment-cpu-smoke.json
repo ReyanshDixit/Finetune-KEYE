@@ -1,0 +1,14 @@
+{
+  "device": "cpu",
+  "torch": "2.16.0+cpu",
+  "network": "none",
+  "general": {
+    "response": "A compiler translates source code into machine code, executing the instructions to perform a specific task.",
+    "seconds": 1.2195812069999974
+  },
+  "coding": {
+    "response": "```python\ndef add(a, b):\n    return a + b\n```",
+    "seconds": 2.9962872199999993
+  },
+  "note": "Both verified adapters loaded and generated nonempty outputs. General response conflates compilation and execution. This is transport/runtime evidence only; Gradio target and CUDA not tested."
+}

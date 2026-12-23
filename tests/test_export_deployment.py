@@ -1,0 +1,21 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+from export_deployment import export,build_manifest,digest
+
+class DeploymentTests(unittest.TestCase):
+    def test_allowlist_and_checksum(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dest=Path(folder)/"bundle"
+            export(dest)
+            self.assertEqual({p.name for p in dest.iterdir()},
+                {"app.py","runtime.py","README.md","requirements.txt","web_search.py","adapters","manifest.json"})
+            manifest=json.loads((dest/"manifest.json").read_text())
+            self.assertEqual(manifest,build_manifest())
+            for mode in manifest:
+                path=dest/"adapters"/mode/"adapter_model.safetensors"
+                self.assertEqual(digest(path),manifest[mode]["adapter_files"][path.name])
+            with self.assertRaises(FileExistsError):export(dest)
