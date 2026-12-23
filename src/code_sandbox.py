@@ -16,7 +16,7 @@ def static_safe(code):
             return False
         if isinstance(node,ast.ImportFrom) and (node.level or node.module.split(".")[0] not in SAFE_IMPORTS):
             return False
-        if isinstance(node,ast.Name) and node.id in FORBIDDEN:
+        if isinstance(node,ast.Name) and (node.id in FORBIDDEN or node.id.startswith("__") or node.id=="SystemExit"):
             return False
         if isinstance(node,ast.Attribute) and node.attr.startswith("__"):
             return False
@@ -40,7 +40,11 @@ def execute(code,tests,timeout=12):
     if not tests or any(not static_safe(t) for t in tests):
         return {"status":"rejected","reason":"invalid_test_fixture"}
     name="assistant-finetune-code-test-"+uuid.uuid4().hex[:12]
-    program=plain+"\n"+"\n".join(tests)+"\n"
+    # Keep the trusted test runner separate; an early SystemExit must not pass.
+    program=("scope = {}\ntry:\n"
+             f"    exec(compile({plain!r}, '<candidate>', 'exec'), scope)\n"
+             f"    exec(compile({chr(10).join(tests)!r}, '<tests>', 'exec'), scope)\n"
+             "except BaseException:\n    raise RuntimeError('Candidate or test did not complete')\n")
     args=["docker","run","--rm","--name",name,"--network","none","--read-only","--cap-drop","ALL",
           "--security-opt","no-new-privileges","--pids-limit","32","--memory","128m","--cpus","0.5",
           "--user","65534:65534","--tmpfs","/tmp:rw,noexec,nosuid,size=8m","-i","assistant-finetune:local",

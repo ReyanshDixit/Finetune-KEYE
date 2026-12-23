@@ -1,0 +1,17 @@
+{
+  "records": [
+    {
+      "id": "TP3",
+      "previous_verdict": {
+        "status": "fail",
+        "exit_code": 1
+      },
+      "verdict": {
+        "status": "fail",
+        "exit_code": 1
+      }
+    }
+  ],
+  "python_test_groups": 3,
+  "note": "Only Python execution verified. Other languages require language-specific test harnesses."
+}

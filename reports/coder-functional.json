@@ -1,0 +1,114 @@
+{
+  "records": [
+    {
+      "id": "TP1",
+      "variant": "base",
+      "stage": "draft",
+      "verdict": {
+        "status": "rejected",
+        "reason": "unsupported_or_unsafe_code"
+      }
+    },
+    {
+      "id": "TP1",
+      "variant": "base",
+      "stage": "revised",
+      "verdict": {
+        "status": "fail",
+        "exit_code": 1
+      }
+    },
+    {
+      "id": "TP1",
+      "variant": "tuned",
+      "stage": "draft",
+      "verdict": {
+        "status": "fail",
+        "exit_code": 1
+      }
+    },
+    {
+      "id": "TP1",
+      "variant": "tuned",
+      "stage": "revised",
+      "verdict": {
+        "status": "pass",
+        "test_count": 3
+      }
+    },
+    {
+      "id": "TP2",
+      "variant": "base",
+      "stage": "draft",
+      "verdict": {
+        "status": "rejected",
+        "reason": "unsupported_or_unsafe_code"
+      }
+    },
+    {
+      "id": "TP2",
+      "variant": "base",
+      "stage": "revised",
+      "verdict": {
+        "status": "rejected",
+        "reason": "unsupported_or_unsafe_code"
+      }
+    },
+    {
+      "id": "TP2",
+      "variant": "tuned",
+      "stage": "draft",
+      "verdict": {
+        "status": "pass",
+        "test_count": 3
+      }
+    },
+    {
+      "id": "TP2",
+      "variant": "tuned",
+      "stage": "revised",
+      "verdict": {
+        "status": "pass",
+        "test_count": 3
+      }
+    },
+    {
+      "id": "TP3",
+      "variant": "base",
+      "stage": "draft",
+      "verdict": {
+        "status": "rejected",
+        "reason": "unsupported_or_unsafe_code"
+      }
+    },
+    {
+      "id": "TP3",
+      "variant": "base",
+      "stage": "revised",
+      "verdict": {
+        "status": "rejected",
+        "reason": "unsupported_or_unsafe_code"
+      }
+    },
+    {
+      "id": "TP3",
+      "variant": "tuned",
+      "stage": "draft",
+      "verdict": {
+        "status": "fail",
+        "exit_code": 1
+      }
+    },
+    {
+      "id": "TP3",
+      "variant": "tuned",
+      "stage": "revised",
+      "verdict": {
+        "status": "fail",
+        "exit_code": 1
+      }
+    }
+  ],
+  "python_test_groups": 3,
+  "note": "Only Python execution verified. Other languages require language-specific test harnesses."
+}

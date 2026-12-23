@@ -1,0 +1,226 @@
+{
+  "records": [
+    {
+      "id": "TP1",
+      "language": "python",
+      "task": "Implement stable_dedupe(values), retaining first occurrence order and leaving input unchanged.",
+      "reference": "def stable_dedupe(values):\n    seen=set()\n    result=[]\n    for value in values:\n        if value not in seen:\n            seen.add(value)\n            result.append(value)\n    return result",
+      "base": {
+        "draft": {
+          "content": "```python\ndef stable_dedupe(values):\n    \"\"\"\n    Retain the first occurrence of each value in the input list while preserving the order of first occurrences.\n    \n    Parameters:\n    values (list): The input list of values to deduplicate.\n    \n    Returns:\n    list: A new list with duplicates removed, preserving the original order of first occurrences.\n    \"\"\"\n    seen = set()\n    deduplicated = []\n    \n    for value in values:\n        if value not in seen:\n            seen.add(value)\n            deduplicated.append(value)\n    \n    return deduplicated\n\n# Example usage:\ninput_list = [1, 2, 3, 2, 4, 5]\noutput_list = stable_dedupe(input_list)\nprint(output_list)  # Output: [",
+          "generated_tokens": 160,
+          "seconds": 31.842883251999865
+        },
+        "review": {
+          "content": "Concrete defects identified:\n1. **Function Name**: The function name `stable_dedupe` is incorrect. It should be `deduplicate`.\n2. **Variable Names**: The variable names `seen` and `deduplicated` are not descriptive. They should be named more clearly.\n3. **Logic**: The logic for deduplicating the list is incorrect. It should iterate over the list once and add each value to the `deduplicated` list only if it hasn't",
+          "generated_tokens": 96,
+          "seconds": 19.91779381000015
+        },
+        "revised": {
+          "content": "```python\ndef deduplicate(values):\n    \"\"\"\n    Retain the first occurrence of each value in the input list while preserving the order of first occurrences.\n    \n    Parameters:\n    values (list): The input list of values to deduplicate.\n    \n    Returns:\n    list: A new list with duplicates removed, preserving the original order of first occurrences.\n    \"\"\"\n    seen = set()\n    deduplicated = []\n    \n    for value in values:\n        if value not in seen:\n            seen.add(value)\n            deduplicated.append(value)\n    \n    return deduplicated\n\n# Example usage:\ninput_list = [1, 2, 3, 2, 4, 5]\noutput_list = deduplicate(input_list)\nprint(output_list)  # Output: [\n```",
+          "generated_tokens": 158,
+          "seconds": 44.79678709500013
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```python\ndef stable_dedupe(values):\n    seen = set()\n    return [v for v in values if v not in seen and seen.add(v)]\n```",
+          "generated_tokens": 35,
+          "seconds": 9.57960331500044
+        },
+        "review": {
+          "content": "- `seen` is mutable; use a list instead.\n- `seen.add(v)` modifies the set; use a set to track seen elements.\n- `seen` is used as a set; use a list to preserve order.",
+          "generated_tokens": 48,
+          "seconds": 11.364336097999967
+        },
+        "revised": {
+          "content": "```python\ndef stable_dedupe(values):\n    seen = []\n    for v in values:\n        if v not in seen:\n            seen.append(v)\n    return seen\n```",
+          "generated_tokens": 38,
+          "seconds": 7.763976120999814
+        }
+      }
+    },
+    {
+      "id": "TP2",
+      "language": "python",
+      "task": "Implement safe_average(values) returning None for an empty sequence.",
+      "reference": "def safe_average(values):\n    return sum(values)/len(values) if values else None",
+      "base": {
+        "draft": {
+          "content": "```python\ndef safe_average(values):\n    \"\"\"\n    Calculate the average of a list of numbers.\n    \n    Args:\n    values (list): A list of numbers.\n    \n    Returns:\n    float or None: The average of the numbers if the list is not empty, otherwise None.\n    \"\"\"\n    if not values:\n        return None\n    total = sum(values)\n    count = len(values)\n    return total / count\n\n# Test cases to verify the correctness of the function\nprint(safe_average([]))  # Expected output: None\nprint(safe_average([1, 2, 3]))  # Expected output: 2.0\nprint(safe_average([10, 20, 30]))  # Expected output: 20.0",
+          "generated_tokens": 160,
+          "seconds": 32.74783728600005
+        },
+        "review": {
+          "content": "Concrete defects in the provided Python draft:\n\n1. **Function Definition**: The function `safe_average` is defined as a single line, which is not necessary. It can be simplified to `def safe_average(values):`.\n\n2. **Return Type**: The function returns `None` when the input list is empty. This is incorrect because the function should return a float or `None` if the list is empty.\n\n3. **Logic Error**: The logic inside the function is incorrect",
+          "generated_tokens": 96,
+          "seconds": 20.81391522900003
+        },
+        "revised": {
+          "content": "```python\ndef safe_average(values):\n    \"\"\"\n    Calculate the average of a list of numbers.\n    \n    Args:\n    values (list): A list of numbers.\n    \n    Returns:\n    float or None: The average of the numbers if the list is not empty, otherwise None.\n    \"\"\"\n    if not values:\n        return None\n    total = sum(values)\n    count = len(values)\n    return total / count\n\n# Test cases to verify the correctness of the function\nprint(safe_average([]))  # Expected output: None\nprint(safe_average([1, 2, 3]))  # Expected output: 2.0\nprint(safe_average([10, 20, 30]))  # Expected output: 20.0",
+          "generated_tokens": 160,
+          "seconds": 34.970905610000045
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```python\ndef safe_average(values):\n    if not values:\n        return None\n    return sum(values) / len(values)\n```",
+          "generated_tokens": 28,
+          "seconds": 8.692657630000213
+        },
+        "review": {
+          "content": "Empty list returns `None`. Use `sum` with `filter` to remove empty elements.",
+          "generated_tokens": 20,
+          "seconds": 5.253069678999964
+        },
+        "revised": {
+          "content": "```python\ndef safe_average(values):\n    return sum(filter(None, values)) / len(values) if values else None\n```",
+          "generated_tokens": 27,
+          "seconds": 6.8189937490001284
+        }
+      }
+    },
+    {
+      "id": "TP3",
+      "language": "python",
+      "task": "Implement merge_counts(left,right) returning a new dict with summed overlapping counts.",
+      "reference": "def merge_counts(left,right):\n    result=dict(left)\n    for k,v in right.items():\n        result[k]=result.get(k,0)+v\n    return result",
+      "base": {
+        "draft": {
+          "content": "```python\ndef merge_counts(left, right):\n    \"\"\"\n    Merge two dictionaries by summing overlapping keys.\n\n    Args:\n    left (dict): The first dictionary to merge.\n    right (dict): The second dictionary to merge.\n\n    Returns:\n    dict: A new dictionary with summed overlapping keys.\n    \"\"\"\n    merged = {}\n    for key in left.keys():\n        if key in right:\n            merged[key] += left[key] + right[key]\n        else:\n            merged[key] = left[key]\n    return merged\n\n# Example usage:\nleft = {'a': 1, 'b': 2, 'c': 3}\nright = {'b': 4, 'd': 5, 'e': 6}\nprint(merge_counts(left, right))",
+          "generated_tokens": 160,
+          "seconds": 36.432388661000005
+        },
+        "review": {
+          "content": "Concrete defects identified:\n\n1. **Function Name**: The function name `merge_counts` is incorrect. It should be `merge_dicts`, as it is used to merge two dictionaries.\n\n2. **Variable Names**: \n   - `merged` is a variable that is not used anywhere in the function.\n   - `key` is a variable that is not used anywhere in the function.\n\n3. **Logic**: The logic inside the function is incorrect. It does not handle overlapping keys",
+          "generated_tokens": 96,
+          "seconds": 24.65023010599998
+        },
+        "revised": {
+          "content": "```python\ndef merge_dicts(left, right):\n    \"\"\"\n    Merge two dictionaries by summing overlapping keys.\n\n    Args:\n    left (dict): The first dictionary to merge.\n    right (dict): The second dictionary to merge.\n\n    Returns:\n    dict: A new dictionary with summed overlapping keys.\n    \"\"\"\n    merged = {}\n    for key in left.keys():\n        if key in right:\n            merged[key] += left[key] + right[key]\n        else:\n            merged[key] = left[key]\n    return merged\n\n# Example usage:\nleft = {'a': 1, 'b': 2, 'c': 3}\nright = {'b': 4, 'd': 5, 'e': 6}\nprint(merge_dicts(left, right))\n``",
+          "generated_tokens": 160,
+          "seconds": 30.77581384799987
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```python\ndef merge_counts(left, right):\n    merged = {}\n    for key in left:\n        if key in right:\n            merged[key] = left[key] + right[key]\n        else:\n            merged[key] = left[key]\n    return merged\n```",
+          "generated_tokens": 55,
+          "seconds": 11.285452221000014
+        },
+        "review": {
+          "content": "- `left` and `right` must be sets.\n- `merged` must be a dictionary.\n- `key` must be a string.\n- `left[key]` and `right[key]` must be integers.\n- `left[key] + right[key]` must be an integer.\n- `left` and `right` must not be empty.\n- `left` and `right` must not contain duplicate keys.",
+          "generated_tokens": 89,
+          "seconds": 19.695589231000213
+        },
+        "revised": {
+          "content": "```python\ndef merge_counts(left, right):\n    merged = {k: l + r for k, (l, r) in zip(left, right)}\n    return merged\n```",
+          "generated_tokens": 39,
+          "seconds": 9.573611099000118
+        }
+      }
+    },
+    {
+      "id": "TJ1",
+      "language": "javascript",
+      "task": "Implement parseJsonObject(text) returning null on invalid JSON or non-object result.",
+      "reference": "function parseJsonObject(text) {\n  try { const x=JSON.parse(text); return x!==null && typeof x==='object' && !Array.isArray(x) ? x : null; }\n  catch { return null; }\n}",
+      "base": {
+        "draft": {
+          "content": "```javascript\nfunction parseJsonObject(text) {\n  try {\n    // Attempt to parse the JSON string\n    const jsonObject = JSON.parse(text);\n    return jsonObject;\n  } catch (error) {\n    // Return null if parsing fails\n    return null;\n  }\n}\n```",
+          "generated_tokens": 57,
+          "seconds": 11.961006981999617
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```javascript\nfunction parseJsonObject(text) {\n  try {\n    return JSON.parse(text);\n  } catch (e) {\n    return null;\n  }\n}\n```",
+          "generated_tokens": 34,
+          "seconds": 7.882676502999857
+        }
+      }
+    },
+    {
+      "id": "TR1",
+      "language": "rust",
+      "task": "Implement the maximum of a possibly empty slice without panics, returning Option<i64>.",
+      "reference": "fn max(xs: &[i64]) -> Option<i64> { xs.iter().max().copied() }",
+      "base": {
+        "draft": {
+          "content": "```rust\n/// Finds the maximum value in a slice of i64 numbers.\n///\n/// # Examples\n///\n/// ```\n/// assert_eq!(max_slice(&[]), None);\n/// assert_eq!(max_slice(&[10, 20, 30]), Some(30));\n/// assert_eq!(max_slice(&[-5, -1, -9]), Some(-5));\n/// ```\nfn max_slice(slice: &[i64]) -> Option<i64> {\n    if slice.is_empty() {\n        None\n    } else {\n        Some(slice.iter().max().unwrap())\n    }\n}\n```\n\n### Critique Concrete Defects\n\n1. **Function Signature**: The function `max_slice` takes a slice of `i64` as input and returns",
+          "generated_tokens": 160,
+          "seconds": 35.14768645699996
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```rust\nfn max<T: PartialOrd>(xs: &[T]) -> Option<T> {\n    xs.iter().max()\n}\n```",
+          "generated_tokens": 29,
+          "seconds": 5.058387966000282
+        }
+      }
+    },
+    {
+      "id": "TT1",
+      "language": "typescript",
+      "task": "Implement a safe function countItems(value: unknown) that returns array length or zero.",
+      "reference": "function countItems(value: unknown): number { return Array.isArray(value) ? value.length : 0; }",
+      "base": {
+        "draft": {
+          "content": "```typescript\nfunction countItems(value: unknown): number {\n  if (typeof value !== 'number') {\n    throw new Error('Input must be a number');\n  }\n  return value.length;\n}\n```",
+          "generated_tokens": 43,
+          "seconds": 7.127728593000029
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```typescript\nfunction countItems(value: unknown): number {\n  if (Array.isArray(value)) return value.length;\n  return 0;\n}\n```",
+          "generated_tokens": 31,
+          "seconds": 5.289492651000273
+        }
+      }
+    },
+    {
+      "id": "TG1",
+      "language": "go",
+      "task": "Implement Sum(values []int) without modifying the slice.",
+      "reference": "package main\nfunc Sum(values []int) int { total:=0; for _,v:=range values { total+=v }; return total }",
+      "base": {
+        "draft": {
+          "content": "```go\npackage main\n\nimport (\n\t\"fmt\"\n)\n\n// Sum calculates the sum of all integers in the given slice.\nfunc Sum(values []int) int {\n\tsum := 0\n\tfor _, value := range values {\n\t\tsum += value\n\t}\n\treturn sum\n}\n\nfunc main() {\n\t// Test the Sum function with a sample slice\n\ttestValues := []int{1, 2, 3, 4, 5}\n\texpectedSum := 15\n\tactualSum := Sum(testValues)\n\n\tif actualSum != expectedSum {\n\t\tfmt.Printf(\"Test failed: Expected %d, got %d\\n\", expectedSum, actualSum)\n\t} else {\n\t\tfmt.Printf(\"Test passed: Sum of %v is %d\\n\", testValues, actualSum)",
+          "generated_tokens": 160,
+          "seconds": 27.541016661999947
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```go\npackage main\nimport \"fmt\"\nfunc Sum(values []int) int {\n    sum := 0\n    for _, v := range values {\n        sum += v\n    }\n    return sum\n}\n```",
+          "generated_tokens": 46,
+          "seconds": 7.719911190999937
+        }
+      }
+    },
+    {
+      "id": "TS1",
+      "language": "sql",
+      "task": "Find all projects with at least two distinct members.",
+      "reference": "SELECT project_id FROM members GROUP BY project_id HAVING COUNT(DISTINCT member_id)>=2;",
+      "base": {
+        "draft": {
+          "content": "```sql\nSELECT project_id, COUNT(DISTINCT member_id) AS distinct_members\nFROM projects\nGROUP BY project_id\nHAVING COUNT(DISTINCT member_id) >= 2;\n```",
+          "generated_tokens": 41,
+          "seconds": 6.771136962000128
+        }
+      },
+      "tuned": {
+        "draft": {
+          "content": "```sql\nSELECT DISTINCT p.project_id FROM project p JOIN member m ON p.member_id = m.member_id GROUP BY p.project_id HAVING count(DISTINCT m.member_id) >= 2;\n```",
+          "generated_tokens": 43,
+          "seconds": 7.630799708000268
+        }
+      }
+    }
+  ],
+  "seconds": 489.85178216899976,
+  "note": "Python groups use self-review/revise; other languages are sampled for generation and human review only."
+}

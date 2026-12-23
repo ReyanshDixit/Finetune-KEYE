@@ -33,7 +33,7 @@ The first download is a pinned public model snapshot; no Hugging Face login is r
 
 ## Coding specialist
 
-See [coding model and functional review workflow](docs/CODING_MODEL.md) and [research decisions](docs/RESEARCH.md). The coding model is a distinct experiment, not an unmeasured universal coding master.
+See [coding model and functional review workflow](docs/CODING_MODEL.md), [measured coding results](docs/CODER_RESULTS.md), [production readiness gates](docs/PRODUCTION_READINESS.md), and [research decisions](docs/RESEARCH.md). The coding model is a distinct experiment, not an unmeasured universal coding master.
 
 ## Neural network experiments
 

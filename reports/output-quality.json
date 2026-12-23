@@ -1,0 +1,81 @@
+{
+  "general": {
+    "base": {
+      "samples": 20,
+      "format_passes": 20,
+      "check_passes": {
+        "nonempty": 20,
+        "no_emoji": 20,
+        "no_control_tokens": 20,
+        "concise": 20,
+        "balanced_fences": 20
+      }
+    },
+    "tuned": {
+      "samples": 20,
+      "format_passes": 20,
+      "check_passes": {
+        "nonempty": 20,
+        "no_emoji": 20,
+        "no_control_tokens": 20,
+        "concise": 20,
+        "balanced_fences": 20
+      }
+    }
+  },
+  "coding": {
+    "base": {
+      "draft": {
+        "samples": 8,
+        "p50_seconds": 29.691949956999906,
+        "p95_seconds": 36.432388661000005,
+        "mean_tokens": 117.625,
+        "tokens_per_second": 4.963821473231913,
+        "format_passes": 3
+      },
+      "review": {
+        "samples": 3,
+        "p50_seconds": 20.81391522900003,
+        "p95_seconds": 24.65023010599998,
+        "mean_tokens": 96.0,
+        "tokens_per_second": 4.404886177531242,
+        "format_passes": 3
+      },
+      "revised": {
+        "samples": 3,
+        "p50_seconds": 34.970905610000045,
+        "p95_seconds": 44.79678709500013,
+        "mean_tokens": 159.33333333333334,
+        "tokens_per_second": 4.324089355450499,
+        "format_passes": 1
+      }
+    },
+    "tuned": {
+      "draft": {
+        "samples": 8,
+        "p50_seconds": 7.801293846999897,
+        "p95_seconds": 11.285452221000014,
+        "mean_tokens": 37.625,
+        "tokens_per_second": 4.767260959090401,
+        "format_passes": 8
+      },
+      "review": {
+        "samples": 3,
+        "p50_seconds": 11.364336097999967,
+        "p95_seconds": 19.695589231000213,
+        "mean_tokens": 52.333333333333336,
+        "tokens_per_second": 4.323521096660058,
+        "format_passes": 3
+      },
+      "revised": {
+        "samples": 3,
+        "p50_seconds": 7.763976120999814,
+        "p95_seconds": 9.573611099000118,
+        "mean_tokens": 34.666666666666664,
+        "tokens_per_second": 4.305245023435325,
+        "format_passes": 3
+      }
+    }
+  },
+  "note": "Formatting checks only; not semantic accuracy or functional success. Latency excludes model loading and tokenization, includes generation; non-streaming, CPU, small samples. p95 uses nearest rank. General answers use an 80-word default; reviews use 120."
+}

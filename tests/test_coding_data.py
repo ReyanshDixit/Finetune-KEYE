@@ -24,5 +24,7 @@ class CodingDataTests(unittest.TestCase):
         self.assertFalse(static_safe("import os"))
         self.assertFalse(static_safe("open('file')"))
         self.assertFalse(static_safe("eval('42')"))
+        self.assertFalse(static_safe("raise SystemExit(0)"))
+        self.assertFalse(static_safe("__builtins__"))
         self.assertTrue(static_safe("def f(x): return x+1"))
         self.assertEqual(python_code(FENCE+"python\nprint(1)\n"+FENCE),"print(1)")

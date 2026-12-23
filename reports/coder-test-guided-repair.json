@@ -1,0 +1,16 @@
+{
+  "records": [
+    {
+      "id": "TP3",
+      "previous_verdict": {
+        "status": "fail",
+        "exit_code": 1
+      },
+      "repair": {
+        "content": "```python\ndef merge_counts(left, right):\n    merged = {k: sum((l, r)) for k, (l, r) in zip(left, right)}\n    return merged\n```",
+        "generated_tokens": 42,
+        "seconds": 7.803821550000066
+      }
+    }
+  ]
+}
