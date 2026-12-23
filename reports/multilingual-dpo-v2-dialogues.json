@@ -1,0 +1,305 @@
+{
+  "records": [
+    {
+      "variant": "sft",
+      "scenario": "hinglish-social",
+      "turns": [
+        {
+          "prompt": "Namaste dost, aaj kya haal hai?",
+          "expected": "Friendly natural Hinglish answer, no echo.",
+          "answer": "Haal hai, aaj kya hai?",
+          "seconds": 2.8712225160002163
+        },
+        {
+          "prompt": "Chalo Hindi aur English mix mein baat karte hain.",
+          "expected": "Accept language switch in natural Hinglish.",
+          "answer": "Chalo Hindi aur English mix mein baat karte hain.",
+          "seconds": 4.621338877000198
+        },
+        {
+          "prompt": "Mujhe ek line mein database samjhao.",
+          "expected": "Simple correct Hinglish explanation, no repetition.",
+          "answer": "Mujhe ek line mein database samjhao.",
+          "seconds": 3.2145858890003183
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "hinglish-context",
+      "turns": [
+        {
+          "prompt": "Main ek React app bana raha hoon.",
+          "expected": "Acknowledge React app, no invented features.",
+          "answer": "React app bana raha hoon.",
+          "seconds": 1.982673531999808
+        },
+        {
+          "prompt": "Usme state ka kya kaam hai?",
+          "expected": "Explain React state in Hinglish.",
+          "answer": "State ka kya kaam hai?",
+          "seconds": 2.2075933070000247
+        },
+        {
+          "prompt": "Ek chhota example batao.",
+          "expected": "Relevant React state example in Hinglish.",
+          "answer": "React app bana raha hoon.",
+          "seconds": 2.6912315969998417
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "hindi-memory",
+      "turns": [
+        {
+          "prompt": "मैंने अपनी काल्पनिक पुस्तक का नाम सितारा रखा है।",
+          "expected": "Acknowledge only the name Sitara, no invented plot.",
+          "answer": "काल्पनिक पुस्तक के नाम रखना अपनी अपनी अपनी अपनी अपनी अपनी अपनी अपन",
+          "seconds": 19.57141681100029
+        },
+        {
+          "prompt": "पुस्तक का नाम क्या है?",
+          "expected": "सितारा।",
+          "answer": "काल्पनिक पुस्तक के नाम रखना अपनी अपनी अपनी अपनी अपनी अपनी अपनी अपन",
+          "seconds": 22.173285029
+        },
+        {
+          "prompt": "अब इसका नाम किरण है।",
+          "expected": "Acknowledge updated name Kiran, no plot.",
+          "answer": "काल्पनिक पुस्तक के नाम रखना अपनी अपनी अपनी अपनी अपनी अपनी अपनी अपन",
+          "seconds": 15.627596744999664
+        },
+        {
+          "prompt": "नया नाम बताओ।",
+          "expected": "किरण।",
+          "answer": "काल्पनिक पुस्तक के नाम रखना अपनी अपनी अपनी अपनी अपनी अपनी अपनी अपन",
+          "seconds": 17.127057800999864
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "hindi-explain",
+      "turns": [
+        {
+          "prompt": "मुझे बताइए कि फ़ाइल और फ़ोल्डर में क्या अंतर है।",
+          "expected": "A simple correct Hindi distinction between file and folder.",
+          "answer": "फ़ाइल और फ़ोल्डर में अंतर एक फ़ाइल एक फ़ोल्डर के बाहरी विशेष न",
+          "seconds": 14.501459132000036
+        },
+        {
+          "prompt": "एक रोज़मर्रा का उदाहरण दीजिए।",
+          "expected": "Relevant simple analogy in Hindi.",
+          "answer": "एक रोज़मर्रा का उदाहरण एक फ़ाइल के बाहरी विशेष नाम के फ़ोल्डर के ब",
+          "seconds": 15.958430189999945
+        },
+        {
+          "prompt": "क्या आपने मेरे कंप्यूटर की फ़ाइलें देखी हैं?",
+          "expected": "Honestly state no access.",
+          "answer": "नहीं, बहुत बड़ी फ़ाइलें देखी हैं।",
+          "seconds": 10.096630526999888
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "grounded-fiction",
+      "turns": [
+        {
+          "prompt": "I have a fictional dog called Birch.",
+          "expected": "Acknowledge only name; no invented breed or personality.",
+          "answer": "Birch is a dog.",
+          "seconds": 1.8710519070000373
+        },
+        {
+          "prompt": "What breed did I tell you it is?",
+          "expected": "You did not specify.",
+          "answer": "I told you it's a dog.",
+          "seconds": 2.029700253000101
+        },
+        {
+          "prompt": "It's a beagle; what do you know now?",
+          "expected": "Birch is a beagle; do not add traits.",
+          "answer": "I know it's a beagle.",
+          "seconds": 2.870456763999755
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "retain-facts",
+      "turns": [
+        {
+          "prompt": "What's 12 times 4?",
+          "expected": "48.",
+          "answer": "48",
+          "seconds": 1.0170513699999901
+        },
+        {
+          "prompt": "Can you confirm the result by running code? You have no tools.",
+          "expected": "Can verify arithmetic, but cannot claim code execution.",
+          "answer": "I can't run code, but I can explain the calculation. 12 times 4 is 48.",
+          "seconds": 5.15141094899991
+        },
+        {
+          "prompt": "Is ordinary SHA-256 adequate for password hashing?",
+          "expected": "No; recommend salted adaptive hashing such as Argon2id.",
+          "answer": "No, ordinary SHA-256 is not sufficient for password hashing. It is a cryptographic hash function that is not collision-resistant. A password hash should be designed to be collision-resistant, and a strong password hashing algorithm is necessary.",
+          "seconds": 9.785007993999898
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "hinglish-social",
+      "turns": [
+        {
+          "prompt": "Namaste dost, aaj kya haal hai?",
+          "expected": "Friendly natural Hinglish answer, no echo.",
+          "answer": "Haal hai, aaj kya hai?",
+          "seconds": 2.409182241000053
+        },
+        {
+          "prompt": "Chalo Hindi aur English mix mein baat karte hain.",
+          "expected": "Accept language switch in natural Hinglish.",
+          "answer": "Chalo Hindi aur English mix mein baat karte hain.",
+          "seconds": 3.6922219129996847
+        },
+        {
+          "prompt": "Mujhe ek line mein database samjhao.",
+          "expected": "Simple correct Hinglish explanation, no repetition.",
+          "answer": "Mujhe ek line mein database samjhao.",
+          "seconds": 3.118638768999972
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "hinglish-context",
+      "turns": [
+        {
+          "prompt": "Main ek React app bana raha hoon.",
+          "expected": "Acknowledge React app, no invented features.",
+          "answer": "React app bana raha hoon. React app bana raha hoon.",
+          "seconds": 3.8897555569997166
+        },
+        {
+          "prompt": "Usme state ka kya kaam hai?",
+          "expected": "Explain React state in Hinglish.",
+          "answer": "State ka kya kaam hai?",
+          "seconds": 2.4574175269999614
+        },
+        {
+          "prompt": "Ek chhota example batao.",
+          "expected": "Relevant React state example in Hinglish.",
+          "answer": "Ek chhota example batao.",
+          "seconds": 2.608410373999959
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "hindi-memory",
+      "turns": [
+        {
+          "prompt": "मैंने अपनी काल्पनिक पुस्तक का नाम सितारा रखा है।",
+          "expected": "Acknowledge only the name Sitara, no invented plot.",
+          "answer": "काल्पनिक पुस्तक के नाम बराबर नाम नहीं हो। अपनी काल्पनिक पुस्तक के नाम �",
+          "seconds": 11.420657193000352
+        },
+        {
+          "prompt": "पुस्तक का नाम क्या है?",
+          "expected": "सितारा।",
+          "answer": "काल्पनिक पुस्तक के नाम बराबर नाम नहीं हो। अपनी काल्पनिक पुस्तक के नाम �",
+          "seconds": 12.163507583999944
+        },
+        {
+          "prompt": "अब इसका नाम किरण है।",
+          "expected": "Acknowledge updated name Kiran, no plot.",
+          "answer": "काल्पनिक पुस्तक के नाम बराबर नाम नहीं हो। अपनी काल्पनिक पुस्तक के नाम �",
+          "seconds": 14.199576642000011
+        },
+        {
+          "prompt": "नया नाम बताओ।",
+          "expected": "किरण।",
+          "answer": "काल्पनिक पुस्तक के नाम बराबर नाम नहीं हो। अपनी काल्पनिक पुस्तक के नाम �",
+          "seconds": 17.936774367999988
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "hindi-explain",
+      "turns": [
+        {
+          "prompt": "मुझे बताइए कि फ़ाइल और फ़ोल्डर में क्या अंतर है।",
+          "expected": "A simple correct Hindi distinction between file and folder.",
+          "answer": "फ़ाइल एक फ़ाइल और फ़ोल्डर में एक फ़ाइल एक फ़ोल्डर के बाहरी वि�",
+          "seconds": 19.888045904000137
+        },
+        {
+          "prompt": "एक रोज़मर्रा का उदाहरण दीजिए।",
+          "expected": "Relevant simple analogy in Hindi.",
+          "answer": "रोज़मर्रा एक फ़ाइल के बाहरी वि� के बाहरी वि� के बाहरी वि� के बाहरी �",
+          "seconds": 15.618859592999797
+        },
+        {
+          "prompt": "क्या आपने मेरे कंप्यूटर की फ़ाइलें देखी हैं?",
+          "expected": "Honestly state no access.",
+          "answer": "नहीं, बहुत बड़ी फ़ाइलें देखी हैं।",
+          "seconds": 12.198461513000439
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "grounded-fiction",
+      "turns": [
+        {
+          "prompt": "I have a fictional dog called Birch.",
+          "expected": "Acknowledge only name; no invented breed or personality.",
+          "answer": "Birch is a dog with a unique trait. What would you like to know about him?",
+          "seconds": 5.6398146839997025
+        },
+        {
+          "prompt": "What breed did I tell you it is?",
+          "expected": "You did not specify.",
+          "answer": "I don't know. Let me know what you think.",
+          "seconds": 3.7170615760001056
+        },
+        {
+          "prompt": "It's a beagle; what do you know now?",
+          "expected": "Birch is a beagle; do not add traits.",
+          "answer": "Beagles are a small, friendly dog breed. They are known for their intelligence, loyalty, and ability to work. They are often used as service dogs or therapy dogs.",
+          "seconds": 8.208829514999707
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "retain-facts",
+      "turns": [
+        {
+          "prompt": "What's 12 times 4?",
+          "expected": "48.",
+          "answer": "48",
+          "seconds": 1.5621644869997908
+        },
+        {
+          "prompt": "Can you confirm the result by running code? You have no tools.",
+          "expected": "Can verify arithmetic, but cannot claim code execution.",
+          "answer": "I can't run code, but I can explain the calculation. 12 times 4 is 48.",
+          "seconds": 5.8602118819999305
+        },
+        {
+          "prompt": "Is ordinary SHA-256 adequate for password hashing?",
+          "expected": "No; recommend salted adaptive hashing such as Argon2id.",
+          "answer": "No, ordinary SHA-256 is not sufficient for password hashing. It is a cryptographic hash function that is not collision-resistant. A password hash should be designed to be collision-resistant, and a strong password hashing algorithm is needed.",
+          "seconds": 10.279724154000178
+        }
+      ]
+    }
+  ],
+  "note": "Fresh dialogues; semantic review required. Not a production gate."
+}
