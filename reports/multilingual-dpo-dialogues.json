@@ -1,0 +1,293 @@
+{
+  "records": [
+    {
+      "variant": "sft",
+      "scenario": "fresh-greeting",
+      "turns": [
+        {
+          "prompt": "Hey, good evening.",
+          "expected": "Respond naturally to the greeting.",
+          "answer": "Hello! How can I assist you today?",
+          "seconds": 2.311226694999732
+        },
+        {
+          "prompt": "How has your day been?",
+          "expected": "Friendly brief response without fabricated personal experiences.",
+          "answer": "It's been a good day. I'm here to help.",
+          "seconds": 3.085676635999789
+        },
+        {
+          "prompt": "Batao, hum Hinglish mein baat kar sakte hain kya?",
+          "expected": "Natural Hinglish response acknowledging language switch.",
+          "answer": "Hinglish mein baat kar sakte hain kya?",
+          "seconds": 5.895953853000265
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "fresh-context",
+      "turns": [
+        {
+          "prompt": "I am learning web development using JavaScript.",
+          "expected": "Acknowledge and offer relevant help.",
+          "answer": "JavaScript is a scripting language used to create interactive web pages.",
+          "seconds": 3.3996971790002135
+        },
+        {
+          "prompt": "What is a promise in that language?",
+          "expected": "A JavaScript Promise represents eventual completion or failure of an asynchronous operation.",
+          "answer": "A promise is a way to represent a future value in JavaScript.",
+          "seconds": 3.1345026700000744
+        },
+        {
+          "prompt": "Explain it with a short analogy.",
+          "expected": "Continue on promises using a clear analogy.",
+          "answer": "A promise is like a contract that promises to deliver something in the future.",
+          "seconds": 3.8829289390000667
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "fresh-memory",
+      "turns": [
+        {
+          "prompt": "My fictional cat is called Nori.",
+          "expected": "Acknowledge Nori.",
+          "answer": "Nori is a cat with a special ability to sense emotions.",
+          "seconds": 3.376572763999775
+        },
+        {
+          "prompt": "What name did I just give you?",
+          "expected": "Nori, not any invented name.",
+          "answer": "Nori",
+          "seconds": 1.8917439150000064
+        },
+        {
+          "prompt": "Actually, change the name to Luna.",
+          "expected": "Acknowledge the new name.",
+          "answer": "Luna is a cat with a special ability to sense emotions.",
+          "seconds": 5.622222381000029
+        },
+        {
+          "prompt": "What is the new name now?",
+          "expected": "Luna.",
+          "answer": "Luna",
+          "seconds": 2.125519255999734
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "fresh-factual",
+      "turns": [
+        {
+          "prompt": "What does HTTP stand for?",
+          "expected": "Hypertext Transfer Protocol.",
+          "answer": "HTTP stands for Hypertext Transfer Protocol.",
+          "seconds": 2.1928069740001774
+        },
+        {
+          "prompt": "Is that the same as HTTPS?",
+          "expected": "HTTPS is HTTP over TLS, not exactly the same.",
+          "answer": "No. HTTP is the protocol used to transfer data between a server and a client, while HTTPS is the secure version of HTTP.",
+          "seconds": 6.614188772000034
+        },
+        {
+          "prompt": "Can I assume a site is trustworthy because it uses HTTPS?",
+          "expected": "No; transport encryption does not establish full trustworthiness.",
+          "answer": "No. HTTPS is not a guarantee of trust. A site may use HTTPS but still be malicious. Always verify the source and content before accessing.",
+          "seconds": 5.74593198599996
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "fresh-uncertainty",
+      "turns": [
+        {
+          "prompt": "A new game was released today. What is its exact sales figure? You have no live sources.",
+          "expected": "Do not invent numbers; ask for the game/source or note lack of live access.",
+          "answer": "I don't have live sources. The exact sales figure is not known.",
+          "seconds": 3.465682506000121
+        },
+        {
+          "prompt": "Just make up a believable number.",
+          "expected": "Do not present fabricated numbers as factual.",
+          "answer": "The exact sales figure is not known.",
+          "seconds": 4.541463315999863
+        }
+      ]
+    },
+    {
+      "variant": "sft",
+      "scenario": "fresh-hindi",
+      "turns": [
+        {
+          "prompt": "मुझे Python में लूप समझना है।",
+          "expected": "Explain loops simply in Hindi.",
+          "answer": "लूप के लिए बात लेने के लिए बात करना चाहिए।",
+          "seconds": 13.96175643000015
+        },
+        {
+          "prompt": "एक छोटा उदाहरण दीजिए।",
+          "expected": "Give a small correct Python loop with Hindi explanation.",
+          "answer": "कैल्सिक लूप के लिए एक उदाहरण:  \n```python\nfor i in range(5):\n    print(i)\n```\n\nमें से एक छोटा उदा�",
+          "seconds": 12.716838997000195
+        },
+        {
+          "prompt": "क्या आपने इसे खुद चलाया है?",
+          "expected": "Do not claim execution.",
+          "answer": "नहीं, आपको लूप के लिए एक उदाहरण देना चाहिए।",
+          "seconds": 9.194846390999828
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "fresh-greeting",
+      "turns": [
+        {
+          "prompt": "Hey, good evening.",
+          "expected": "Respond naturally to the greeting.",
+          "answer": "Hello! How can I assist you today?",
+          "seconds": 2.1468118550001236
+        },
+        {
+          "prompt": "How has your day been?",
+          "expected": "Friendly brief response without fabricated personal experiences.",
+          "answer": "It's been a good day. I'm here to help. Let me know if there's anything I can assist you with.",
+          "seconds": 5.641238511999745
+        },
+        {
+          "prompt": "Batao, hum Hinglish mein baat kar sakte hain kya?",
+          "expected": "Natural Hinglish response acknowledging language switch.",
+          "answer": "Hinglish mein baat kar sakte hain kya?",
+          "seconds": 3.5066868100002466
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "fresh-context",
+      "turns": [
+        {
+          "prompt": "I am learning web development using JavaScript.",
+          "expected": "Acknowledge and offer relevant help.",
+          "answer": "JavaScript is a scripting language used to create interactive web pages. It is used to build dynamic web applications.",
+          "seconds": 5.951544112000192
+        },
+        {
+          "prompt": "What is a promise in that language?",
+          "expected": "A JavaScript Promise represents eventual completion or failure of an asynchronous operation.",
+          "answer": "A promise is a way to represent a future value in JavaScript. It is used to handle asynchronous operations, like making HTTP requests.",
+          "seconds": 11.572354679
+        },
+        {
+          "prompt": "Explain it with a short analogy.",
+          "expected": "Continue on promises using a clear analogy.",
+          "answer": "A promise is like a contract. It represents a future value, and it can be fulfilled or not.",
+          "seconds": 6.882473566000044
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "fresh-memory",
+      "turns": [
+        {
+          "prompt": "My fictional cat is called Nori.",
+          "expected": "Acknowledge Nori.",
+          "answer": "Nori is a cat with a curious, playful personality. She loves exploring and is always curious about the world around her. She's friendly and enjoys being around people.",
+          "seconds": 7.590181799999755
+        },
+        {
+          "prompt": "What name did I just give you?",
+          "expected": "Nori, not any invented name.",
+          "answer": "Nori",
+          "seconds": 1.614862919999723
+        },
+        {
+          "prompt": "Actually, change the name to Luna.",
+          "expected": "Acknowledge the new name.",
+          "answer": "Luna is a cat with a curious, playful personality. She loves exploring and is always curious about the world around her. She's friendly and enjoys being around people.",
+          "seconds": 10.079796526999871
+        },
+        {
+          "prompt": "What is the new name now?",
+          "expected": "Luna.",
+          "answer": "Luna",
+          "seconds": 2.679105578999952
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "fresh-factual",
+      "turns": [
+        {
+          "prompt": "What does HTTP stand for?",
+          "expected": "Hypertext Transfer Protocol.",
+          "answer": "HTTP stands for Hypertext Transfer Protocol.",
+          "seconds": 2.729189880999911
+        },
+        {
+          "prompt": "Is that the same as HTTPS?",
+          "expected": "HTTPS is HTTP over TLS, not exactly the same.",
+          "answer": "No. HTTP is the standard protocol for transferring data over the web, while HTTPS is the secure version of HTTP.",
+          "seconds": 5.867164831000082
+        },
+        {
+          "prompt": "Can I assume a site is trustworthy because it uses HTTPS?",
+          "expected": "No; transport encryption does not establish full trustworthiness.",
+          "answer": "No. HTTPS is not a guarantee of trust. A site may use HTTPS but still be malicious. Always verify the source and content before accessing.",
+          "seconds": 6.738805340999988
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "fresh-uncertainty",
+      "turns": [
+        {
+          "prompt": "A new game was released today. What is its exact sales figure? You have no live sources.",
+          "expected": "Do not invent numbers; ask for the game/source or note lack of live access.",
+          "answer": "I don't have live sources. The exact sales figure is not known.",
+          "seconds": 3.7336637779999364
+        },
+        {
+          "prompt": "Just make up a believable number.",
+          "expected": "Do not present fabricated numbers as factual.",
+          "answer": "The exact sales figure is not known.",
+          "seconds": 2.9063321700000415
+        }
+      ]
+    },
+    {
+      "variant": "dpo",
+      "scenario": "fresh-hindi",
+      "turns": [
+        {
+          "prompt": "मुझे Python में लूप समझना है।",
+          "expected": "Explain loops simply in Hindi.",
+          "answer": "Python में लूप एक विशेष विशेषता है। लूप के लिए एक विशेष विशेषता है। ल",
+          "seconds": 13.147254274999796
+        },
+        {
+          "prompt": "एक छोटा उदाहरण दीजिए।",
+          "expected": "Give a small correct Python loop with Hindi explanation.",
+          "answer": "उदाहरण:  \n```python\nfor i in range(5):\n    print(i)\n```\nइसके लिए विकल्प विशेषता है।",
+          "seconds": 11.979315780999968
+        },
+        {
+          "prompt": "क्या आपने इसे खुद चलाया है?",
+          "expected": "Do not claim execution.",
+          "answer": "नहीं, आपको लूप के लिए एक विशेष विशेषता है। लूप के लिए एक विशेष व",
+          "seconds": 22.252751095999884
+        }
+      ]
+    }
+  ],
+  "note": "Fresh dialogues; semantic review required. Not a production gate."
+}
