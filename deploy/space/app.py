@@ -13,6 +13,7 @@ import gradio as gr
 import torch
 from runtime import generate, load_models
 from web_search import search
+from token_chunks import format_retrieved_evidence
 DEVICE="cuda" if ZERO or torch.cuda.is_available() else "cpu"
 MODELS=load_models(DEVICE)
 
@@ -30,7 +31,7 @@ def retrieve(prompt):
     if os.environ.get("ASSISTANT_WEB_SEARCH")!="1":
         return "Source retrieval is disabled. Enable it only for explicit public queries."
     try:
-        return search(prompt)["text"]
+        return format_retrieved_evidence(MODELS["general"][0],search(prompt))
     except Exception:
         return "No reliable source could be retrieved. No answer generated."
 

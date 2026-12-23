@@ -42,7 +42,8 @@ def export(destination,root=ROOT):
     dest.mkdir(parents=True)
     for filename in ("app.py","runtime.py","README.md","requirements.txt"):
         shutil.copyfile(root/"deploy/space"/filename,dest/filename)
-    shutil.copyfile(root/"src/web_search.py",dest/"web_search.py")
+    for name in ("web_search.py","token_chunks.py"):
+        shutil.copyfile(root/"src"/name,dest/name)
     for mode,(_,_,folder,*_) in MODEL_SPECS.items():
         adapter=dest/"adapters"/mode;adapter.mkdir(parents=True)
         for filename in FILES:

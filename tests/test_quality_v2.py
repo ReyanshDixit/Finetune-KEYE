@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from token_chunks import token_windows
+from token_chunks import token_windows, format_retrieved_evidence
 from quality_v2 import DIR
 from prepare import DATA,norm,read_records
 
@@ -16,6 +16,18 @@ class QualityV2Tests(unittest.TestCase):
         self.assertEqual(token_windows([],5),[])
         with self.assertRaises(ValueError):token_windows(list(range(10)),5,5)
         with self.assertRaises(ValueError):token_windows(list(range(100)),5,0,max_chunks=3)
+    def test_evidence_budget_and_attribution(self):
+        class TinyTokenizer:
+            def __call__(self,text,add_special_tokens=False):
+                return type("Encoding",(),{"input_ids":list(range(len(text.split())))})()
+            def decode(self,ids,skip_special_tokens=True):
+                return " ".join(map(str,ids))
+        result={"sources":[{"title":"Example","excerpt":"a b c d e f g h","url":"https://example.com"}]}
+        answer=format_retrieved_evidence(TinyTokenizer(),result,budget=4,overlap=1,max_total_tokens=4)
+        self.assertIn("Source: https://example.com",answer)
+        self.assertIn("tokens 0-4",answer)
+        self.assertNotIn("tokens 3-7",answer)
+        self.assertIn("No source evidence",format_retrieved_evidence(TinyTokenizer(),{"sources":[]}))
     def test_v2_dataset_provenance_and_split_separation(self):
         manifest=json.loads((DIR/"manifest.json").read_text())
         keys=set()

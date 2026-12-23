@@ -12,7 +12,7 @@ class DeploymentTests(unittest.TestCase):
             dest=Path(folder)/"bundle"
             export(dest)
             self.assertEqual({p.name for p in dest.iterdir()},
-                {"app.py","runtime.py","README.md","requirements.txt","web_search.py","adapters","manifest.json"})
+                {"app.py","runtime.py","README.md","requirements.txt","web_search.py","token_chunks.py","adapters","manifest.json"})
             manifest=json.loads((dest/"manifest.json").read_text())
             self.assertEqual(manifest,build_manifest())
             for mode in manifest:

@@ -26,3 +26,22 @@ def chunk_source(tokenizer,text,source_id,budget=128,overlap=16,max_chunks=64):
     return [{"source_id":source_id,"start_token":c["start_token"],"end_token":c["end_token"],
              "text":tokenizer.decode(c["token_ids"],skip_special_tokens=True)}
             for c in token_windows(ids,budget,overlap,max_chunks)]
+
+def format_retrieved_evidence(tokenizer,result,budget=128,overlap=16,max_total_tokens=384):
+    """Bound source-only display by token count, preserving attribution."""
+    if max_total_tokens<budget:
+        raise ValueError("Total evidence budget must fit at least one chunk")
+    excerpts=[]
+    remaining=max_total_tokens
+    for source in result.get("sources",[]):
+        for chunk in chunk_source(tokenizer,source["excerpt"],source["url"],budget,overlap,max_chunks=8):
+            size=chunk["end_token"]-chunk["start_token"]
+            if size>remaining:
+                continue
+            excerpts.append(f"{source['title']} (tokens {chunk['start_token']}-{chunk['end_token']}):\n{chunk['text']}\nSource: {chunk['source_id']}")
+            remaining-=size
+            if remaining==0:break
+        if remaining==0:break
+    if not excerpts:
+        return "No source evidence within the token budget. No answer generated."
+    return "Retrieved excerpts (unverified; not model-generated):\n\n"+"\n\n".join(excerpts)
