@@ -14,6 +14,7 @@ jobs:
           python-version: '3.11'
       - run: python src/prepare.py
       - run: python src/coding_data.py
+      - run: python src/quality_v2.py
       - run: python -m compileall -q src tests deploy
       - run: bash -n run.sh && bash -n scripts/smoke-api.sh
       - run: python -m unittest discover -s tests -v

@@ -45,7 +45,7 @@ def loss_on(model, tokenizer, samples):
         tokens += count
     return weighted / tokens
 
-def train(epochs, threads):
+def train(epochs, threads, variant="v1"):
     random.seed(SEED)
     torch.manual_seed(SEED)
     torch.set_num_threads(threads)
@@ -56,8 +56,16 @@ def train(epochs, threads):
     params = [p for p in model.parameters() if p.requires_grad]
     assert params and sum(p.numel() for p in params) < sum(p.numel() for p in model.parameters())
     optimizer = torch.optim.AdamW(params, lr=3e-4, weight_decay=0.01)
-    train_rows = [encode(tok, row) for row in read_records(ROOT/"data/train.jsonl")]
-    val = [encode(tok, row) for row in read_records(ROOT/"data/validation.jsonl")]
+    dataset = ROOT/"data" if variant=="v1" else ROOT/"data/quality-v2"
+    adapter = ADAPTER if variant=="v1" else ROOT/"artifacts/quality-v2-adapter"
+    report_path = ROOT/"reports/training.json" if variant=="v1" else ROOT/"reports/quality-v2-training.json"
+    train_rows = [encode(tok, row) for row in read_records(dataset/"train.jsonl")]
+    val = [encode(tok, row) for row in read_records(dataset/"validation.jsonl")]
+    token_stats = {name:{"examples":len(rows),"max_sequence_tokens":max(len(ids) for ids,_ in rows),
+                        "prompt_tokens":sum(sum(v==-100 for v in labels) for _,labels in rows),
+                        "supervised_tokens":sum(sum(v!=-100 for v in labels) for _,labels in rows)}
+                   for name,rows in (("train",train_rows),("validation",val))}
+    print(json.dumps({"variant":variant,"tokenization":token_stats}),flush=True)
     before = loss_on(model, tok, val)
     started = time.monotonic()
     print(f"base validation loss={before:.4f}; training examples={len(train_rows)}", flush=True)
@@ -80,20 +88,22 @@ def train(epochs, threads):
             if step == 1 or step % 10 == 0:
                 print(f"epoch={epoch+1} step={step} loss={loss.item():.4f}", flush=True)
     after = loss_on(model, tok, val)
-    ADAPTER.mkdir(parents=True, exist_ok=True)
+    adapter.mkdir(parents=True, exist_ok=True)
     model.peft_config["default"].base_model_name_or_path = BASE_ID
     model.peft_config["default"].revision = REVISION
-    model.save_pretrained(str(ADAPTER), safe_serialization=True)
-    weights = ADAPTER / "adapter_model.safetensors"
+    model.save_pretrained(str(adapter), safe_serialization=True)
+    weights = adapter / "adapter_model.safetensors"
     if not weights.is_file():
         raise RuntimeError("No safetensors adapter produced")
     report = {"base": BASE_ID, "revision": REVISION, "trainable_parameters": sum(p.numel() for p in params), "steps": step, "epochs": epochs, "seed": SEED, "samples": len(train_rows), "validation_samples": len(val), "validation_loss_before": before, "validation_loss_after": after, "training_loss": history, "elapsed_seconds": time.monotonic()-started, "adapter_sha256": digest(weights), "adapter_bytes": weights.stat().st_size}
-    (ROOT/"reports/training.json").write_text(json.dumps(report, indent=2)+"\n")
+    report.update({"variant":variant,"tokenization":token_stats,"train_sha256":digest(dataset/"train.jsonl"),"validation_sha256":digest(dataset/"validation.jsonl")})
+    report_path.write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k != "training_loss"}, indent=2), flush=True)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=2, choices=range(1,5))
     parser.add_argument("--threads", type=int, default=4, choices=range(1,7))
+    parser.add_argument("--variant",choices=("v1","quality-v2"),default="v1")
     args = parser.parse_args()
-    train(args.epochs, args.threads)
+    train(args.epochs, args.threads, args.variant)

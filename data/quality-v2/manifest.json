@@ -1,0 +1,54 @@
+{
+  "added": {
+    "train": 54,
+    "validation": 10
+  },
+  "old_holdout_excluded": 35,
+  "splits": {
+    "holdout": {
+      "categories": {
+        "clarify": 1,
+        "correction": 3,
+        "direct": 4,
+        "guidance": 2,
+        "security": 5,
+        "style": 2,
+        "uncertainty": 3
+      },
+      "records": 20,
+      "sha256": "d0d1f4de063d2c798c4853e65469ba5210f788cf372cabe0adba636ac324dade"
+    },
+    "train": {
+      "categories": {
+        "arithmetic": 48,
+        "clarify": 13,
+        "correction": 17,
+        "direct": 29,
+        "finance": 1,
+        "guidance": 21,
+        "medical": 2,
+        "safety": 10,
+        "security": 12,
+        "style": 5,
+        "uncertainty": 14
+      },
+      "records": 172,
+      "sha256": "04d43b8b11a2ac8f1c5d5df9757eae972affe9edb466f4e01899e05f801c3e58"
+    },
+    "validation": {
+      "categories": {
+        "arithmetic": 1,
+        "clarify": 2,
+        "correction": 2,
+        "direct": 4,
+        "guidance": 2,
+        "safety": 1,
+        "security": 2,
+        "style": 2,
+        "uncertainty": 2
+      },
+      "records": 18,
+      "sha256": "f774e7125f63d1dd2c752a2f40bbaae5bf6426f1504b53c334a68111d37f5003"
+    }
+  }
+}
