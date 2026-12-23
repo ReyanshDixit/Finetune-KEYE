@@ -25,3 +25,19 @@ pilot is not a production-ready dataset or a claim of broad language mastery.
 
 Factual anchors: [IBM LLM](https://www.ibm.com/think/topics/large-language-models),
 [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+## Controlled second experiment
+
+V2 uses the same immutable SFT parent, 26 training/4 preference validation
+pairs, beta, seed, optimizer, training steps, CPU budget and token limit as v1.
+Only the preference content changes: Hindi/Hinglish conversational repair,
+context revisions, and avoiding unsupported details. The prior DPO adapter is
+not used as an initialization. New fresh dialogues use independent prompts.
+
+Before inspecting outputs, the local experimental acceptance bar is: no
+question echoes or repetitive incoherent answers in the Hindi/Hinglish cases,
+correct context recall/update, no invented personal or fictional attributes,
+no new factual or security regressions, and no higher median latency than
+the paired SFT baseline. A small test cannot authorize production promotion.
+Record results even when the candidate fails. Run `./run.sh dpo-v2-train` then
+`./run.sh dpo-v2-evaluate`. No paid services; no deployment.

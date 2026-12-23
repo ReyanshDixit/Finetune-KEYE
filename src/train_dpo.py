@@ -37,7 +37,10 @@ def log_prob(model, sample):
 def dpo_loss(chosen, rejected, reference_chosen, reference_rejected, beta=BETA):
     return -F.logsigmoid(beta * ((chosen - rejected) - (reference_chosen - reference_rejected)))
 
-def train(epochs):
+def train(epochs, variant):
+    output = OUTPUT if variant == 'v1' else ROOT/'artifacts/multilingual-dpo-v2-adapter'
+    report_path = REPORT if variant == 'v1' else ROOT/'reports/multilingual-dpo-v2-training.json'
+    preference_path = PREFERENCES if variant == 'v1' else ROOT/'data/dpo-v2/preferences.jsonl'
     random.seed(42); torch.manual_seed(42)
     torch.set_num_threads(4); torch.set_num_interop_threads(1)
     source = json.loads((ROOT / "reports/multilingual-training.json").read_text())
@@ -48,7 +51,7 @@ def train(epochs):
     model = PeftModel.from_pretrained(base, str(ADAPTER), is_trainable=True, local_files_only=True)
     model.config.use_cache = False
     model.eval()  # Disable dropout for deterministic reference and policy scoring.
-    records = dataset()
+    records = dataset(variant)
     encoded = [(r, encode(tok, r, "chosen"), encode(tok, r, "rejected")) for r in records]
     references = {}
     with torch.no_grad():
@@ -84,20 +87,22 @@ def train(epochs):
                                     "relative_margin":(pc-pr)-(rc-rr)})
     if hashfile(ADAPTER / "adapter_model.safetensors", "sha256") != reference_sha:
         raise RuntimeError("Reference changed during training")
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
     model.peft_config["default"].base_model_name_or_path = BASE_ID
     model.peft_config["default"].revision = REVISION
-    model.save_pretrained(str(OUTPUT), safe_serialization=True)
-    report = {"base":BASE_ID,"revision":REVISION,"reference_sha256":reference_sha,
-              "adapter_sha256":hashfile(OUTPUT/"adapter_model.safetensors","sha256"),
-              "preference_sha256":hashfile(PREFERENCES,"sha256"),"beta":BETA,"steps":len(history),
+    model.save_pretrained(str(output), safe_serialization=True)
+    report = {"variant":variant,"base":BASE_ID,"revision":REVISION,"reference_sha256":reference_sha,
+              "adapter_sha256":hashfile(output/"adapter_model.safetensors","sha256"),
+              "preference_sha256":hashfile(preference_path,"sha256"),"beta":BETA,"steps":len(history),
               "train_pairs":len(train_rows),"validation_pairs":len(validation),"loss":history,
               "validation":validation_rows,"elapsed_seconds":time.monotonic()-start,
               "note":"Preference margins are diagnostic, not conversational or production quality."}
-    REPORT.write_text(json.dumps(report,indent=2)+"\n")
+    report_path.write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k!="loss"}),flush=True)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, choices=(1,2), default=1)
-    train(parser.parse_args().epochs)
+    parser.add_argument("--variant",choices=("v1","v2"),default="v1")
+    args = parser.parse_args()
+    train(args.epochs,args.variant)

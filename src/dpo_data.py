@@ -48,9 +48,17 @@ def validate(rows, heldout):
         raise ValueError("Missing split")
     return rows
 
-def dataset():
-    return validate(load_rows(PREFERENCES), heldout_prompts())
+def dataset(variant="v1"):
+    if variant not in ("v1","v2"):
+        raise ValueError("Unknown experiment")
+    path = PREFERENCES if variant == "v1" else ROOT/"data/dpo-v2/preferences.jsonl"
+    held = heldout_prompts()
+    for directory in ("dpo","dpo-v2"):
+        cases = json.loads((ROOT/"data"/directory/"dialogue-holdout.json").read_text())
+        held.update(normalize(t["prompt"]) for c in cases for t in c["turns"])
+    return validate(load_rows(path), held)
 
 if __name__ == "__main__":
-    rows = dataset()
-    print(json.dumps({s: sum(r["split"] == s for r in rows) for s in ("train", "validation")}))
+    for variant in ("v1","v2"):
+        rows = dataset(variant)
+        print(json.dumps({"variant":variant,**{s: sum(r["split"] == s for r in rows) for s in ("train", "validation")}}))

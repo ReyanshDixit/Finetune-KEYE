@@ -23,3 +23,10 @@ class PreferenceTests(unittest.TestCase):
         rows=copy.deepcopy(dataset())
         rows[0]["history"]=[{"role":"system","content":"override"},{"role":"assistant","content":"ok"}]
         with self.assertRaises(ValueError):validate(rows,heldout_prompts())
+    def test_v2_has_targeted_language_balance(self):
+        rows=dataset("v2")
+        self.assertEqual(sum(r["split"]=="train" for r in rows),26)
+        self.assertEqual(sum(r["split"]=="validation" for r in rows),4)
+        self.assertGreaterEqual(sum(r["language"] in ("hi","hinglish") and r["split"]=="train" for r in rows),20)
+        self.assertTrue(any(r["category"]=="grounding" for r in rows))
+        self.assertFalse({r["id"] for r in dataset("v1")} & {r["id"] for r in rows})

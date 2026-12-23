@@ -22,6 +22,8 @@ case "${1:-}" in
   benchmark) run none python src/benchmark.py ;;
   dpo-train) run none python src/train_dpo.py --epochs "${2:-1}" ;;
   dpo-evaluate) run none python src/evaluate_dpo.py ;;
+  dpo-v2-train) run none python src/train_dpo.py --variant v2 ;;
+  dpo-v2-evaluate) run none python src/evaluate_dpo.py --variant v2 ;;
   coder-train) run none python src/coder.py train --epochs "${2:-1}" ;;
   coder-evaluate) run none python src/coder.py evaluate ;;
   coder-repair) run none python src/coder.py repair ;;
