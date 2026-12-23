@@ -13,3 +13,5 @@ Prompt injection cannot be guaranteed absent, even after fine-tuning. The design
 | Output attacks | Plain text or JSON, reserved markers/invalid format rejected, no generated URL fetches and no automatic downstream actions. |
 
 The narrow request filter is defense in depth only; adaptive, encoded, multilingual and ambiguous prompts can evade it. It is not a general-purpose classifier or a guarantee of refusal. Model-text accuracy and jailbreak resistance need independently reviewed adversarial evaluations. Production gates remain closed. No public hosting or external tool access is enabled.
+
+The deployable demo defaults to no experimental generation. A private operator must explicitly opt in; source-only retrieval is available separately. This minimizes risk while the broader evaluation is incomplete.

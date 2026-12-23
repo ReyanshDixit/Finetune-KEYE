@@ -18,6 +18,8 @@ DEVICE="cuda" if ZERO or torch.cuda.is_available() else "cpu"
 MODELS=load_models(DEVICE)
 
 def infer(mode,prompt):
+    if os.environ.get("ASSISTANT_ENABLE_EXPERIMENTAL_GENERATION")!="1":
+        return "Experimental generation is disabled. Use the explicitly enabled source retrieval mode."
     try:
         result=generate(MODELS,mode,prompt)
         return "Unverified experimental model response; check facts and test code before use.\n\n"+result
