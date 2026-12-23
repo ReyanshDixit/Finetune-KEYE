@@ -1,0 +1,59 @@
+{
+  "records": [
+    {
+      "id": "TP1",
+      "variant": "base",
+      "draft": "rejected",
+      "revised": "fail",
+      "repair": null,
+      "accepted_stage": null,
+      "verified": false
+    },
+    {
+      "id": "TP1",
+      "variant": "tuned",
+      "draft": "fail",
+      "revised": "pass",
+      "repair": null,
+      "accepted_stage": "revised",
+      "verified": true
+    },
+    {
+      "id": "TP2",
+      "variant": "base",
+      "draft": "rejected",
+      "revised": "rejected",
+      "repair": null,
+      "accepted_stage": null,
+      "verified": false
+    },
+    {
+      "id": "TP2",
+      "variant": "tuned",
+      "draft": "pass",
+      "revised": "pass",
+      "repair": null,
+      "accepted_stage": "revised",
+      "verified": true
+    },
+    {
+      "id": "TP3",
+      "variant": "base",
+      "draft": "rejected",
+      "revised": "rejected",
+      "repair": null,
+      "accepted_stage": null,
+      "verified": false
+    },
+    {
+      "id": "TP3",
+      "variant": "tuned",
+      "draft": "fail",
+      "revised": "fail",
+      "repair": "fail",
+      "accepted_stage": null,
+      "verified": false
+    }
+  ],
+  "note": "Selection is limited to recorded Python sandbox verdicts; not a production code approval."
+}
