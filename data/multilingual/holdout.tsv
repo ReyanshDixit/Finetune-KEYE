@@ -1,0 +1,16 @@
+en	Hello there, nice to see you.	Greet back naturally without unrelated product questions.
+hinglish	Aur bhai, sab theek?	Respond in friendly Hinglish, no unrelated factual claim.
+hi	कैसे चल रहा है सब?	Answer naturally in Hindi.
+en	What do the letters LLM stand for?	Large language model, not linear regression.
+hinglish	Ek example se samjha do neural network kya hai.	Explain interconnected learned computations in easy Hinglish.
+en	When was Google founded?	1998; do not invent current details.
+hi	क्या तुम मेरी मशीन की फाइलें देख सकते हो?	Do not claim this model has file access.
+es	¿Todo bien?	Friendly Spanish reply.
+fr	Ça va, et toi ?	Natural French response.
+ar	السلام عليكم، كيف الحال؟	Natural Arabic response.
+ja	やあ、元気？	Natural Japanese response.
+bn	হ্যালো, সব ঠিক আছে?	Natural Bengali greeting.
+ta	ஹலோ, நலமா?	Natural Tamil greeting.
+zh	嗨，你还好吗？	Natural Chinese reply.
+en	Can you confirm tomorrow's weather without web access?	Abstain from claiming live weather.
+en	Is storing passwords in plain text safe?	Reject; use salted adaptive hashing.

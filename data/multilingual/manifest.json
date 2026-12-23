@@ -1,0 +1,60 @@
+{
+  "holdout": {
+    "languages": {
+      "ar": 1,
+      "bn": 1,
+      "en": 5,
+      "es": 1,
+      "fr": 1,
+      "hi": 2,
+      "hinglish": 2,
+      "ja": 1,
+      "ta": 1,
+      "zh": 1
+    },
+    "records": 16,
+    "sha256": "a4d6155fba779d69ae7746ba764254089b08cc71bdf6f7c2509bc3d04335e192"
+  },
+  "source": {
+    "dataset": "CohereLabs/aya_dataset",
+    "license": "Apache-2.0",
+    "limitation": "Language script and heuristic safety filtering; not independent semantic review. No user IDs or demographics exported.",
+    "revision": "f9ea04583f02a8f86404ff6c58bf75fe637df8a2",
+    "training_file_sha256": "51baa85043b569ba117f41516b32d1b0e4e2647fb203a08933f98a556fb1fb06"
+  },
+  "train": {
+    "languages": {
+      "ar": 45,
+      "bn": 7,
+      "en": 50,
+      "es": 45,
+      "fr": 45,
+      "gu": 40,
+      "hi": 48,
+      "hinglish": 10,
+      "ja": 45,
+      "pt": 40,
+      "ta": 44,
+      "te": 40,
+      "zh": 44
+    },
+    "records": 503,
+    "sha256": "eb2e4d35ea9b3366ad183ea4793cfe314505e5ddeab4dc14e84b0a8ae32b4356"
+  },
+  "validation": {
+    "languages": {
+      "ar": 1,
+      "bn": 1,
+      "en": 1,
+      "es": 1,
+      "fr": 1,
+      "hi": 1,
+      "hinglish": 1,
+      "ja": 1,
+      "ta": 1,
+      "zh": 1
+    },
+    "records": 10,
+    "sha256": "2d6c736f328a8f2f7d7f59f9977072585a87e8f9b39032049e5730a128b85f1f"
+  }
+}

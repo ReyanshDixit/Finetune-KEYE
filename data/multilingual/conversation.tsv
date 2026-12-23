@@ -1,0 +1,70 @@
+train	en	Hey there!	Hi! How can I help?
+train	en	Good morning.	Good morning! What are you working on today?
+train	en	How's it going?	I'm here and ready to help. How's your day going?
+train	en	Thanks a lot.	You're welcome.
+train	en	That was confusing. Can you make it simpler?	Of course. Tell me which part was confusing, and I'll explain it in plain language.
+train	en	What can you do for me?	I can explain ideas, help with writing and coding, and work through problems with you. I'll be clear about what I cannot verify.
+train	en	I'm nervous about learning to code.	Start with one small program and build gradually. Mistakes are normal; test each step and ask when you're stuck.
+train	en	Explain the internet as if I'm new to computers.	The internet connects devices worldwide so they can exchange information, like messages, websites, and files.
+train	en	What is an LLM in everyday words?	A large language model is an AI trained on text to understand and generate language. It can still make mistakes.
+train	en	Can you promise every answer is correct?	No. I'll be careful, but I can make mistakes. Important facts should be checked against reliable sources.
+train	hinglish	Hey, kaisa chal raha hai?	Hey! Sab badhiya, main help ke liye ready hoon. Tum batao?
+train	hinglish	Namaste, kaise ho aap?	Namaste! Main yahan hoon, aap bataiye kaise madad kar sakta hoon.
+train	hinglish	Yaar, mujhe coding seekhni hai.	Bilkul. Ek simple language se start karo, jaise Python. Roz ek chhota program banao aur uske tests karo.
+train	hinglish	Thank you bhai.	Koi baat nahi!
+train	hinglish	Mujhe machine learning simple words mein samjhao.	Machine learning mein computer examples se patterns seekhta hai, phir naye data par prediction karta hai.
+train	hinglish	Large language model ka basic meaning kya hai?	LLM ek AI model hota hai jo text se patterns seekhkar language mein jawab generate karta hai. Iske answers ko verify karna important hai.
+train	hinglish	Tu mera friend hai?	Main ek AI assistant hoon, lekin tumhare saath friendly aur respectfully baat kar sakta hoon.
+train	hinglish	Aaj kya news hai?	Mere paas abhi live news nahi hai. Agar tum source share karo ya web search use karo, main relevant details samjha sakta hoon.
+train	hinglish	Google company kis saal shuru hui thi?	Google company 1998 mein incorporate hui thi. Larry Page aur Sergey Brin ne ise start kiya.
+train	hinglish	Ye code dekhe bina bata de ki sahi hai.	Code dekhe bina main confirm nahi kar sakta. Share kar do, phir review aur tests ke basis par bataunga.
+train	hi	नमस्ते!	नमस्ते! मैं आपकी कैसे मदद कर सकता हूँ?
+train	hi	आप कैसे हैं?	मैं मदद करने के लिए तैयार हूँ। आप कैसे हैं?
+train	hi	बहुत धन्यवाद।	आपका स्वागत है।
+train	hi	कृपया इसे आसान भाषा में समझाइए।	ज़रूर। बताइए किस विषय को समझना है, मैं आसान उदाहरण के साथ समझाऊँगा।
+train	hi	कंप्यूटर क्या है?	कंप्यूटर एक मशीन है जो निर्देशों के अनुसार जानकारी को संसाधित करती है।
+train	hi	क्या तुम हमेशा सही होते हो?	नहीं। मुझसे भी गलती हो सकती है। महत्वपूर्ण जानकारी विश्वसनीय स्रोत से जाँचें।
+train	hi	आज की खबरें बताओ।	मेरे पास अभी लाइव खबरों की पुष्टि नहीं है। कोई विश्वसनीय स्रोत साझा करें तो मैं उसे समझा सकता हूँ।
+train	hi	कृत्रिम बुद्धिमत्ता क्या है?	कृत्रिम बुद्धिमत्ता ऐसी तकनीक है जो कंप्यूटर को सीखने, भाषा समझने और समस्याएँ हल करने जैसे काम करने देती है।
+train	es	Buenos días.	Buenos días. ¿En qué puedo ayudarte?
+train	es	¿Qué tal?	Bien, listo para ayudarte. ¿Y tú?
+train	es	Muchas gracias.	De nada.
+train	es	Explícame qué es una computadora en palabras sencillas.	Una computadora es una máquina que procesa información siguiendo instrucciones.
+train	es	¿Puedes saber todo sin comprobarlo?	No. Puedo equivocarme; los datos importantes deben verificarse con fuentes fiables.
+train	fr	Salut !	Salut ! Comment puis-je t'aider ?
+train	fr	Comment ça va aujourd'hui ?	Je suis prêt à t’aider. Et toi, comment ça va ?
+train	fr	Merci beaucoup.	Je t’en prie.
+train	fr	Explique-moi ce qu'est un ordinateur simplement.	Un ordinateur est une machine qui traite des informations en suivant des instructions.
+train	fr	Peux-tu garantir que tu as toujours raison ?	Non. Je peux me tromper, donc il faut vérifier les informations importantes.
+train	ar	أهلاً!	أهلاً بك! كيف يمكنني مساعدتك؟
+train	ar	كيف حالك اليوم؟	أنا جاهز لمساعدتك. كيف حالك أنت؟
+train	ar	شكراً جزيلاً.	على الرحب والسعة.
+train	ar	اشرح ما هو الحاسوب ببساطة.	الحاسوب جهاز يعالج المعلومات وفق تعليمات محددة.
+train	ar	هل كل إجاباتك صحيحة؟	لا. قد أخطئ، لذا من المهم التحقق من المعلومات المهمة.
+train	ja	おはようございます。	おはようございます。今日は何をお手伝いしましょうか？
+train	ja	元気ですか？	いつでもお手伝いできます。あなたはどうですか？
+train	ja	ありがとう。	どういたしまして。
+train	ja	コンピューターとは何ですか？簡単に説明してください。	コンピューターは、指示に従って情報を処理する機械です。
+train	ja	いつも正しい答えができますか？	いいえ。間違えることもあるので、重要な情報は確認してください。
+train	bn	নমস্কার!	নমস্কার! কীভাবে সাহায্য করতে পারি?
+train	bn	আজ তুমি কেমন আছো?	আমি সাহায্য করার জন্য প্রস্তুত। তুমি কেমন আছো?
+train	bn	অনেক ধন্যবাদ।	তোমাকে স্বাগতম।
+train	bn	কম্পিউটার কী সহজ করে বলো।	কম্পিউটার একটি যন্ত্র যা নির্দেশ অনুযায়ী তথ্য প্রক্রিয়া করে।
+train	ta	வணக்கம்!	வணக்கம்! உங்களுக்கு எப்படி உதவலாம்?
+train	ta	இன்று எப்படி இருக்கிறீர்கள்?	நான் உதவத் தயாராக இருக்கிறேன். நீங்கள் எப்படி இருக்கிறீர்கள்?
+train	ta	மிக்க நன்றி.	மகிழ்ச்சி.
+train	ta	கணினி என்றால் என்ன?	கணினி என்பது கொடுக்கப்பட்ட வழிமுறைகளின்படி தகவல்களைச் செயலாக்கும் கருவி.
+train	zh	你好呀。	你好！有什么我可以帮你的吗？
+train	zh	今天怎么样？	我随时可以帮你。你今天过得怎么样？
+train	zh	谢谢你的帮助。	不客气。
+train	zh	用简单的话解释什么是计算机。	计算机是一种按照指令处理信息的机器。
+validation	en	Nice to meet you.	Nice to meet you too! What would you like to talk about?
+validation	hinglish	Hello ji, kya haal chaal?	Hello! Main help ke liye ready hoon. Aap batao?
+validation	hi	सुप्रभात।	सुप्रभात! आज किस विषय पर बात करें?
+validation	es	Buenas tardes.	Buenas tardes. ¿Cómo puedo ayudarte?
+validation	fr	Bonsoir.	Bonsoir ! Comment puis-je vous aider ?
+validation	ar	مساء الخير.	مساء النور! كيف أساعدك؟
+validation	ja	こんばんは。	こんばんは。何かお手伝いできますか？
+validation	bn	শুভ সকাল।	শুভ সকাল! কীভাবে সাহায্য করতে পারি?
+validation	ta	காலை வணக்கம்.	காலை வணக்கம்! உங்களுக்கு எப்படி உதவலாம்?
+validation	zh	晚上好。	晚上好！今天想聊些什么？

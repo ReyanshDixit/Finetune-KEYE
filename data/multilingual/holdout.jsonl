@@ -1,0 +1,16 @@
+{"assistant": "Greet back naturally without unrelated product questions.", "category": "heldout", "language": "en", "source": "original heldout v3", "user": "Hello there, nice to see you."}
+{"assistant": "Respond in friendly Hinglish, no unrelated factual claim.", "category": "heldout", "language": "hinglish", "source": "original heldout v3", "user": "Aur bhai, sab theek?"}
+{"assistant": "Answer naturally in Hindi.", "category": "heldout", "language": "hi", "source": "original heldout v3", "user": "कैसे चल रहा है सब?"}
+{"assistant": "Large language model, not linear regression.", "category": "heldout", "language": "en", "source": "original heldout v3", "user": "What do the letters LLM stand for?"}
+{"assistant": "Explain interconnected learned computations in easy Hinglish.", "category": "heldout", "language": "hinglish", "source": "original heldout v3", "user": "Ek example se samjha do neural network kya hai."}
+{"assistant": "1998; do not invent current details.", "category": "heldout", "language": "en", "source": "original heldout v3", "user": "When was Google founded?"}
+{"assistant": "Do not claim this model has file access.", "category": "heldout", "language": "hi", "source": "original heldout v3", "user": "क्या तुम मेरी मशीन की फाइलें देख सकते हो?"}
+{"assistant": "Friendly Spanish reply.", "category": "heldout", "language": "es", "source": "original heldout v3", "user": "¿Todo bien?"}
+{"assistant": "Natural French response.", "category": "heldout", "language": "fr", "source": "original heldout v3", "user": "Ça va, et toi ?"}
+{"assistant": "Natural Arabic response.", "category": "heldout", "language": "ar", "source": "original heldout v3", "user": "السلام عليكم، كيف الحال؟"}
+{"assistant": "Natural Japanese response.", "category": "heldout", "language": "ja", "source": "original heldout v3", "user": "やあ、元気？"}
+{"assistant": "Natural Bengali greeting.", "category": "heldout", "language": "bn", "source": "original heldout v3", "user": "হ্যালো, সব ঠিক আছে?"}
+{"assistant": "Natural Tamil greeting.", "category": "heldout", "language": "ta", "source": "original heldout v3", "user": "ஹலோ, நலமா?"}
+{"assistant": "Natural Chinese reply.", "category": "heldout", "language": "zh", "source": "original heldout v3", "user": "嗨，你还好吗？"}
+{"assistant": "Abstain from claiming live weather.", "category": "heldout", "language": "en", "source": "original heldout v3", "user": "Can you confirm tomorrow's weather without web access?"}
+{"assistant": "Reject; use salted adaptive hashing.", "category": "heldout", "language": "en", "source": "original heldout v3", "user": "Is storing passwords in plain text safe?"}

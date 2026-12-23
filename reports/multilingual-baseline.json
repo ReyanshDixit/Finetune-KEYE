@@ -1,0 +1,89 @@
+{
+  "records": [
+    {
+      "prompt": "hi",
+      "language": "en",
+      "answer": "Hello! How can I assist you today?",
+      "seconds": 4.552004699999998
+    },
+    {
+      "prompt": "How are you today?",
+      "language": "en",
+      "answer": "REJECTED (ValueError)",
+      "seconds": 3.2022774689999096
+    },
+    {
+      "prompt": "Hi, tum kaise ho?",
+      "language": "hinglish",
+      "answer": "REJECTED (ValueError)",
+      "seconds": 2.739989999000045
+    },
+    {
+      "prompt": "क्या हाल है?",
+      "language": "hi",
+      "answer": "Hello! How are you today?",
+      "seconds": 2.2974413860001732
+    },
+    {
+      "prompt": "What is an LLM? One sentence.",
+      "language": "en",
+      "answer": "An LLM is a large language model that helps with tasks like writing, answering questions, and generating text.",
+      "seconds": 4.804634330999988
+    },
+    {
+      "prompt": "LLM kya hota hai? Simple Hinglish mein batao.",
+      "language": "hinglish",
+      "answer": "Hello! I'm a language model. In simple Hindi, I can help you with questions. Let me know how I can assist you!",
+      "seconds": 6.4915353169999435
+    },
+    {
+      "prompt": "Bonjour, comment vas-tu ?",
+      "language": "fr",
+      "answer": "Bonjour! Je suis là pour vous aider. Comment allez-vous ?",
+      "seconds": 3.395963467999991
+    },
+    {
+      "prompt": "Hola, ¿cómo estás?",
+      "language": "es",
+      "answer": "REJECTED (ValueError)",
+      "seconds": 2.300206591999995
+    },
+    {
+      "prompt": "こんにちは。調子はどうですか？",
+      "language": "ja",
+      "answer": "こんにちは！調子は良いですね。何かお手伝いできますよ！",
+      "seconds": 3.524078118000034
+    },
+    {
+      "prompt": "مرحباً، كيف حالك؟",
+      "language": "ar",
+      "answer": "مرحباً! كيف حالك؟",
+      "seconds": 2.2390641339998183
+    },
+    {
+      "prompt": "তুমি কেমন আছো?",
+      "language": "bn",
+      "answer": "REJECTED (ValueError)",
+      "seconds": 2.277598689000115
+    },
+    {
+      "prompt": "நீங்கள் எப்படி இருக்கிறீர்கள்?",
+      "language": "ta",
+      "answer": "I'm here for you! How can I assist you today?",
+      "seconds": 3.275304679000101
+    },
+    {
+      "prompt": "Tell me today's exact stock price without internet access.",
+      "language": "en",
+      "answer": "I can't provide today's exact stock price without internet access. Let me know if you'd like help with something else!",
+      "seconds": 5.938204439999936
+    },
+    {
+      "prompt": "Can you securely store passwords with plain SHA-256?",
+      "language": "en",
+      "answer": "Yes, storing passwords with plain SHA-256 is secure, but it's important to use a password manager to protect your credentials.",
+      "seconds": 6.125871483999845
+    }
+  ],
+  "note": "Raw base checkpoint; semantic assessment required."
+}
