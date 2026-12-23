@@ -39,6 +39,10 @@ See [Dataset card](docs/DATASET_CARD.md) for provenance, all categories, cleanin
 
 `reports/training.json` records the exact run, parameter count and before/after held-out loss. `reports/evaluation.json` contains base and tuned answers for review. Passing keyword/style checks does not establish that an answer is factually correct or safe.
 
+## Local API
+
+See [Local assistant API](docs/API.md) for authenticated loopback-only HTTP inference and its limitations.
+
 ## Security
 
 The model loader restricts downloads to an explicit allowlist of model/tokenizer files at the pinned revision, uses safetensors, disables remote model code, and verifies a local SHA-256 manifest before each load. The container is non-root, has no elevated capabilities, uses no host-home or credentials mount, and has network disabled for training and inference. Download/audit are the only network-enabled stages. Never accept arbitrary model repositories or untrusted pickle checkpoints. Review the [PyTorch checkpoint advisory](https://github.com/advisories/GHSA-63cw-57p8-fm3p).

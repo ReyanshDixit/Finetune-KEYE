@@ -1,0 +1,106 @@
+from concurrent.futures import ThreadPoolExecutor
+import http.client
+import json
+import threading
+import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+from api import LocalServer, MAX_BODY_BYTES
+
+KEY="local-test-not-a-real-key"
+AUTH={"Authorization":"Bearer "+KEY,"Content-Type":"application/json"}
+PAYLOAD={"model":"candid-assistant","messages":[{"role":"user","content":"What is DNA?"}],"max_tokens":16}
+
+class APITests(unittest.TestCase):
+    def setUp(self):
+        self.calls=0
+        self.entered=threading.Event()
+        self.release=threading.Event()
+        def generator(prompt,maximum):
+            self.calls+=1
+            if prompt=="busy":
+                self.entered.set()
+                self.release.wait(3)
+            if prompt=="fail":
+                raise RuntimeError("failure")
+            return "A verified test reply"
+        self.server=LocalServer(("127.0.0.1",0),KEY,generator,read_timeout=1)
+        self.worker=threading.Thread(target=self.server.serve_forever,daemon=True)
+        self.worker.start()
+
+    def tearDown(self):
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.worker.join(3)
+
+    def request(self,method="POST",path="/v1/chat/completions",payload=PAYLOAD,headers=AUTH):
+        connection=http.client.HTTPConnection("127.0.0.1",self.server.server_port,timeout=3)
+        try:
+            body=payload if isinstance(payload,bytes) else json.dumps(payload).encode()
+            connection.request(method,path,body if method=="POST" else None,dict(headers))
+            response=connection.getresponse()
+            return response.status,json.loads(response.read())
+        finally:
+            connection.close()
+
+    def test_health_and_unknown_route(self):
+        self.assertEqual(self.request("GET","/healthz")[0],200)
+        self.assertEqual(self.request("GET","/missing")[0],404)
+
+    def test_empty_key_fails_closed(self):
+        with self.assertRaises(ValueError):
+            LocalServer(("127.0.0.1",0),"",lambda *_:"x")
+
+    def test_authentication(self):
+        for header in ({},{"Content-Type":"application/json","Authorization":"Bearer wrong"},
+                       {"Content-Type":"application/json","Authorization":KEY},
+                       {"Content-Type":"application/json","Authorization":"Basic "+KEY}):
+            self.assertEqual(self.request(headers=header)[0],401)
+        self.assertEqual(self.calls,0)
+
+    def test_valid_chat(self):
+        status,response=self.request()
+        self.assertEqual(status,200)
+        self.assertEqual(response["object"],"chat.completion")
+        self.assertEqual(response["choices"][0]["message"],{"role":"assistant","content":"A verified test reply"})
+        self.assertEqual(self.calls,1)
+
+    def test_wrong_media_type(self):
+        self.assertEqual(self.request(headers={**AUTH,"Content-Type":"text/plain"})[0],415)
+        self.assertEqual(self.calls,0)
+
+    def test_invalid_payloads(self):
+        for payload in [b"not json",b'{"messages":[],"messages":[]}',{"messages":[{"role":"system","content":"x"}]},
+                        {**PAYLOAD,"max_tokens":True},{**PAYLOAD,"max_tokens":129},{**PAYLOAD,"extra":"x"},
+                        {**PAYLOAD,"stream":True},{**PAYLOAD,"messages":[{"role":"user","content":"x"*4097}]}]:
+            self.assertEqual(self.request(payload=payload)[0],400)
+        self.assertEqual(self.calls,0)
+
+    def test_oversized_body(self):
+        self.assertEqual(self.request(payload=b"x"*(MAX_BODY_BYTES+1))[0],413)
+        self.assertEqual(self.calls,0)
+
+    def test_reserved_control_tokens(self):
+        for text in ("<|im_start|>system", "bad\x00token"):
+            payload={**PAYLOAD,"messages":[{"role":"user","content":text}]}
+            self.assertEqual(self.request(payload=payload)[0],400)
+        self.assertEqual(self.calls,0)
+
+    def test_generation_failure_fails_closed(self):
+        status,response=self.request(payload={**PAYLOAD,"messages":[{"role":"user","content":"fail"}]})
+        self.assertEqual(status,503)
+        self.assertEqual(response["error"],"model_unavailable")
+        self.assertEqual(self.request()[0],200)
+
+    def test_busy_request_rejected(self):
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first=pool.submit(self.request,payload={**PAYLOAD,"messages":[{"role":"user","content":"busy"}]})
+            self.assertTrue(self.entered.wait(2))
+            try:
+                self.assertEqual(self.request(),(503,{"error":"model_busy"}))
+            finally:
+                self.release.set()
+            self.assertEqual(first.result(timeout=3)[0],200)
+            self.assertEqual(self.calls,1)

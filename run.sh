@@ -20,8 +20,16 @@ case "${1:-}" in
   golden) run none python src/evaluate.py --golden ;;
   baselines) run none python src/baselines.py --epochs "${2:-15}" ;;
   benchmark) run none python src/benchmark.py ;;
+  serve)
+    : "${ASSISTANT_API_KEY:?Set ASSISTANT_API_KEY first}"
+    docker run --rm --network bridge --cpus=4 --memory=6g --pids-limit=256 \
+      --security-opt=no-new-privileges --cap-drop=ALL --user "$(id -u):$(id -g)" \
+      -e ASSISTANT_API_KEY -e ASSISTANT_DOCKER_LOCAL_ONLY=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+      -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_DISABLE_TELEMETRY=1 \
+      -p 127.0.0.1:8089:8089 -v "$PWD:/work:ro" -w /work "$image" python src/api.py --host 0.0.0.0
+    ;;
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|serve|chat PROMPT|audit|versions}"; exit 2 ;;
 esac

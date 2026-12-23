@@ -1,0 +1,225 @@
+"""Bounded local chat API. No model or dependency imports until explicit startup."""
+import argparse
+import hmac
+import json
+import os
+import re
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MAX_BODY_BYTES=16*1024
+MAX_PROMPT_CHARS=4096
+MAX_PROMPT_TOKENS=512
+MAX_TOKENS=128
+MODEL="candid-assistant"
+CONTROL=re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|<\|[^|>]{1,100}\|>")
+
+class BadInput(ValueError):
+    pass
+
+def unique_pairs(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise BadInput("duplicate JSON key")
+        result[key]=value
+    return result
+
+def reject_constant(_):
+    raise BadInput("non-finite JSON constant")
+
+def validate_payload(raw):
+    try:
+        body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
+    except (UnicodeError,ValueError,RecursionError) as exc:
+        raise BadInput("invalid JSON") from exc
+    if not isinstance(body,dict) or set(body)-{"model","messages","max_tokens","stream"}:
+        raise BadInput("invalid fields")
+    if body.get("model",MODEL)!=MODEL or body.get("stream",False) is not False:
+        raise BadInput("unsupported model or stream")
+    messages=body.get("messages")
+    if not isinstance(messages,list) or len(messages)!=1 or not isinstance(messages[0],dict):
+        raise BadInput("one user message required")
+    msg=messages[0]
+    if set(msg)!={"role","content"} or msg["role"]!="user":
+        raise BadInput("only user message accepted")
+    prompt=msg["content"]
+    if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT_CHARS or CONTROL.search(prompt):
+        raise BadInput("invalid prompt")
+    # JSON escapes can produce unpaired surrogates. Reject before tokenization.
+    try:
+        prompt.encode("utf-8")
+    except UnicodeError as exc:
+        raise BadInput("invalid Unicode") from exc
+    maximum=body.get("max_tokens",64)
+    if type(maximum) is not int or not 1<=maximum<=MAX_TOKENS:
+        raise BadInput("max_tokens must be 1-128")
+    return prompt,maximum
+
+class LocalServer(ThreadingHTTPServer):
+    daemon_threads=True
+    request_queue_size=16
+    allow_reuse_address=True
+    def __init__(self,address,key,generator,read_timeout=5):
+        if not isinstance(key,str) or not key.strip() or any(c.isspace() for c in key):
+            raise ValueError("ASSISTANT_API_KEY is required and must not contain whitespace")
+        self.api_key=key.encode("utf-8")
+        self.generator=generator
+        self.read_timeout=read_timeout
+        self.model_slot=threading.BoundedSemaphore(1)
+        self.connection_slots=threading.BoundedSemaphore(16)
+        super().__init__(address,Handler)
+
+    def process_request(self,request,address):
+        if not self.connection_slots.acquire(blocking=False):
+            try:
+                request.settimeout(1)
+                request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request,address)
+        except BaseException:
+            self.connection_slots.release()
+            raise
+
+    def process_request_thread(self,request,address):
+        try:
+            super().process_request_thread(request,address)
+        finally:
+            self.connection_slots.release()
+
+    def handle_error(self,request,address):
+        # Do not log prompt contents, request headers, or model stack traces.
+        pass
+
+class Handler(BaseHTTPRequestHandler):
+    server_version="LocalAssistant"
+    sys_version=""
+    protocol_version="HTTP/1.0"
+
+    def setup(self):
+        self.request.settimeout(self.server.read_timeout)
+        super().setup()
+
+    def log_message(self,*args):
+        pass
+
+    def reply(self,status,payload):
+        body=json.dumps(payload,ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type","application/json; charset=utf-8")
+        self.send_header("Content-Length",str(len(body)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Connection","close")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+    def do_GET(self):
+        if self.path=="/healthz":
+            self.reply(200,{"status":"ok"})
+        else:
+            self.reply(404,{"error":"not_found"})
+
+    def do_POST(self):
+        if self.path!="/v1/chat/completions":
+            self.reply(404,{"error":"not_found"})
+            return
+        auth=self.headers.get_all("Authorization") or []
+        if len(auth)!=1 or not auth[0].startswith("Bearer ") or not hmac.compare_digest(auth[0][7:].encode("utf-8"),self.server.api_key):
+            self.reply(401,{"error":"unauthorized"})
+            return
+        if self.headers.get("Transfer-Encoding") is not None:
+            self.reply(400,{"error":"invalid_transfer_encoding"})
+            return
+        if len(self.headers.get_all("Content-Type") or [])!=1 or self.headers.get_content_type()!="application/json" or self.headers.get_content_charset() not in (None,"utf-8"):
+            self.reply(415,{"error":"unsupported_content_type"})
+            return
+        lengths=self.headers.get_all("Content-Length") or []
+        if len(lengths)!=1 or not re.fullmatch(r"[0-9]{1,10}",lengths[0]):
+            self.reply(400,{"error":"invalid_content_length"})
+            return
+        size=int(lengths[0])
+        if size>MAX_BODY_BYTES:
+            self.reply(413,{"error":"payload_too_large"})
+            return
+        try:
+            raw=self.rfile.read(size)
+        except (TimeoutError,OSError):
+            self.reply(408,{"error":"request_timeout"})
+            return
+        if len(raw)!=size:
+            self.reply(400,{"error":"incomplete_body"})
+            return
+        try:
+            prompt,maximum=validate_payload(raw)
+        except BadInput:
+            self.reply(400,{"error":"invalid_request"})
+            return
+        if not self.server.model_slot.acquire(blocking=False):
+            self.reply(503,{"error":"model_busy"})
+            return
+        try:
+            content=self.server.generator(prompt,maximum)
+            if not isinstance(content,str) or not content.strip():
+                raise RuntimeError("empty generation")
+            self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
+                           "choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":"stop"}]})
+        except BadInput:
+            self.reply(400,{"error":"invalid_request"})
+        except Exception:
+            self.reply(503,{"error":"model_unavailable"})
+        finally:
+            self.server.model_slot.release()
+
+def real_generator():
+    import torch
+    from peft import PeftModel
+    from model import ADAPTER, load, messages
+    from evaluate import check_adapter
+    torch.set_num_threads(4)
+    torch.set_num_interop_threads(1)
+    check_adapter()
+    tok,base=load()
+    model=PeftModel.from_pretrained(base,str(ADAPTER),is_trainable=False,local_files_only=True)
+    model.eval()
+    @torch.inference_mode()
+    def infer(prompt,maximum):
+        rendered=tok.apply_chat_template(messages(prompt),tokenize=False,add_generation_prompt=True)
+        inputs=tok(rendered,return_tensors="pt",add_special_tokens=False)
+        if inputs.input_ids.shape[1]>MAX_PROMPT_TOKENS:
+            raise BadInput("prompt token limit")
+        output=model.generate(**inputs,do_sample=False,max_new_tokens=maximum,max_time=30.0,
+                              pad_token_id=tok.pad_token_id,use_cache=True)
+        return tok.decode(output[0,inputs.input_ids.shape[1]:],skip_special_tokens=True).strip()
+    return infer
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--host",choices=("127.0.0.1","0.0.0.0"),default="127.0.0.1")
+    p.add_argument("--port",type=int,default=8089)
+    args=p.parse_args()
+    key=os.environ.get("ASSISTANT_API_KEY","")
+    if not key.strip() or any(c.isspace() for c in key):
+        p.error("ASSISTANT_API_KEY must be set")
+    if args.host=="0.0.0.0" and os.environ.get("ASSISTANT_DOCKER_LOCAL_ONLY")!="1":
+        p.error("Non-loopback binding is reserved for the documented Docker loopback mapping")
+    if not 1<=args.port<=65535:
+        p.error("invalid port")
+    generator=real_generator()
+    with LocalServer((args.host,args.port),key,generator) as server:
+        print(f"Local assistant listening on port {args.port}",flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+if __name__=="__main__":
+    main()
