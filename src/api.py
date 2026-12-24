@@ -214,15 +214,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def handle_search(self,raw):
-        from web_search import validate_query
+        from web_search import DEFAULT_LANGUAGE,validate_language,validate_query
         if self.server.searcher is None:
             self.reply(503,{"error":"search_disabled"})
             return
         try:
             body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
-            if not isinstance(body,dict) or set(body)!={"query"}:
+            if not isinstance(body,dict) or "query" not in body or set(body)-{"query","language"}:
                 raise BadInput("invalid search fields")
             query=validate_query(body["query"])
+            language=validate_language(body.get("language",DEFAULT_LANGUAGE))
         except (ValueError,UnicodeError,RecursionError):
             self.reply(400,{"error":"invalid_search_query"})
             return
@@ -230,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503,{"error":"search_busy"})
             return
         try:
-            payload=self.server.searcher(query)
+            payload=self.server.searcher(query) if language==DEFAULT_LANGUAGE else self.server.searcher(query,language=language)
             status=200
         except Exception:
             status,payload=503,{"error":"search_unavailable"}
