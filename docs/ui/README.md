@@ -2,6 +2,16 @@
 
 The web client renders only the versioned [chat stream contract](../../contracts/chat-stream.schema.json). See [handoff](HANDOFF.md) for review history and evidence.
 
+## Visual system
+
+The chat uses a Google Sans-first stack (`"Google Sans", "Google Sans Text", "Product Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`). No licensed self-hosted Google Sans regular/medium WOFF2 or accompanying license was found in the repository or the checked local font directories. The stack resolves to an installed font or system fallback; no third-party font request is made.
+
+Neutral white and off-white surfaces, one-pixel borders, compact sentence-case headings, right-aligned user messages and left-aligned assistant messages preserve the existing lifecycle and keyboard behavior. Model One · 0.1 is the workspace product label; the confirmed wire model identifier remains available in its tooltip. The adapter is not inferred.
+
+The final Markdown renderer supports complete pipe-delimited tables with header separators (including escaped pipes and inline cell Markdown). Tables are keyboard-scrollable and bounded by the transcript; malformed or ambiguous table syntax stays ordinary Markdown. Only explicit HTTP(S) Markdown source links with a numeric or `Source:` label receive citation styling. No source fields or citations are invented; the current contract does not have structured citations.
+
+Visual evidence and verification: [Phase 1 visual refresh](../../reports/ui/google-sans-chat.md).
+
 ## Streaming UX
 
 | State | What the user sees |
