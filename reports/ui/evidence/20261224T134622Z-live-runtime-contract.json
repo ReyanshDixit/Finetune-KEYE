@@ -1,0 +1,258 @@
+{
+  "stamp": "20261224T134622Z",
+  "runtime_commit": "8f1695f92da03e8b34633c0c2ebdfb1f1fa0bd11",
+  "health": {
+    "status": "ok",
+    "mode": "ollama"
+  },
+  "model_tag": "qwen3:4b-instruct-2507-q4_K_M",
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Explain Python dictionaries in one concise sentence."
+      }
+    ]
+  },
+  "frames": [
+    {
+      "elapsed_ms": 2.3,
+      "frame": {
+        "event": "message.start",
+        "data": {
+          "request_id": "e0580c1731654258bf809705ae525b52",
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "role": "assistant",
+          "model": "model-one"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 537.5,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": "Python"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 709.2,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " dictionaries"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 851.7,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " are"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1001.8,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " collections"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1124.4,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " of"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1310.0,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " key"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1488.6,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": "-value"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1631.3,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " pairs"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1765.1,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": ","
+        }
+      }
+    },
+    {
+      "elapsed_ms": 1908.3,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " where"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2051.8,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " each"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2167.7,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " key"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2288.2,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " is"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2445.6,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " unique"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2597.7,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " and"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2709.6,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " maps"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 2820.9,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " to"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 3000.8,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " a"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 3120.7,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": " value"
+        }
+      }
+    },
+    {
+      "elapsed_ms": 3230.3,
+      "frame": {
+        "event": "message.delta",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "delta": "."
+        }
+      }
+    },
+    {
+      "elapsed_ms": 3360.9,
+      "frame": {
+        "event": "message.usage",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "usage": {
+            "prompt_tokens": 188,
+            "completion_tokens": 21,
+            "cached_tokens": 118,
+            "retrieval_tokens": 0,
+            "compression_ratio": 1.0
+          }
+        }
+      }
+    },
+    {
+      "elapsed_ms": 3361.3,
+      "frame": {
+        "event": "message.completed",
+        "data": {
+          "message_id": "a1fd2dfb50da4f3bbcde8d3bccdacd66",
+          "finish_reason": "stop"
+        }
+      }
+    }
+  ],
+  "text": "Python dictionaries are collections of key-value pairs, where each key is unique and maps to a value."
+}

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const repo = process.argv[2];
 const url = process.argv[3] || 'http://127.0.0.1:4177/';
 const runtimeUrl = process.argv[4] || 'http://127.0.0.1:4176/';
+const liveOnly = process.argv.includes('--live-only');
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 const evidence = join(repo, 'reports/ui/evidence');
 const profile = join(require('node:os').tmpdir(), 'chat-visual-' + stamp);
@@ -44,7 +45,7 @@ async function until(fn, timeout=15000) {
   let browser, ws;
   try {
     mkdirSync(evidence, { recursive: true });
-    await new Promise((resolve, reject) => { fake.once('error', reject); fake.listen(8092, '127.0.0.1', resolve); });
+    if (!liveOnly) await new Promise((resolve, reject) => { fake.once('error', reject); fake.listen(8092, '127.0.0.1', resolve); });
     browser = spawn('/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--disable-background-networking', '--window-size=1200,900', 'about:blank'], { stdio: 'ignore' });
     const portFile = join(profile, 'DevToolsActivePort');
     const lines = await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').trim().split('\n'));
@@ -79,6 +80,21 @@ async function until(fn, timeout=15000) {
       await evaluate("document.querySelector('form button[type=submit]').click()");
     };
     const ready = () => evaluate("Boolean(document.querySelector('form button[type=submit]') && document.querySelector('.status.complete'))");
+    if (liveOnly) {
+      await send('Page.navigate', { url: runtimeUrl });
+      await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Runtime · local endpoint')"));
+      await prompt('Explain the difference between Python lists and sets in three concise bullet points.');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent.trim())"), 90000);
+      await capture('model-one-live-streaming');
+      await until(ready, 90000);
+      const live = await evaluate("({model:document.querySelector('.model-badge').title,answer:document.querySelector('.message.assistant .message-content').innerText,usage:document.querySelector('.usage')?.textContent})");
+      assert.equal(live.model, 'Runtime model identifier: model-one');
+      assert.ok(live.answer.trim().length > 0); assert.ok(live.usage);
+      await capture('model-one-live-complete');
+      assert.deepEqual(errors, []);
+      console.log(JSON.stringify({ stamp, live, errors }));
+      return;
+    }
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
     await prompt('Show fixture tool activity and sources');
@@ -116,5 +132,5 @@ async function until(fn, timeout=15000) {
     await capture('model-one-offline-runtime');
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ stamp, details, mobile, runtime, errors }));
-  } finally { if (ws) ws.close(); if (browser) browser.kill('SIGTERM'); fake.closeAllConnections(); fake.close(); }
+  } finally { if (ws) ws.close(); if (browser) browser.kill('SIGTERM'); if (fake.listening) { fake.closeAllConnections(); fake.close(); } }
 })().catch(error => { console.error(error); process.exitCode = 1; });

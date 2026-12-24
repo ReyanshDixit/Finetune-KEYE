@@ -14,11 +14,11 @@ Visual evidence and verification: [Phase 1 visual refresh](../../reports/ui/goog
 
 ## Model One runtime integration
 
-From the repository root run `python3 -m api` (documented offline fake-model mode); from `apps/web` run `npm run dev -- --port 4176 --strictPort`. The local UI is http://127.0.0.1:4176/ and uses same-origin `POST /v1/chat/stream` proxied to 127.0.0.1:8091. The default transport never silently falls back to a simulation. The transport interface preserves the mock adapter for tests.
+From the repository root run `MODEL_ONE_BACKEND=fake python3 -m api` for the deterministic offline mode, or use the documented local Ollama backend with an already installed model tag (see [runtime docs](../runtime/model-one.md)); from `apps/web` run `npm run dev -- --port 4176 --strictPort`. The local UI is http://127.0.0.1:4176/ and uses same-origin `POST /v1/chat/stream` proxied to 127.0.0.1:8091. The default transport never silently falls back to a simulation. The transport interface preserves the mock adapter for tests.
 
 The optional tool event only carries `name` and `state`. For the runtime's observed `started` / `completed` states, `retrieval`, `web_search`, and `web_fetch` display quiet reading/searching activity. Concurrent known tools are tracked separately; terminal, aborted and interrupted streams clear them. The polite live region announces lifecycle and activity changes, not individual tokens. Terminal frames release the HTTP reader; retry restarts the same turn with a fresh request because v1 has no resume cursor. Partial text is preserved until the user retries.
 
-The default runtime currently buffers the complete response before writing SSE (#60), so progressive screenshot states were captured through a separate explicit development mode (`npm run dev -- --mode fixture --port 4177 --strictPort`), which proxies to port 8092 and is labelled fixture preview. The browser evidence harness starts and stops its own fixture endpoint. The actual runtime was also tested and rendered source chips in its documented offline mode. See [Phase 2 report](../../reports/ui/model-one-integration.md).
+At the initial baseline the runtime buffered the complete response before writing SSE (#60), so progressive tool/error screenshot states were captured through a separate explicit development mode (`npm run dev -- --mode fixture --port 4177 --strictPort`), which proxies to port 8092 and is labelled fixture preview. The browser evidence harness starts and stops its own fixture endpoint. The actual runtime was tested in its documented offline mode and rendered source chips. After the runtime update merged, the same UI was verified streaming and completing real local Ollama output, without a model download or training. See [Phase 2 report](../../reports/ui/model-one-integration.md).
 
 ## Streaming UX
 
@@ -71,7 +71,7 @@ Raw evidence: [before](evidence/phase3-before.json), [after](evidence/phase3-aft
 ## Known limitations
 
 - The long chat uses a virtualized window after 20 messages; manual assistive-technology navigation and broader device profiling are tracked in [#66](https://github.com/ReyanshDixit/assistant-finetune/issues/66).
-- Runtime frame buffering and whitespace loss are tracked separately in [#60](https://github.com/ReyanshDixit/assistant-finetune/issues/60). The benchmark uses fake SSE; no inference latency or model-quality claim is made.
+- Baseline runtime frame buffering and whitespace loss are tracked separately in [#60](https://github.com/ReyanshDixit/assistant-finetune/issues/60). The benchmark uses fake SSE; no inference latency or model-quality claim is made.
 - The adapter identity is not declared in the contract; the UI displays “not provided” rather than guessing.
 - Markdown formatting occurs at the terminal state. A failed lazy chunk leaves the plain-text response available.
 
