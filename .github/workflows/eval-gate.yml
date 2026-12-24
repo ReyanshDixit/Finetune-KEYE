@@ -35,11 +35,13 @@ jobs:
               raise SystemExit("missing frozen train or holdout split")
           print("train and holdout are distinct files")
           PY
-      - run: python -m compileall -q training eval datasets
+      - run: python -m compileall -q training eval datasets scripts
       - run: python datasets/check_leakage.py --dataset datasets/multilingual-v1
       - run: python -m unittest discover -s training -v
       - run: python -m unittest discover -s eval -v
       - run: python eval/run_eval.py --mode smoke
+      - run: python eval/run_eval.py --mode transcripts --transcripts eval/fixtures/redacted-transcripts.jsonl
+      - run: python eval/run_eval.py --mode token-budget --pairs eval/fixtures/token-budget-pass.jsonl
   rc-full-eval:
     # Full evaluation runs only for a release candidate and scores the frozen holdout.
     if: startsWith(github.ref, 'refs/tags/rc-') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'full')
