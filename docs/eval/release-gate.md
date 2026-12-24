@@ -41,3 +41,4 @@ Optional: `--baseline path/to/baseline-report.json` and
 (`python -m compileall -q eval datasets` and `python -m unittest discover -s eval -v`).
 The `rc-full-eval` job checks that the frozen holdout is not training data, then
 runs the release gate fail-closed against `reports/phase1-eval-report.json`.
+If that report is missing or invalid, the job fails and does not promote anything.
