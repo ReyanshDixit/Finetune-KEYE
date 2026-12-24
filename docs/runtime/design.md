@@ -11,7 +11,7 @@ This note records the request path, token-budget policy, cache keys, failure han
 4. The orchestrator normalizes the request, invalidates caches when the system prompt or adapter identity changes, and looks up the prefix, response, and embedding caches.
 5. Context is assembled under the hard budget below. Retrieved snippets, when used, are treated as untrusted data and compressed extractively.
 6. The selected model and checksum-verified adapter generate a completion, subject to timeouts, a small retry limit, and the circuit breaker.
-7. The handler writes `Content-Type: text/event-stream` frames as `event: <name>\ndata: <json>\n\n`.
+7. The handler writes `Content-Type: text/event-stream` frames as `event: <name>\ndata: <json>\n\n`. Headers and each frame are flushed as soon as the generator yields. The response uses `Cache-Control: no-cache`, `X-Accel-Buffering: no`, and chunked transfer encoding so a client can read `message.start` before later deltas exist. If the client disconnects, the handler stops writing, closes the generator, and leaves the server running.
 
 ### Contracted SSE events
 

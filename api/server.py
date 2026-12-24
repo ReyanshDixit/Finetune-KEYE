@@ -1,7 +1,9 @@
 """Loopback HTTP server for the streaming runtime. Stdlib only."""
 from __future__ import annotations
 
+import errno
 import json
+import socket
 import sys
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,6 +35,21 @@ ALLOWED_FIELDS = frozenset(
     {"messages", "model", "adapter", "max_output_tokens", "retrieval"}
 )
 FIXTURE_ROOT = ROOT / "services" / "orchestrator" / "fixtures"
+CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+DISCONNECT_ERRNOS = frozenset(
+    {
+        errno.EPIPE,
+        errno.ECONNRESET,
+        errno.ECONNABORTED,
+        getattr(errno, "ESHUTDOWN", errno.ECONNRESET),
+    }
+)
+
+
+def is_client_disconnect(exc):
+    if isinstance(exc, CLIENT_DISCONNECT):
+        return True
+    return isinstance(exc, OSError) and exc.errno in DISCONNECT_ERRNOS
 
 
 class RequestError(ValueError):
@@ -191,47 +208,41 @@ class RuntimeAPI:
             self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, exc.retryable)
             return
+        failed = False
         try:
-            frames = list(self.runtime.stream_sse(request, request_id, message_id))
+            for frame in self.runtime.stream_sse(request, request_id, message_id):
+                if isinstance(frame, str) and frame.startswith("event: error"):
+                    failed = True
+                yield frame
         except RequestError as exc:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event(exc.code, exc.message, exc.retryable)
-            return
         except (ContextBudgetExceeded, BudgetError):
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event("budget_overflow", "assembled context exceeds the hard budget", False)
-            return
         except TimeoutExceeded:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event("timeout", "model call exceeded the request timeout", True)
-            return
         except CircuitOpenError:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event("circuit_open", "model provider circuit breaker is open", True)
-            return
         except ModelSelectionError as exc:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event(exc.code, exc.message, False)
-            return
         except ModelUnavailableError as exc:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event(exc.code, exc.message, exc.retryable)
-            return
         except BackendConfigError as exc:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event(exc.code, exc.message, False)
-            return
         except ValueError as exc:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event("invalid_request", str(exc), False)
-            return
         except Exception:
-            self.runtime.note_request(error=True)
+            failed = True
             yield error_event("provider_error", "model provider failed", True)
-            return
-        failed = any(frame.startswith("event: error") for frame in frames)
-        self.runtime.note_request(error=failed)
-        yield from frames
+        finally:
+            self.runtime.note_request(error=failed)
 
 
 def make_handler(api):
@@ -240,6 +251,61 @@ def make_handler(api):
 
         def log_message(self, _format, *_args):
             return
+
+        def handle(self):
+            try:
+                super().handle()
+            except Exception as exc:
+                if is_client_disconnect(exc):
+                    self.close_connection = True
+                    return
+                raise
+
+        def _disable_nagle(self):
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                return
+
+        def _write_chunk(self, payload):
+            if not payload:
+                return
+            self.wfile.write(f"{len(payload):X}\r\n".encode("ascii") + payload + b"\r\n")
+            self.wfile.flush()
+
+        def _end_chunks(self):
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+
+        def _close_frames(self, frames):
+            closer = getattr(frames, "close", None)
+            if closer is None:
+                return
+            try:
+                closer()
+            except Exception:
+                return
+
+        def _write_sse(self, frames):
+            self._disable_nagle()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.flush()
+            try:
+                for frame in frames:
+                    payload = frame.encode("utf-8") if isinstance(frame, str) else frame
+                    self._write_chunk(payload)
+                self._end_chunks()
+            except Exception as exc:
+                self.close_connection = True
+                self._close_frames(frames)
+                if is_client_disconnect(exc):
+                    return
+                raise
 
         def _send_json(self, status, payload):
             body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
@@ -290,17 +356,11 @@ def make_handler(api):
                 raw = self.rfile.read(length) if length else b""
                 try:
                     payload = parse_json_body(raw)
-                    frames = list(api.iter_chat_stream(payload))
+                    frames = api.iter_chat_stream(payload)
                 except RequestError as exc:
                     api.runtime.note_request(error=True)
                     frames = [error_event(exc.code, exc.message, exc.retryable)]
-            body = "".join(frames).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._write_sse(frames)
 
     return Handler
 

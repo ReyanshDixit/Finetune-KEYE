@@ -53,7 +53,7 @@ curl -sN http://127.0.0.1:8091/v1/chat/stream \
   -d '{"messages":[{"role":"user","content":"Explain a cache hit in one sentence."}],"max_output_tokens":16}'
 ```
 
-The runtime posts to `{OLLAMA_HOST}/api/chat` with `"stream": true` and emits each NDJSON content piece as a `message.delta` frame. It keeps the Model One system prompt, wraps user text, injects retrieved pages as `<untrusted_evidence>`, and runs search/fetch before generation when the planner asks for search or the client sets `retrieval: true`.
+The runtime posts to `{OLLAMA_HOST}/api/chat` with `"stream": true` and emits each NDJSON content piece as a `message.delta` frame. `POST /v1/chat/stream` flushes each SSE frame as it is produced. A client disconnect ends that response without taking down the loopback server. It keeps the Model One system prompt, wraps user text, injects retrieved pages as `<untrusted_evidence>`, and runs search/fetch before generation when the planner asks for search or the client sets `retrieval: true`.
 
 If the daemon is down, the request times out, the host returns an HTTP error, or the local model tag is missing, the stream ends with `error` and `code: "model_unavailable"`. Connection and timeout failures set `retryable: true`. A missing model sets `retryable: false`. The live path never switches to fake mode.
 
