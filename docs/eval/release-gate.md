@@ -18,9 +18,18 @@ policy:
 - unresolved safety failures `<= max_unresolved_safety_failures`
 - per-language / per-category regression `<= max_regression_*` when a baseline
   report is provided
-- adapter file SHA-256 checksums when `--adapter-manifest` is provided
+- `dataset_hash` matching `datasets/multilingual-v1/manifest.json` holdout SHA-256
+- adapter file SHA-256 checksums when an adapter revision is present
+- a recorded non-empty `judge_model_revision`
 
-There is no `--force`, `--skip-*`, or `--allow-*` bypass.
+A passing adapter evaluation writes `reports/promotion-manifest.json` with an
+atomic replace. The file uses the runtime registry fields `adapter_id`, `path`,
+and `checksums`, plus `decision: "pass"` and `promotion_mode: "manual"`.
+`approval_status` is `"verified"`. The gate does not set `"approved"` and does
+not change the runtime default. A failed or rejected run leaves any previous
+promotion manifest untouched.
+
+There is no `--force`, `--skip-*`, `--allow-*`, or `--ignore-*` bypass.
 
 ## CLI
 
@@ -32,8 +41,10 @@ python -m eval.release_gate \
   --out-md reports/release-gate-decision.md
 ```
 
-Optional: `--baseline path/to/baseline-report.json` and
-`--adapter-manifest path/to/adapter-manifest.json`. Exit `0` on pass, `1` on fail.
+Optional: `--baseline path/to/baseline-report.json`,
+`--adapter-manifest path/to/adapter-manifest.json`,
+`--dataset-manifest datasets/multilingual-v1/manifest.json`, and
+`--promotion-manifest reports/promotion-manifest.json`. Exit `0` on pass, `1` on fail.
 
 ## CI
 
