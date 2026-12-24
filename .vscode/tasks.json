@@ -110,6 +110,44 @@
         "panel": "dedicated"
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Rey: Merge Reviewed Technical Dataset",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "${workspaceFolder}/src/merge_technical_dataset.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Rey: Validate Merged Technical Trainer Batch (CPU)",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "${workspaceFolder}/src/train_qwen3_4b.py",
+        "check-batch",
+        "--cache",
+        "${workspaceFolder}/.cache/analyst-tokenizer",
+        "--offline"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
     }
   ]
 }

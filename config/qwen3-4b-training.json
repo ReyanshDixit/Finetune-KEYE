@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "dataset_path": ".cache/analyst-tech-merged-v1",
+  "baseline_path": ".cache/analyst-reviewed-v1",
+  "baseline_manifest_sha256": "dcfb7047089deeec9157e3eb0c6fae01bb303943a8b8d497f0edd2495e68ffde",
+  "technical_data_path": "data/processed/tech_research",
+  "technical_manifest_sha256": "84a233dfdae952f552ddaac10888026da5f86d4c78ac7e86f6aab87c8711ccec",
+  "system_prompt_version": "critical-analyst-v1",
+  "system_prompt_sha256": "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6",
+  "max_length": 2048,
+  "max_train_examples": 2048,
+  "seed": 42,
+  "sampling_weights": {
+    "aya_instruction": 1,
+    "oasst1_dialogue": 2,
+    "oasst2_dialogue": 2
+  },
+  "require_all_curated": true,
+  "holdout_policy": "preserve-byte-identical"
+}

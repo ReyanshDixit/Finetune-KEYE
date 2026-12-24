@@ -6,6 +6,10 @@ This project experiments with local supervised fine-tuning for a small assistant
 
 For the original experiment, see the [local run](#run-locally) and [first-run results](docs/RESULTS.md). For the newer candidate, start with [multilingual data](docs/PRODUCTION_DATA.md).
 
+## Current merged training dataset
+
+The [Task 4 technical merge](docs/TECHNICAL_MERGED_DATASET.md) is the configured Qwen3 training input: 25,267 train, 764 validation, 756 frozen holdout. The exact Task 1 system prompt applies throughout. Build the local snapshot with `python src/merge_technical_dataset.py`, then run `python src/train_qwen3_4b.py check-batch --cache .cache/analyst-tokenizer --offline`. The complete dataset and manifest are generated locally; no GPU training or model promotion is authorized by this preparation.
+
 ## Results and release status
 
 Read [verified first-run results](docs/RESULTS.md) and [system architecture](docs/SYSTEM_ARCHITECTURE.md). Model training succeeded, but the observed factual and safety failures mean this is an experimental prototype, not production-ready.
@@ -16,14 +20,14 @@ The current candidate plan uses Qwen3-4B-Instruct-2507 with a shared
 [language-neutral prompt and bounded conversation history](docs/RUNTIME_PROMPT_SYSTEM.md),
 a [71-label multilingual dataset](docs/PRODUCTION_DATA.md), and an
 [optional reviewed OASST1 multi-turn extension](docs/OASST1_MULTITURN_EXTENSION.md).
-The latest [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md)
+The earlier [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md)
 reconciles the editorial pass with the frozen OASST1 expansion and filters
 new [OASST2 paths](docs/OASST2_MULTITURN_EXTENSION.md). The reviewed local
 candidate has 25,248 training records (319 multi-turn dialogues), 753
 validation and 756 holdout records. Only 34 of the 71 language labels have
 multi-turn training coverage. Previous evaluation rows are preserved;
 new appended evaluation data is exploratory, not gold. These are data
-counts, not verified model fluency. The latest exact [1,024-token preflight](docs/PRETRAINING_AUDIT_2026_12_24.md)
+counts, not verified model fluency. The historical [1,024-token preflight](docs/PRETRAINING_AUDIT_2026_12_24.md)
 retains 25,034 training and 751 validation records and selects a 2,048-row
 pilot with all 319 available multi-turn dialogues across all 71 overall
 language labels. The older [preflight](docs/QWEN3_4B_PREFLIGHT.md) remains
@@ -36,7 +40,7 @@ Test the existing quantized 4B package locally without changing the default:
 
 ```bash
 ./run.sh interactive --model qwen3-4b
-python3 src/train_qwen3_4b.py check-data --data .cache/datasets/production-editorial-oasst2-reviewed-v1
+python3 src/train_qwen3_4b.py check-data
 ```
 
 The second command requires the generated, checksum-verified local data.
