@@ -22,6 +22,9 @@ const fake = createServer((req, res) => {
     const frames = [frame('message.start', { request_id: 'visual', message_id: 'sample', role: 'assistant', model: 'model-one' })];
     const stall = prompt.includes('idle-stall') && !stalledOnce;
     if (stall) { stalledOnce = true; frames.push(delta('This prefix arrived before the connection stalled.')); }
+    else if (prompt.includes('style-sample')) {
+      frames.push(delta('## Clear, considered answers\n\nA readable paragraph with *lighter body text* and a compact example.\n\n```python\nvalues = [1, 2, 2]\nprint(set(values))\n```\n\nRead [Source: Python documentation](https://docs.python.org/).'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 34, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    }
     else if (prompt.includes('source-literal')) {
       frames.push(delta('```text\nSources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'interrupted' }));
     } else if (prompt.includes('source-list')) {
@@ -82,6 +85,30 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === 'style') {
+      await evaluate("document.fonts.ready.then(()=>true)");
+      const empty = await evaluate("({font:getComputedStyle(document.documentElement).fontFamily,bodyWeight:getComputedStyle(document.body).fontWeight,heading:getComputedStyle(document.querySelector('.empty h2')).color,headingWeight:getComputedStyle(document.querySelector('.empty h2')).fontWeight,loaded:[...document.fonts].some(f=>f.family==='Figtree' && f.status==='loaded')})");
+      assert.ok(empty.font.startsWith('Figtree')); assert.equal(empty.bodyWeight,'400'); assert.equal(empty.heading,'rgb(0, 0, 0)'); assert.equal(empty.headingWeight,'700'); assert.equal(empty.loaded,true);
+      await capture('figtree-empty');
+      await prompt('Show style-sample');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('.code-block') && document.querySelector('.citation'))"));
+      await evaluate("document.fonts.ready.then(()=>true)");
+      const boxes = await evaluate("['form','.message.user','.code-block','.citation','.usage','.model-badge'].map(selector=>{const style=getComputedStyle(document.querySelector(selector));return {selector,radius:style.borderTopLeftRadius,background:style.backgroundColor,opacity:style.opacity}})");
+      for (const box of boxes) { assert.equal(box.radius,'28px'); assert.equal(box.background,'rgb(217, 217, 217)'); assert.equal(box.opacity,'1'); }
+      const typography = await evaluate("({headline:getComputedStyle(document.querySelector('.message-content h2')).fontWeight,color:getComputedStyle(document.querySelector('.message-content h2')).color,body:getComputedStyle(document.querySelector('.message-content p')).fontWeight,face:[...document.fonts].filter(f=>f.family==='Figtree'&&f.status==='loaded').map(f=>f.style)})");
+      assert.equal(typography.headline,'700'); assert.equal(typography.color,'rgb(0, 0, 0)'); assert.equal(typography.body,'400'); assert.ok(typography.face.includes('normal')); assert.ok(typography.face.includes('italic'));
+      await evaluate("document.querySelector('.code-head button').focus()");
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      const focus=await evaluate("({width:getComputedStyle(document.activeElement).outlineWidth,color:getComputedStyle(document.activeElement).outlineColor,tag:document.activeElement.tagName})");
+      assert.equal(focus.tag,'PRE');
+      assert.equal(focus.width,'3px'); assert.equal(focus.color,'rgb(36, 95, 80)');
+      await capture('figtree-desktop');
+      await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+      const mobile=await evaluate("({document:document.documentElement.scrollWidth,viewport:innerWidth})");
+      assert.ok(mobile.document<=mobile.viewport); await capture('figtree-mobile');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,empty,boxes,typography,focus,mobile,errors})); return;
+    }
     if (cycle === '6') {
       const reload = async () => { const before = await evaluate('performance.timeOrigin'); await send('Page.reload'); await until(() => evaluate(`performance.timeOrigin !== ${before} && document.readyState !== 'loading'`)); };
       assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);

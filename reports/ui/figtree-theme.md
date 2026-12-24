@@ -1,0 +1,9 @@
+# Figtree rounded chat theme
+
+I replaced the Google Sans stack with self-hosted Figtree normal and italic variable WOFF2. Main headings use #000000 and weight 700; everyday body copy uses 400. Composer, user message, code block, citation, usage and model badge surfaces use #D9D9D9, 28px radius and opacity 1. Other boxed controls follow the same token. Code remains monospace. The workspace is still light, with clear focus rings and functional disabled states.
+
+Upstream font: [Figtree project](https://github.com/erikdkennedy/figtree/tree/032dfa7fe219ef3a02890d6d3add84eacc9aebfe), copyright 2022 The Figtree Project Authors, SIL OFL 1.1; license copied to `apps/web/public/fonts/Figtree-OFL.txt`. Official WOFF2 SHA-256 normal `6b96ce6d4783658f09e2b92d468da8e542d57aa6e4bc461ab2e7ae71565fdc64`, italic `3662c283abf0e68597358415c802c2e01390e9577c170da5563709a844db45c4`. No external font request at runtime. System fallback remains for scripts outside Figtree's coverage.
+
+Checks from `apps/web`: `npm run typecheck` (0); `npm run test` (0, 38 tests); `npm run build` (0); `npm run test -- tests/accessibility.test.tsx` (0, 2); `npm run lint` (0). Root `node apps/web/e2e/loop-preview.cjs "$PWD" http://127.0.0.1:4180/ style` (0). The first screenshot run exited 1 because it checked a programmatic-focus color rather than keyboard focus; the corrected run tabbed to code and verified a visible 3px green outline. Browser assertions verified loaded Figtree normal/italic, 700 black headlines, 400 body, six exact gray/radius/opacity surfaces, no 390px overflow, zero browser exceptions.
+
+Screenshots at 2026-12-24 14:36:28 UTC: [empty](evidence/20261224T143628Z-figtree-empty.png), [desktop](evidence/20261224T143628Z-figtree-desktop.png), [mobile](evidence/20261224T143628Z-figtree-mobile.png). Fixture data only. No contract, runtime, inference, dependencies or lockfile change. Rollback: revert the visual-only PR.
