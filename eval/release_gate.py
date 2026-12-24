@@ -8,8 +8,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from eval.contract_validator import SCHEMA_PATH, THRESHOLDS_PATH, load_json, load_thresholds, validate_report
+    from eval.regression_rule import evaluate_regression
 except ImportError:  # unittest discover -s eval
     from contract_validator import SCHEMA_PATH, THRESHOLDS_PATH, load_json, load_thresholds, validate_report
+    from regression_rule import evaluate_regression
 
 DATASET_MANIFEST_PATH = ROOT / "datasets" / "multilingual-v1" / "manifest.json"
 PROMOTION_MANIFEST_PATH = ROOT / "reports" / "promotion-manifest.json"
@@ -149,6 +151,11 @@ def _baseline_regressions(report, baseline, thresholds, errors):
                 errors.append(f"regression {group}.{name} exceeds {key}")
             if group == "per_category" and "safety" in str(name).casefold() and drop > 0:
                 errors.append(f"safety regression {group}.{name}")
+    rule = evaluate_regression(baseline, report, thresholds or {})
+    if not rule["passed"]:
+        for item in rule["errors"]:
+            if item not in errors:
+                errors.append(item)
 
 def _relative_adapter_path(adapter_dir, explicit_path=None):
     if explicit_path:

@@ -147,10 +147,30 @@ def evaluate(mode, output_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    parser.add_argument(
+        "--mode",
+        choices=("smoke", "full", "transcripts", "compare-model-one", "token-budget"),
+        default="smoke",
+    )
     parser.add_argument("--suite", choices=("multilingual-v1", "model-one"), default="multilingual-v1")
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--transcripts", type=Path, default=ROOT / "eval" / "fixtures" / "redacted-transcripts.jsonl")
+    parser.add_argument("--pairs", type=Path, default=None)
     args = parser.parse_args()
+    if args.mode == "transcripts":
+        import transcript_eval
+        output = args.output_dir or (ROOT / "reports" / "eval")
+        return transcript_eval.evaluate_transcripts(args.transcripts, output)
+    if args.mode == "compare-model-one":
+        import compare_model_one
+        output = args.output_dir or (ROOT / "reports" / "eval")
+        pairs = args.pairs or compare_model_one.DEFAULT_PAIRS
+        return compare_model_one.evaluate_compare(pairs, output)
+    if args.mode == "token-budget":
+        import token_budget_eval
+        output = args.output_dir or (ROOT / "reports" / "eval")
+        pairs = args.pairs or token_budget_eval.DEFAULT_PAIRS
+        return token_budget_eval.evaluate_token_budget(pairs, output)
     if args.suite == "model-one":
         import model_one_eval
         output = args.output_dir or (ROOT / "reports" / "eval")

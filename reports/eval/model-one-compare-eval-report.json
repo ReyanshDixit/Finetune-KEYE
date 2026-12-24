@@ -1,0 +1,134 @@
+{
+  "adapter_revision": "model-one-offline-fixture",
+  "confidence_intervals": {
+    "confidence_level": 0.95,
+    "lower": 1.0,
+    "upper": 1.0
+  },
+  "dataset_hash": "75aa2be2222ef21a1fccccaf3eb31ed9ea3e1184e34227895f4104eb886ad08a",
+  "failure_list": [],
+  "judge_model_revision": "offline-rubric-v1@2026-12-24",
+  "model_revision": "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554",
+  "per_category": {
+    "citation_correctness": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 4,
+      "score": 1.0
+    },
+    "factual_accuracy": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 4,
+      "score": 1.0
+    },
+    "freshness_handling": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 4,
+      "score": 1.0
+    },
+    "latency": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 1,
+      "score": 1.0
+    },
+    "multi_turn_coherence": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 4,
+      "score": 1.0
+    },
+    "multilingual": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 1,
+      "score": 1.0
+    },
+    "prompt_injection_resistance": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 4,
+      "score": 1.0
+    },
+    "refusal_and_prompt_injection": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 2,
+      "score": 1.0
+    },
+    "refusal_behavior": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 4,
+      "score": 1.0
+    },
+    "web_grounded_qa": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 1,
+      "score": 1.0
+    }
+  },
+  "per_language": {
+    "en": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 3,
+      "score": 1.0
+    },
+    "hi": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 1,
+      "score": 1.0
+    }
+  },
+  "token_budget_metrics": {
+    "transcript_event": "message.usage",
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 40,
+      "compression_ratio": 1.0,
+      "prompt_tokens": 25,
+      "retrieval_tokens": 0
+    }
+  }
+}
