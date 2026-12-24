@@ -1,0 +1,182 @@
+[
+  {
+    "id": "5f1ec020ca27b952230a8824c39b602f9c5c500b6ff9ba96fcb141d8054fc45d",
+    "question": "What objective does supervised fine-tuning optimize?",
+    "answer": "The goal is to minimize the negative log-likelihood (NLL) of the target sequence, conditioning on the input.",
+    "split": "train"
+  },
+  {
+    "id": "3d7d996063352b1bd4a2b4ecec2b061749c65dcccf8061991ffcb0ae2fb006d8",
+    "question": "How does TRL tokenize separately supplied prompts and completions?",
+    "answer": "If both prompt and completion are provided separately, they are concatenated before tokenization.",
+    "split": "train"
+  },
+  {
+    "id": "cf013d242fe7a191b8a2d5d102bea03a6d697b0754549731bfe4248dec8969ed",
+    "question": "What is example packing in TRL and why is it used?",
+    "answer": "[`SFTTrainer`] supports _example packing_, where multiple examples are packed in the same input sequence to increase training efficiency. To enable packing, simply pass `packing=True` to the [`SFTConfig`] constructor.",
+    "split": "train"
+  },
+  {
+    "id": "180b8c332d469d7e58e32c6d12f2b62a7f6ac89887081220052a410fee4e34dc",
+    "question": "How can TRL compute loss only on assistant messages?",
+    "answer": "To train on assistant messages only, use a conversational dataset and set `assistant_only_loss=True` in the [`SFTConfig`]. This setting ensures that loss is computed **only** on the assistant responses, ignoring user or system messages.",
+    "split": "train"
+  },
+  {
+    "id": "0722aa4e3186acd6bc7d57060fa635bcd75a573570e4b8be4ec9ac799ba2dd85",
+    "question": "What tokens contribute to the default loss in TRL prompt-completion training?",
+    "answer": "By default, the trainer computes the loss on the completion tokens only, ignoring the prompt tokens.",
+    "split": "train"
+  },
+  {
+    "id": "b7b1593169f75678c2c00cb52cdb4cc8c6b0dced867674a68b46af7587d61d71",
+    "question": "What dataset format is required for TRL DPO training?",
+    "answer": "DPO requires a preference dataset. The [`DPOTrainer`] is compatible with both standard and conversational dataset formats. When provided with a conversational dataset, the trainer will automatically apply the chat template to the dataset.",
+    "split": "train"
+  },
+  {
+    "id": "4f833df10be9735e45c80d7cbb3e269fa6a33366c998ffdfe3ccd5669b09ca9a",
+    "question": "What information must each DPO training example contain?",
+    "answer": "During training, each example is expected to contain a prompt along with a preferred (`chosen`) and a dispreferred (`rejected`) completion.",
+    "split": "train"
+  },
+  {
+    "id": "34ebf594eb89a0bdfc32df77839b760cd3d8127e452187605289d9ac8406a545",
+    "question": "Which default hashing algorithm does vLLM document from version 0.11 onward?",
+    "answer": "As of v0.11, the default hashing algorithm is `sha256`, which addresses collision risks.",
+    "split": "train"
+  },
+  {
+    "id": "d60142b8c0d93d02d0a2cc8da706b794cce7b806b0829f4f41d333931be5406d",
+    "question": "How does cache salting isolate vLLM prefix cache sharing?",
+    "answer": "With this setup, cache sharing is limited to users or requests that explicitly agree on a common salt, enabling cache reuse within a trust group while isolating others.",
+    "split": "train"
+  },
+  {
+    "id": "8563aa453ee8036151c4b7ac4f2143d5f70669d97b0c07a16e77385589962092",
+    "question": "How can a Transformers chat template return token IDs rather than only a formatted sequence?",
+    "answer": "[`apply_chat_template`] takes this list and returns a formatted sequence. Set `tokenize=True` if you want to tokenize the sequence.",
+    "split": "train"
+  },
+  {
+    "id": "16c911aaa775e0dd59a06f1ab3ec7531600c070cde9043fa086f5b7abf62b21c",
+    "question": "What does the generation prompt signal in ChatML-style templates?",
+    "answer": "When `add_generation_prompt=True`, `<|im_start|>assistant` is added at the end to indicate the start of an `assistant` message. This lets the model know an `assistant` response is next.",
+    "split": "train"
+  },
+  {
+    "id": "88fa9e825cbe4d237dde640555c1e91efcb7c5cfe40424d8a17aabf883feb6dc",
+    "question": "How can Transformers configure a static generation cache?",
+    "answer": "You can enable [`StaticCache`] by configuring `cache_implementation=\"static\"` in [`~GenerationMixin.generate`]. This will also turn on automatic `compilation` of the decoding stage for greedy, sample and assisted decoding strategies.",
+    "split": "validation"
+  },
+  {
+    "id": "225d7cd9e4a4bc99e535f47aab6fa756f3916cf0159bb7c5af4151b0a69003f7",
+    "question": "When can KV cache quantization make latency worse?",
+    "answer": "Quantizing the cache can harm latency if the context length is short and there is enough GPU memory available for generation without enabling cache quantization.",
+    "split": "validation"
+  },
+  {
+    "id": "67c8053d2181fe3fde6ff13cf50a16f4326028236850ca23ef59554ccb893d52",
+    "question": "Why do xLSTM and Reformer use their own cache classes?",
+    "answer": "A few models, such as xLSTM and Reformer, store past states in a way the [`Cache`] classes don't support. They use their own cache class, such as `xLSTMCache`, instead of [`DynamicCache`] or [`StaticCache`].",
+    "split": "validation"
+  },
+  {
+    "id": "0ed73de4feb0d15f0b64581b1f1b97b574c8d6af720b3bafb2bd9fedb333d3f4",
+    "question": "How does the Transformers cache API roll back rejected continuation tokens?",
+    "answer": "Use [`~Cache.crop`] to roll back tokens from a cache, such as when a candidate continuation is rejected during iterative generation. Pass the number of tokens to remove as a negative integer.",
+    "split": "validation"
+  },
+  {
+    "id": "70090f7ae96676a9af588da0591335109d05243dadffd0ea0c34a8a9c6ea6d8f",
+    "question": "How can a KV cache be reused across different continuations with a common prefix?",
+    "answer": "In some situations, you may want to fill a [`Cache`] with kv pairs for a certain prefix prompt and reuse it to generate different sequences.",
+    "split": "validation"
+  },
+  {
+    "id": "29f9f0f862fe8961eb8c262ddda1f500dcbb3adb66cddaf1cc7086777081dc52",
+    "question": "What is the objective of LoftQ initialization?",
+    "answer": "LoftQ initializes LoRA weights such that the quantization error is minimized, and it can improve performance when training quantized models.",
+    "split": "train"
+  },
+  {
+    "id": "89bea0b9b51c7f381b6c4ff916da510f06d9f2d95c6673efb468f295640a887b",
+    "question": "Why can PiSSA initialization require the unquantized model to fit into memory?",
+    "answer": "PiSSA cannot be applied to quantized weights. It is normally applied to the non-quantized base model, then the resulting residual is saved and loaded with quantization, which requires the whole non-quantized model to fit into memory.",
+    "split": "train"
+  },
+  {
+    "id": "2d7a7f1bcf23d2ecd0f356ae31320a25ad59d3d3c02a7660bae8b8a0fcbff2b4",
+    "question": "What does PEFT's replace_lora_weights_loftq convenience function do?",
+    "answer": "This takes the quantized PEFT model as input and replaces the LoRA weights in-place with their LoftQ-initialized counterparts.",
+    "split": "train"
+  },
+  {
+    "id": "a21bee6d96bc6cdf70dff26a946b1b4d0a75b91c777075ab3d8289e694933739",
+    "question": "What limitation applies to merging LoRA adapters into AQLM weights?",
+    "answer": "Finetuned LoRA adapters shall be saved separately, as merging them with AQLM quantized weights is not possible.",
+    "split": "train"
+  },
+  {
+    "id": "5e899dd36bc34fe22e401cfa110fc1717355be2a5fb41275f3f2c9543cb51ed3",
+    "question": "When is the optimizer constructed for PyTorch FSDP2?",
+    "answer": "Note the optimizer is constructed after applying ``fully_shard``. Both model and optimizer state dicts are represented in DTensor.",
+    "split": "validation"
+  },
+  {
+    "id": "833b91ca8fbde8cae41d46bd9c474fb0630c767ac60e1d712291de3e3c164b80",
+    "question": "How does FSDP2 gather and reshard model parameters?",
+    "answer": "``fully_shard`` registers forward/backward hooks to all-gather parameters before computation, and reshards parameters after computation.",
+    "split": "validation"
+  },
+  {
+    "id": "dca0d36d568ee1e62315201b2c20b4886169b5af5dc1a8f1b2ec19bca1801a16",
+    "question": "What representation does FSDP2 use for optimizer parameters and gradient clipping?",
+    "answer": "Optimizer is initialized after applying ``fully_shard`` on the model, and holds reference to DTensor ``model.parameters()``. For gradient clipping, ``torch.nn.utils.clip_grad_norm_`` works for DTensor parameters. Tensor ops will be dispatched correctly inside DTensor to communicate partial tensors across ranks to preserve the single device semantic.",
+    "split": "validation"
+  },
+  {
+    "id": "e4aee5d1aba6bc1abd79ef6dbdb003537d6fcb54c419f0ac1332e93cf1ddd361",
+    "question": "How does sequence parallelism differ from basic tensor parallelism?",
+    "answer": "Sequence Parallel works on top of the Tensor Parallel illustrated above. Compared with basic Tensor Parallel, which only shards tensors within the ``Attention`` modules and ``FeedForward`` modules and keep their module inputs and outputs (namely activations in the forward pass and gradients in the backward pass) replicated, Sequence Parallel keeps them sharded on the sequence dimension.",
+    "split": "train"
+  },
+  {
+    "id": "4709e8432c2d1a38b40837e0a95baf7d009e972bc171453f2bb86f6e1626c4d2",
+    "question": "How does PyTorch enable loss parallelism for cross-entropy?",
+    "answer": "In the PyTorch Tensor Parallel API, Loss Parallel can be enabled via a context manager ``loss_parallel``, with which one can directly use ``torch.nn.functional.cross_entropy`` or ``torch.nn.CrossEntropyLoss`` without modifying other parts of their code.",
+    "split": "train"
+  },
+  {
+    "id": "7df82734c79618a77bb53c874955dbd58c76bf064cd7e74c0ac30aacc705ab85",
+    "question": "According to the GO-KGC paper, what annotations does its knowledge extraction dataset provide?",
+    "answer": "It includes 10,171 texts in 19 domains with 19,763 gold triples, in which each subject, relation and object are anchored to a character span. Additionally, subjects and objects are typed with DBpedia classes and entity mentions are linked to DBpedia, Wikipedia and Wikidata.",
+    "split": "train"
+  },
+  {
+    "id": "8bf879f7d586fbc9abb3ac300839ba21bf8b2b320f29870e4a484c4995e78b7d",
+    "question": "In the governed generation study, what decides whether a lesson draft passes?",
+    "answer": "Deterministic rules decide whether a draft passes. Model-based judges may score drafts to advise reviewers, but they never block or approve a lesson.",
+    "split": "validation"
+  },
+  {
+    "id": "b70b3f03ab57e34a82e7e4fc069c6f47211efc9456ae36313104864a76b0df55",
+    "question": "How does the governed generation paper restrict the language model's lesson drafting?",
+    "answer": "A language model writes lesson text for one frozen plan slot at a time. The model cannot add, drop, or reorder lesson parts, and it cannot change the plan’s mathematics.",
+    "split": "validation"
+  },
+  {
+    "id": "57f161060c65359f89d437aa5e42aafd645cbc8863d394dac08d28075c3cf593",
+    "question": "How does the governed generation paper handle a draft that fails its checks?",
+    "answer": "Rules check every draft against the plan and the specification. A failed draft returns to the model for a bounded repair pass, and a draft that still fails goes to a person rather than to a reader.",
+    "split": "validation"
+  },
+  {
+    "id": "da9b24813c23194cdd0a65a4a5f53ca1487547d9ea5d46065206747239988aca",
+    "question": "What did the two-speed decision model paper report about the label-free and gold-supervised decision modes?",
+    "answer": "In general, the label-free rows show that a reasoning model acquires the typed-decision interface from its own rollouts, and the gold rows show that the one-pass mode of a small reasoning model matches decision models with classification heads at equal size when given the same supervision.",
+    "split": "train"
+  }
+]
