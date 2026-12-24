@@ -9,6 +9,7 @@ from .compress import compress_retrieval, compress_text, compression_ratio
 from .tokens import count_tokens, join_sentences, sentence_aligned, split_sentences
 
 LOGGER = logging.getLogger("packages.context")
+FILL_ORDER = ("system", "summary", "turns", "retrieval")
 
 
 class ContextBudgetExceeded(ValueError):
@@ -56,6 +57,7 @@ class ContextResult:
         compressed_turns,
         dropped_snippets,
         compressed_snippets,
+        fill_order,
     ):
         self.prompt = prompt
         self.messages = messages
@@ -72,6 +74,7 @@ class ContextResult:
         self.compressed_turns = compressed_turns
         self.dropped_snippets = dropped_snippets
         self.compressed_snippets = compressed_snippets
+        self.fill_order = fill_order
 
     def usage_fields(self):
         return {
@@ -227,6 +230,12 @@ class ContextBuilder:
         if state["summary"]:
             messages.append({"role": "system", "content": state["summary"]})
         messages.extend(state["turns"])
+        fill_order = ["system"]
+        if state["summary"]:
+            fill_order.append("summary")
+        fill_order.append("turns")
+        if state["snippets"]:
+            fill_order.append("retrieval")
         return ContextResult(
             prompt=prompt,
             messages=messages,
@@ -243,6 +252,7 @@ class ContextBuilder:
             compressed_turns=compressed_turns,
             dropped_snippets=dropped_snippets,
             compressed_snippets=compressed_snippets,
+            fill_order=tuple(fill_order),
         )
 
     def _compress_oldest_snippet(self, state, query):

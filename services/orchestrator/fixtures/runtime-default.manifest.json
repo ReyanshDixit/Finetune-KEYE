@@ -1,0 +1,9 @@
+{
+  "adapter_id": "runtime-default",
+  "path": "adapters/runtime-default",
+  "approval_status": "approved",
+  "checksums": {
+    "adapter_config.json": "fcb3ae15ff26921814471cd6228b4ac6c5df23fa45f804c4b7cb88587cfc7442",
+    "adapter_model.safetensors": "ec3e573b02ee7b5facc4b248d0a0708619a4421422eac11d87930757b27a19ad"
+  }
+}
