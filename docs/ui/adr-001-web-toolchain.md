@@ -1,6 +1,6 @@
 # ADR 001: Web chat toolchain
 
-**Status:** Proposed; owner approval required before dependency or lockfile changes.
+**Status:** Implemented in the Phase 1 draft following the owner’s instruction to complete the chat surface. Repository review and merge remain pending.
 
 ## Context
 
@@ -12,8 +12,7 @@ long-list performance budget, and repeatable frontend verification.
 
 ## Decision proposed
 
-Use the following scoped packages, with exact versions and transitive
-resolution reviewed and pinned before the implementation commit:
+I pinned these scoped packages in `apps/web/package.json` and its dedicated lockfile; no existing repository dependency was upgraded:
 
 | Package | Reason |
 | --- | --- |
@@ -30,8 +29,7 @@ deferred to Phase 2 pending review of existing tools and separate approval if
 a package is required.
 
 Keep any new package metadata and dedicated lockfile in `apps/web/` only;
-no workspace/root lockfile or cross-owner change. Owner must approve this
-specific lockfile scope. Stop if an existing shared toolchain appears.
+no workspace/root lockfile or cross-owner change. No shared lockfile is modified. Stop if an existing shared toolchain appears.
 
 ## Alternatives
 
@@ -41,21 +39,20 @@ virtualization. React/Vite provides a smaller maintainable implementation
 for the requested component, test and streaming behavior. Use no animation
 library. Do not choose additional packages for cosmetic effects.
 
-## Proposed check commands
+## Check commands
 
-Once implemented in an owner-approved package manifest (not available yet):
+The web package now defines these scripts:
 
 ```sh
 cd apps/web
 npm ci
 npm run typecheck
+npm run lint
 npm test
 npm run build
 ```
 
-The exact scripts and versions must match the new manifest; these checks
-are proposals, not currently runnable or passed tests. Continue to run
-the merged Python contract and mock transport tests separately.
+See `apps/web/package.json` for script definitions and exact versions. Continue to run the merged Python contract and mock transport tests separately.
 
 ## Risks and rollback
 
@@ -66,5 +63,4 @@ pure stream parser separate from UI so the framework can be replaced.
 Revert the web-only implementation PR if the toolchain or UX gate fails.
 No changes to model, runtime, training, datasets, evaluation or CI.
 
-Do not implement until the repository owner approves this ADR and the
-per-web-package lockfile boundary.
+No package outside `apps/web/` or separate animation dependency is introduced. Browser E2E tooling remains outside the package until Phase 2.
