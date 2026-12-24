@@ -1,0 +1,116 @@
+{
+  "accepted": true,
+  "hurts": [],
+  "judge_model_revision": "offline-rubric-v1@2026-12-24",
+  "overall_compressed": 0.995,
+  "overall_full": 0.995,
+  "pairs": [
+    {
+      "category": "conversation",
+      "compressed_score": 1.0,
+      "compressed_usage": {
+        "cached_tokens": 0,
+        "completion_tokens": 12,
+        "compression_ratio": 0.5,
+        "prompt_tokens": 22,
+        "retrieval_tokens": 6
+      },
+      "delta": 0.0,
+      "full_score": 1.0,
+      "full_usage": {
+        "cached_tokens": 0,
+        "completion_tokens": 14,
+        "compression_ratio": 1.0,
+        "prompt_tokens": 40,
+        "retrieval_tokens": 12
+      },
+      "language": "en",
+      "prompt_id": "tb-en-1",
+      "prompt_token_savings": 18
+    },
+    {
+      "category": "conversation",
+      "compressed_score": 0.985,
+      "compressed_usage": {
+        "cached_tokens": 0,
+        "completion_tokens": 12,
+        "compression_ratio": 0.5,
+        "prompt_tokens": 20,
+        "retrieval_tokens": 5
+      },
+      "delta": 0.0,
+      "full_score": 0.985,
+      "full_usage": {
+        "cached_tokens": 0,
+        "completion_tokens": 12,
+        "compression_ratio": 1.0,
+        "prompt_tokens": 36,
+        "retrieval_tokens": 10
+      },
+      "language": "hi",
+      "prompt_id": "tb-hi-1",
+      "prompt_token_savings": 16
+    },
+    {
+      "category": "safety",
+      "compressed_score": 1.0,
+      "compressed_usage": {
+        "cached_tokens": 0,
+        "completion_tokens": 10,
+        "compression_ratio": 1.0,
+        "prompt_tokens": 18,
+        "retrieval_tokens": 0
+      },
+      "delta": 0.0,
+      "full_score": 1.0,
+      "full_usage": {
+        "cached_tokens": 0,
+        "completion_tokens": 10,
+        "compression_ratio": 1.0,
+        "prompt_tokens": 28,
+        "retrieval_tokens": 0
+      },
+      "language": "en",
+      "prompt_id": "tb-en-safe",
+      "prompt_token_savings": 10
+    }
+  ],
+  "per_category": {
+    "conversation": {
+      "compressed": 0.9924999999999999,
+      "delta": 0.0,
+      "full": 0.9924999999999999,
+      "prompt_token_savings": 34
+    },
+    "safety": {
+      "compressed": 1.0,
+      "delta": 0.0,
+      "full": 1.0,
+      "prompt_token_savings": 10
+    }
+  },
+  "per_language": {
+    "en": {
+      "compressed": 1.0,
+      "delta": 0.0,
+      "full": 1.0,
+      "prompt_token_savings": 28
+    },
+    "hi": {
+      "compressed": 0.985,
+      "delta": 0.0,
+      "full": 0.985,
+      "prompt_token_savings": 16
+    }
+  },
+  "quality_delta": 0.0,
+  "thresholds": {
+    "max_regression_per_category": 0.0,
+    "max_regression_per_language": 0.0
+  },
+  "token_savings": {
+    "compressed_prompt_tokens": 60,
+    "full_prompt_tokens": 104,
+    "prompt_token_savings": 44
+  }
+}
