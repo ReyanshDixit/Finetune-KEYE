@@ -50,6 +50,44 @@ CURATED_OASST1_ROWS = {
     "oasst1-tasklist-en-01": "18e1c07c908b958bff6588dc65d70defb19eb34554dea953a31a45d941833266",
 }
 PILOT_POLICY = "authored-language-source-balanced-multi-turn-v2"
+WEIGHTED_POLICY = "reviewed-technical-reserved-source-weighted-v3"
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config/qwen3-4b-training.json"
+
+def load_training_config(path):
+    from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    if (cfg.get("schema_version") != 1 or cfg.get("system_prompt_version") != PROMPT_VERSION
+            or cfg.get("system_prompt_sha256") != hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()
+            or cfg.get("holdout_policy") != "preserve-byte-identical"
+            or cfg.get("require_all_curated") is not True):
+        raise ValueError("Invalid training configuration or system prompt")
+    validate_weights(cfg.get("sampling_weights"))
+    return cfg
+
+def validate_weights(weights):
+    if (not isinstance(weights,dict) or set(weights) != set(IMPORT_SOURCES)
+            or any(type(v) is not int or not 1 <= v <= 10 for v in weights.values())):
+        raise ValueError("Invalid import-family sampling weights")
+    return weights
+
+def configured_weights(data, config):
+    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    merge = manifest.get("technical_merge")
+    if merge is None:
+        return None
+    cfg = load_training_config(config)
+    if (merge.get("config_sha256") != sha256(config)
+            or merge.get("baseline_manifest_sha256") != cfg["baseline_manifest_sha256"]
+            or merge.get("technical_manifest_sha256") != cfg["technical_manifest_sha256"]
+            or merge.get("sampling_weights") != cfg["sampling_weights"]):
+        raise ValueError("Merged dataset/config provenance mismatch")
+    if (sha256(data / "val.jsonl") != sha256(data / "validation.jsonl")
+            or sha256(data / "val.parquet") != sha256(data / "validation.parquet")):
+        raise ValueError("Validation alias mismatch")
+    if sha256(data / "technical_provenance.json") != merge.get("provenance_sha256"):
+        raise ValueError("Technical provenance checksum mismatch")
+    return cfg["sampling_weights"]
+
 
 
 def sha256(path):
@@ -216,10 +254,11 @@ def multi_turn(row):
     return len(check_row(row)) > 2
 
 
-def select_training(accepted, maximum, seed):
+def select_training(accepted, maximum, seed, weights=None):
     """Bound a pilot without losing authored rows, languages or import families."""
     if maximum is not None and (type(maximum) is not int or maximum < 0):
         raise ValueError("Training limit must be a nonnegative integer")
+    weights = validate_weights(weights) if weights is not None else {k:1 for k in IMPORT_SOURCES}
     groups = set()
     curated = []
     pools = {True: defaultdict(lambda: defaultdict(list)),
@@ -301,7 +340,7 @@ def select_training(accepted, maximum, seed):
         if not candidates:
             return False
         source, lang = min(candidates, key=lambda x: (
-            family_counts[x[0]], language_counts[x[1]], x[0], x[1]))
+            family_counts[x[0]] / weights[x[0]], language_counts[x[1]], x[0], x[1]))
         row, item = pools[turns][source][lang].popleft()
         selected.append((row, item))
         family_counts[source] += 1
@@ -339,7 +378,7 @@ def select_training(accepted, maximum, seed):
     return selected
 
 
-def preflight(tok, rows, system, max_length, train_limit=None, seed=42):
+def preflight(tok, rows, system, max_length, train_limit=None, seed=42, weights=None):
     encoded, stats = {}, {}
     # Holdout is checked for integrity only; never tokenized or scored by training.
     for split in ("train", "validation"):
@@ -355,7 +394,10 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42):
         retained = Counter(row["language"] for row, _ in accepted)
         if not accepted or any(retained[lang] / count < .85 for lang, count in raw_counts.items()):
             raise ValueError(f"Excessive token-budget exclusions: {split}")
-        selected = select_training(accepted, train_limit, seed) if split == "train" else accepted
+        selected = select_training(accepted, train_limit, seed, weights) if split == "train" else accepted
+        if weights is not None and (sum(r["category"] == "technical_qa" for r in rows[split])
+                != sum(r["category"] == "technical_qa" for r, _ in selected)):
+            raise ValueError(f"Reviewed technical examples excluded: {split}")
         encoded[split] = [item for _, item in selected]
         selected_multi = sum(multi_turn(row) for row, _ in selected)
         target_multi = ((len(selected) + 1) // 2
@@ -364,7 +406,15 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42):
             "accepted": len(accepted), "excluded_by_language": dict(skipped),
             "retained_by_language": dict(retained), "selected": len(selected),
             "selected_by_language": dict(Counter(row["language"] for row, _ in selected)),
-            "selection_policy": PILOT_POLICY if split == "train" else "all-retained",
+            "selection_policy": (WEIGHTED_POLICY if weights is not None else PILOT_POLICY) if split == "train" else "all-retained",
+            "sampling_weights": weights if split == "train" else None,
+            "accepted_total_tokens": sum(len(ids) for _, (ids, _) in accepted),
+            "accepted_supervised_tokens": sum(sum(t != -100 for t in labels) for _, (_, labels) in accepted),
+            "selected_total_tokens": sum(len(ids) for ids, _ in encoded[split]),
+            "technical_accepted": sum(row["category"] == "technical_qa" for row, _ in accepted),
+            "technical_selected": sum(row["category"] == "technical_qa" for row, _ in selected),
+            "technical_total_tokens": sum(len(ids) for row, (ids, _) in accepted if row["category"] == "technical_qa"),
+            "technical_supervised_tokens": sum(sum(t != -100 for t in labels) for row, (_, labels) in accepted if row["category"] == "technical_qa"),
             "available_multi_turn": sum(multi_turn(row) for row, _ in accepted),
             "available_by_source": dict(Counter(row["source"] for row, _ in accepted)),
             "available_multi_turn_by_source": dict(Counter(
@@ -400,6 +450,40 @@ def validate_args(args):
         raise ValueError("Experiment hyperparameters out of range")
 
 
+def trainer_batch(example, device):
+    """Exact one-example tensor collator used in both CPU dry-run and GPU training."""
+    import torch
+    ids, labels = example
+    if not ids or len(ids) != len(labels) or not any(x != -100 for x in labels[1:]):
+        raise ValueError("Invalid or unsupervised trainer example")
+    if any(y != -100 and y != x for x,y in zip(ids,labels,strict=True)):
+        raise ValueError("Label/input alignment mismatch")
+    return {"input_ids": torch.tensor([ids], device=device, dtype=torch.long),
+            "labels": torch.tensor([labels], device=device, dtype=torch.long),
+            "attention_mask": torch.ones((1,len(ids)), device=device, dtype=torch.long)}
+
+def cpu_batch_check(tok, rows, encoded, system, maximum):
+    import torch
+    # Select a technical example that actually survived the configured sampler.
+    for row in rows["train"]:
+        if row["category"] != "technical_qa":
+            continue
+        item = encode(tok,row,system,maximum)
+        if item in encoded["train"]:
+            loader = torch.utils.data.DataLoader([item],batch_size=1,
+                collate_fn=lambda batch: trainer_batch(batch[0], "cpu"))
+            batch = next(iter(loader))
+            if any(v.shape != batch["input_ids"].shape or v.dtype != torch.long for v in batch.values()):
+                raise ValueError("Batch shape/dtype mismatch")
+            if not torch.equal(batch["input_ids"][batch["labels"] != -100],batch["labels"][batch["labels"] != -100]):
+                raise ValueError("Invalid supervised tokens")
+            return {"status":"PASS","device":"cpu","torch":torch.__version__,"group_id":row["group_id"],
+                    "input_ids_shape":list(batch["input_ids"].shape),"labels_shape":list(batch["labels"].shape),
+                    "attention_mask_shape":list(batch["attention_mask"].shape),
+                    "supervised_tokens":int((batch["labels"] != -100).sum()),"schema_errors":0,
+                    "model_loaded":False,"optimizer_steps":0}
+    raise ValueError("No technical example in the selected training batch")
+
 def check_tokenizer(args):
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
@@ -414,8 +498,10 @@ def check_tokenizer(args):
     model_hashes = verify_files(snapshot, TOKENIZER_FILES)
     tok = AutoTokenizer.from_pretrained(snapshot, trust_remote_code=False, local_files_only=True,
                                         use_fast=True)
-    _, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed)
-    print(json.dumps({"preflight": stats, "data_sha256": hashes,
+    weights = configured_weights(args.data,args.config)
+    encoded, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed, weights)
+    batch = cpu_batch_check(tok,rows,encoded,SYSTEM_PROMPT,args.max_length) if args.mode == "check-batch" else None
+    print(json.dumps({"preflight": stats, "batch_dry_run":batch, "data_sha256": hashes,
                       "tokenizer_files_sha256": model_hashes, "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()}, ensure_ascii=False, indent=2))
 
 
@@ -439,13 +525,14 @@ def train(args):
     set_seed(args.seed)
     rows, hashes = read_splits(args.data)
     require_current_system_snapshot(args.data, rows)
+    configured_weights(args.data,args.config)
     cache = args.cache.resolve()
     snapshot = Path(snapshot_download(BASE_ID, revision=REVISION, allow_patterns=list(FILES),
                                       cache_dir=cache, token=False, local_files_only=args.offline))
     model_hashes = verify_files(snapshot, FILES)
     tok = AutoTokenizer.from_pretrained(snapshot, trust_remote_code=False, local_files_only=True,
                                         use_fast=True)
-    encoded, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed)
+    encoded, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed, configured_weights(args.data,args.config))
     print(json.dumps({"preflight": stats}, ensure_ascii=False), flush=True)
     config = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
                                 bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=dtype)
@@ -468,10 +555,7 @@ def train(args):
     device = torch.device("cuda:0")
 
     def tensors(example):
-        ids, labels = example
-        return {"input_ids": torch.tensor([ids], device=device),
-                "labels": torch.tensor([labels], device=device),
-                "attention_mask": torch.ones((1, len(ids)), device=device, dtype=torch.long)}
+        return trainer_batch(example,device)
 
     def supervised(example):
         return sum(token != -100 for token in example[1][1:])
@@ -551,25 +635,35 @@ def train(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("check-data", "check-tokenizer", "train"))
-    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("mode", choices=("check-data", "check-tokenizer", "check-batch", "train"))
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--cache", type=Path, default=Path(".cache/qwen3-4b"))
     parser.add_argument("--offline", action="store_true")
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-length", type=int, default=2048)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--max-length", type=int)
     parser.add_argument("--accumulate", type=int, default=16)
-    parser.add_argument("--max-train-examples", type=int, default=2048,
+    parser.add_argument("--max-train-examples", type=int,
                         help="Balanced pilot cap; 0 uses all accepted training rows")
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--lr", type=float, default=8e-5)
     args = parser.parse_args()
+    default_data = args.data is None
+    cfg = load_training_config(args.config) if default_data else {}
+    if default_data:
+        args.data = Path(__file__).resolve().parents[1] / cfg["dataset_path"]
+    for attr, fallback in (("seed",42),("max_length",2048),("max_train_examples",2048)):
+        if getattr(args,attr) is None:
+            setattr(args,attr,cfg.get(attr,fallback))
     validate_args(args)
     if args.mode == "check-data":
         rows, hashes = read_splits(args.data)
-        print(json.dumps({"records": {s: len(r) for s, r in rows.items()}, "sha256": hashes}))
+        require_current_system_snapshot(args.data,rows)
+        weights = configured_weights(args.data,args.config)
+        print(json.dumps({"records": {s: len(r) for s, r in rows.items()}, "sha256": hashes,"sampling_weights":weights}))
         return
-    if args.mode == "check-tokenizer":
+    if args.mode in ("check-tokenizer","check-batch"):
         check_tokenizer(args)
         return
     if args.output is None:

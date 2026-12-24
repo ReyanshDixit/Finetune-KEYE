@@ -1,6 +1,6 @@
 # Qwen3-4B multilingual QLoRA experiment
 
-**Current requirement:** Run the [critical analyst migration](CRITICAL_ANALYST_PROMPT.md) and use its explicit-system reviewed snapshot. Old GPU bundles and preflight results are stale for the new prompt.
+**Current requirement:** Use the [merged technical research snapshot](TECHNICAL_MERGED_DATASET.md), built from the [critical analyst migration](CRITICAL_ANALYST_PROMPT.md). All older GPU bundles and preflight results are historical.
 
 ## Change and motivation
 
@@ -70,9 +70,9 @@ and tokenize the training and validation set without downloading model weights
 (tokenizer-only mode works on CPU):
 
 ```bash
-DATA=.cache/analyst-reviewed-v1
+DATA=.cache/analyst-tech-merged-v1
 python src/train_qwen3_4b.py check-data --data "$DATA"
-python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 2048
+python src/train_qwen3_4b.py check-batch --data "$DATA" --max-length 2048 --cache .cache/analyst-tokenizer --offline
 ```
 
 Run a bounded GPU pilot under a unique local ignored run directory. The default
