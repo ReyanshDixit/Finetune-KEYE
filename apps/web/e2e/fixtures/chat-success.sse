@@ -1,0 +1,18 @@
+event: message.start
+data: {"request_id":"request-001","message_id":"message-001","role":"assistant","model":"mock"}
+
+event: message.delta
+data: {"message_id":"message-001","delta":"Hello"}
+
+event: message.delta
+data: {"message_id":"message-001","delta":"\n```python\nprint(42)\n```"}
+
+event: tool.status
+data: {"name":"mock","state":"completed"}
+
+event: message.usage
+data: {"message_id":"message-001","usage":{"prompt_tokens":12,"completion_tokens":8,"cached_tokens":0,"retrieval_tokens":0,"compression_ratio":1.0}}
+
+event: message.completed
+data: {"message_id":"message-001","finish_reason":"stop"}
+

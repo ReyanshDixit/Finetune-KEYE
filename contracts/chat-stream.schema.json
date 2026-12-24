@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chat stream v1",
+  "description": "Decoded SSE frame: event is the SSE event name; data is the JSON payload.",
+  "type": "object",
+  "required": ["event", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "event": {
+      "enum": ["message.start", "message.delta", "message.usage", "message.completed", "error", "tool.status"]
+    },
+    "data": {"type": "object"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"event": {"const": "message.start"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/start"}}}
+    },
+    {
+      "if": {"properties": {"event": {"const": "message.delta"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/delta"}}}
+    },
+    {
+      "if": {"properties": {"event": {"const": "message.usage"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/usage"}}}
+    },
+    {
+      "if": {"properties": {"event": {"const": "message.completed"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/completed"}}}
+    },
+    {
+      "if": {"properties": {"event": {"const": "error"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/error"}}}
+    },
+    {
+      "if": {"properties": {"event": {"const": "tool.status"}}},
+      "then": {"properties": {"data": {"$ref": "#/$defs/tool"}}}
+    }
+  ],
+  "$defs": {
+    "start": {
+      "type": "object",
+      "required": ["request_id", "message_id", "role", "model"],
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {"type": "string"},
+        "message_id": {"type": "string"},
+        "role": {"type": "string"},
+        "model": {"type": "string"}
+      }
+    },
+    "delta": {
+      "type": "object",
+      "required": ["message_id", "delta"],
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {"type": "string"},
+        "delta": {"type": "string"}
+      }
+    },
+    "usage": {
+      "type": "object",
+      "required": ["message_id", "usage"],
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {"type": "string"},
+        "usage": {"$ref": "usage.schema.json"}
+      }
+    },
+    "completed": {
+      "type": "object",
+      "required": ["message_id", "finish_reason"],
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {"type": "string"},
+        "finish_reason": {"type": "string"}
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "retryable"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string"},
+        "message": {"type": "string"},
+        "retryable": {"type": "boolean"}
+      }
+    },
+    "tool": {
+      "type": "object",
+      "required": ["name", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "state": {"type": "string"}
+      }
+    }
+  }
+}
