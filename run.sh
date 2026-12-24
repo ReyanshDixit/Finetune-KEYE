@@ -58,6 +58,8 @@ case "${1:-}" in
         --model=*) cli_model="${1#--model=}"; shift ;;
         --title) [ "$#" -ge 2 ] || break; shift 2 ;;
         --title=*) shift ;;
+        --skill) [ "$#" -ge 2 ] || break; shift 2 ;;
+        --skill=*) shift ;;
         *) shift ;;
       esac
     done
@@ -77,5 +79,5 @@ case "${1:-}" in
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b] [--title TITLE]|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b] [--title TITLE] [--rey-beta --skill SKILL]|chat PROMPT|audit|versions}"; exit 2 ;;
 esac
