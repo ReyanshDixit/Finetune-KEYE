@@ -56,8 +56,9 @@ Optional: `--baseline path/to/baseline-report.json`,
 ## CI
 
 `.github/workflows/eval-gate.yml` runs the PR smoke job on owned-path changes:
-leakage check, training and eval unit tests, Model One smoke evaluation, and the
-fail-closed release gate against `reports/eval/model-one-smoke-eval-report.json`.
+leakage check, training and eval unit tests, the adversarial coverage suite,
+Model One smoke evaluation, and the fail-closed release gate against
+`reports/eval/model-one-smoke-eval-report.json`.
 The `rc-full-eval` job checks that holdout files are not training data, runs the
 leakage check, then runs the release gate fail-closed. If a report is missing or
 invalid, the job fails and does not promote anything.
