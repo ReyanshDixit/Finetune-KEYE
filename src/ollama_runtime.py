@@ -1,5 +1,6 @@
 """Experimental pinned local Qwen3-4B generation. No downloading or remote tools."""
 from api import Generation, validate_generation
+from cli_display import display_reply
 from prompt_guard import REFUSAL, suspicious_request
 from prompt_system import build_messages, validate_text, validate_history
 from qwen3_capacity import api
@@ -43,7 +44,7 @@ class OllamaRuntime:
         if len(rows) != 1 or rows[0].get("digest") != DIGEST or rows[0].get("size") != SIZE:
             raise ValueError("Pinned experimental model unavailable or changed")
 
-    def generate(self, prompt, history):
+    def _generate_raw(self, prompt, history):
         validate_text(prompt, 2000)
         if suspicious_request(prompt):
             return Generation(REFUSAL, "stop"), 0
@@ -72,4 +73,12 @@ class OllamaRuntime:
         for key, limit in (("prompt_eval_count", CONTEXT-MAX_TOKENS), ("eval_count", MAX_TOKENS)):
             if key in response and (type(response[key]) is not int or not 0 <= response[key] <= limit):
                 raise ValueError("Invalid generation token metadata")
-        return validate_generation(Generation(message.get("content"), reason)), dropped
+        return Generation(message.get("content"), reason), dropped
+
+    def generate(self, prompt, history):
+        raw,dropped=self._generate_raw(prompt,history)
+        return validate_generation(raw),dropped
+
+    def generate_for_display(self, prompt, history):
+        raw,dropped=self._generate_raw(prompt,history)
+        return display_reply(raw,experimental_decoration=True,prompt=prompt),dropped
