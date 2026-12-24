@@ -47,7 +47,22 @@ case "${1:-}" in
     shift
     # The explicitly selected Ollama mode runs on the host because its only
     # endpoint is host loopback. Other models retain offline Docker isolation.
-    if [ "$#" -eq 2 ] && [ "$1" = "--model" ] && [ "$2" = "qwen3-4b" ]; then
+    # Honor the last explicit model selection without interpreting title text
+    # as a model flag. Python validates the complete unchanged argument list.
+    cli_argc=$#
+    cli_args=("$@")
+    cli_model=auto
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --model) [ "$#" -ge 2 ] || break; cli_model="$2"; shift 2 ;;
+        --model=*) cli_model="${1#--model=}"; shift ;;
+        --title) [ "$#" -ge 2 ] || break; shift 2 ;;
+        --title=*) shift ;;
+        *) shift ;;
+      esac
+    done
+    if [ "$cli_argc" -gt 0 ]; then set -- "${cli_args[@]}"; else set --; fi
+    if [ "$cli_model" = "qwen3-4b" ]; then
       exec python3 src/interactive.py "$@"
     fi
     terminal_flags=(-i)
@@ -62,5 +77,5 @@ case "${1:-}" in
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b]|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b] [--title TITLE]|chat PROMPT|audit|versions}"; exit 2 ;;
 esac

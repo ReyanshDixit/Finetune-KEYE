@@ -6,7 +6,8 @@ import time
 from pathlib import Path
 from prompt_guard import REFUSAL,suspicious_request
 from prompt_system import validate_text,tokenize_runtime,decode_generated
-from api import validate_generation,Generation
+from api import Generation
+from cli_display import DEFAULT_TITLE,validate_title,display_reply,describe_error
 
 from playground_state import MODES,History,choose_auto
 from ollama_runtime import MODE as OLLAMA_MODE,OllamaRuntime
@@ -53,12 +54,15 @@ def respond(bundle,prompt,mode,history):
     validate_text(prompt,2000)
     if suspicious_request(prompt):return REFUSAL,"stop"
     if mode==OLLAMA_MODE:
-        response,dropped=bundle.generate(prompt,history.messages())
+        shown,dropped=bundle.generate_for_display(prompt,history.messages())
+        response=shown.display
+        if shown.normalized:
+            print("[display_normalized=true; decorative emoji removed from display only; raw output unchanged; formatting violation remains]",flush=True)
         if dropped:
             history.drop_oldest(dropped)
             print(f"Context limit: omitted {dropped} oldest complete turn(s).",flush=True)
         if response.finish_reason=="stop":
-            history.add(prompt,response.content)
+            history.add(prompt,shown.raw.content)
         return response.content,response.finish_reason
     import torch
     tok,model,_template=bundle
@@ -72,7 +76,7 @@ def respond(bundle,prompt,mode,history):
                               pad_token_id=tok.pad_token_id,use_cache=True)
     ids=result[0,inputs.input_ids.shape[1]:]
     text,reason=decode_generated(tok,ids,model.generation_config.eos_token_id)
-    response=validate_generation(Generation(text,reason))
+    response=display_reply(Generation(text,reason)).display
     if batch.dropped_turns:
         history.drop_oldest(batch.dropped_turns)
         print(f"Context limit: omitted {batch.dropped_turns} oldest complete turn(s).",flush=True)
@@ -82,20 +86,35 @@ def respond(bundle,prompt,mode,history):
     return response.content,response.finish_reason
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--model",choices=MODES,default="auto");a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    p.add_argument("--model",choices=MODES,default="auto")
+    p.add_argument("--title",default=DEFAULT_TITLE,help="Session title, 1-80 characters; not saved or sent to the model")
+    a=p.parse_args()
+    try:title=validate_title(a.title)
+    except ValueError as exc:p.error(str(exc))
+    print(f"Session: {title}",flush=True)
     print("Local assistant playground. Experimental and unverified; no remote tools or network; qwen3-4b uses only local loopback. All modes retain short in-memory context.",flush=True)
-    print("Model selection: /model auto | general | candidate | coding | multilingual-base | multilingual | qwen3-4b. /reset clears context, /quit exits.",flush=True)
+    print("Model selection: /model auto | general | candidate | coding | multilingual-base | multilingual | qwen3-4b. /title NAME renames this session, /reset clears context, /quit exits.",flush=True)
     requested=a.model;mode=choose_auto(ACTIVE) if requested=="auto" else requested;bundle=None;history=History()
     while True:
         active=choose_auto(ACTIVE) if requested=="auto" else requested
         if active!=mode:
             bundle=None;gc.collect();history.clear();mode=active
             print(f"Selected experimental local evaluation checkpoint: {mode}",flush=True)
-        try:prompt=input(f"You [{mode}] > ")
+        try:prompt=input(f"{title} | You [{mode}] > ")
         except (EOFError,KeyboardInterrupt):print("\nExited.");break
         if not prompt.strip():continue
         if prompt.strip()=="/quit":break
         if prompt.strip()=="/reset":history.clear();print("Context cleared.");continue
+        if prompt.strip()=="/title":
+            print(f"Session: {title}. Use /title NAME to rename it.",flush=True)
+            continue
+        if prompt.startswith("/title "):
+            try:
+                title=validate_title(prompt[7:])
+                print(f"Session: {title}",flush=True)
+            except ValueError as exc:print(str(exc),flush=True)
+            continue
         if prompt.startswith("/model "):
             selection=prompt[7:].strip()
             if selection not in MODES:print("Choose auto, general, candidate, coding, multilingual-base, multilingual or qwen3-4b.");continue
@@ -111,6 +130,8 @@ def main():
                 bundle=load_selected(mode)
             start=time.perf_counter();response,reason=respond(bundle,prompt,mode,history)
             print(f"Assistant [{mode}] > {response}\n[{time.perf_counter()-start:.2f}s; finish={reason}; experimental]\n",flush=True)
-        except Exception:
-            print("No valid response returned. Try a shorter or differently phrased prompt.\n",flush=True)
+            if reason=="length":
+                print("Incomplete response: generation reached its limit; this turn was not saved to context.",flush=True)
+        except Exception as exc:
+            print(describe_error(exc)+"\n",flush=True)
 if __name__=="__main__":main()

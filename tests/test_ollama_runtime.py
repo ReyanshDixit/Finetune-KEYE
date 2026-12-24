@@ -62,6 +62,24 @@ class OllamaTests(unittest.TestCase):
         self.assertEqual(respond(r,"And again?",MODE,h),("Juniper","length"))
         self.assertEqual(len(h.turns),2)
 
+    def test_terminal_display_normalization_retains_raw_reply(self):
+        output="Hello! "+chr(0x1F60A)+" How can I help?"
+        response=reply(message={"role":"assistant","content":output})
+        with self.assertRaises(ValueError):
+            OllamaRuntime(Transport([tags(),response,tags()])).generate("Hi",[])
+        t=Transport([tags(),response,tags(),tags(),reply(),tags()])
+        runtime=OllamaRuntime(t)
+        history=History()
+        captured=io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            shown,reason=respond(runtime,"Hi",MODE,history)
+        self.assertEqual(shown,"Hello!  How can I help?")
+        self.assertEqual(reason,"stop")
+        self.assertIn("display_normalized=true",captured.getvalue())
+        self.assertEqual(history.messages()[-1]["content"],output)
+        self.assertEqual(respond(runtime,"next",MODE,history),("Juniper","stop"))
+        self.assertEqual(t.calls[4][1]["messages"][-2]["content"],output)
+
     def test_budget_drops_whole_oldest_pair(self):
         history=[
             {"role":"user","content":"पुराना"*150},
