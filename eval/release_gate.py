@@ -14,12 +14,14 @@ except ImportError:  # unittest discover -s eval
     from regression_rule import evaluate_regression
 
 DATASET_MANIFEST_PATH = ROOT / "datasets" / "multilingual-v1" / "manifest.json"
-PROMOTION_MANIFEST_PATH = ROOT / "reports" / "promotion-manifest.json"
+PROMOTION_MANIFEST_PATH = ROOT / "reports" / "eval" / "promotion-manifest.json"
+SHA256_HEX = frozenset("0123456789abcdefABCDEF")
 BYPASS_FLAGS = (
     "--force", "--skip-evidence", "--skip-thresholds", "--allow-fail", "--allow-missing",
     "--allow-unverified", "--ignore-thresholds", "--ignore-safety", "--skip-checksum",
     "--skip-hash", "--skip-dataset-hash",
 )
+BYPASS_PREFIXES = ("--force", "--skip-", "--allow-", "--ignore-")
 
 def _read_json(path, label, errors):
     path = Path(path)
@@ -122,15 +124,41 @@ def verify_adapter_manifest(manifest_path, errors):
             errors.append("adapter checksum mismatch: manifest digest")
     return {"payload": data, "checksums": verified, "base": base}
 
+def _is_sha256(value):
+    text = str(value or "")
+    return len(text) == 64 and all(char in SHA256_HEX for char in text)
+
+def _holdout_path(manifest_path, data):
+    raw = "holdout.jsonl"
+    if isinstance(data, dict) and isinstance(data.get("holdout_file"), str) and data.get("holdout_file").strip():
+        raw = data.get("holdout_file").strip()
+    candidate = Path(raw)
+    if candidate.is_absolute() or ".." in candidate.parts:
+        return None
+    return Path(manifest_path).parent / candidate
+
 def verify_dataset_hash(report, manifest_path, errors):
     data = _read_json(manifest_path, "dataset manifest", errors)
     if data is None: return
     holdout = data.get("holdout") if isinstance(data, dict) else None
     expected = holdout.get("sha256") if isinstance(holdout, dict) else None
-    if not isinstance(expected, str) or len(expected) != 64:
+    if not _is_sha256(expected):
         errors.append("dataset manifest missing holdout sha256; fail closed"); return
+    holdout_path = _holdout_path(manifest_path, data)
+    if holdout_path is None:
+        errors.append("dataset holdout path rejected; fail closed"); return
+    if not holdout_path.is_file():
+        errors.append(f"frozen holdout file missing: {holdout_path}"); return
+    try:
+        actual_file = _sha256_file(holdout_path)
+    except OSError as exc:
+        errors.append(f"frozen holdout file unreadable: {exc}"); return
+    if actual_file.lower() != expected.lower():
+        errors.append("dataset holdout checksum mismatch; fail closed")
     actual = str((report or {}).get("dataset_hash") or "")
-    if actual.lower() != expected.lower():
+    if not _is_sha256(actual):
+        errors.append("dataset_hash missing or invalid; fail closed"); return
+    if actual.lower() != actual_file.lower() or actual.lower() != expected.lower():
         errors.append("dataset hash mismatch")
 
 def _baseline_regressions(report, baseline, thresholds, errors):
@@ -266,6 +294,14 @@ def render_markdown(result):
 def public_result(result):
     return {key: value for key, value in result.items() if not str(key).startswith("_")}
 
+def find_bypass_flag(argv):
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    for token in tokens:
+        name = str(token).split("=", 1)[0]
+        if name in BYPASS_FLAGS or name.startswith(BYPASS_PREFIXES):
+            return name
+    return None
+
 def maybe_write_promotion_manifest(result, promotion_path, adapter_id=None, adapter_path=None):
     """Write the runtime-readable promotion file only after a passing adapter gate."""
     if result.get("decision") != "pass" or not promotion_path:
@@ -298,6 +334,11 @@ def build_parser():
     return parser
 
 def main(argv=None):
+    bypass = find_bypass_flag(argv)
+    if bypass:
+        print("FAIL")
+        print(f"bypass flag rejected: {bypass}")
+        return 1
     parser = build_parser()
     args = parser.parse_args(argv)
     result = evaluate_gate(args.report, args.thresholds, args.schema, args.baseline,

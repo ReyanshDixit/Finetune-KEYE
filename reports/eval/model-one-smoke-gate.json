@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "decision": "pass",
+  "promotion_mode": "manual",
+  "report_path": "reports/eval/model-one-smoke-eval-report.json",
+  "thresholds_path": "eval/thresholds.yaml",
+  "schema_path": "/agent/repos/assistant-finetune/contracts/eval-report.schema.json",
+  "baseline_path": null,
+  "adapter_manifest": null,
+  "dataset_manifest": "datasets/model-one-v1/manifest.json",
+  "errors": []
+}
