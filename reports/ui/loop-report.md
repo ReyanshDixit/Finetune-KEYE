@@ -29,3 +29,13 @@ Re-scan of merged main: returning to a conversation reset the reader to the late
 Checks from `apps/web`: `npm run typecheck` (0); `npm run test` (0, 28); `npm run build` (0); `npm run test -- tests/runtime.e2e.test.jsx` (0, 10); `npm run test -- tests/accessibility.test.tsx tests/virtualization.test.tsx` (0, 4); `npm run lint` (0). Root `node apps/web/e2e/loop-preview.cjs "$PWD" http://127.0.0.1:4180/ 3` (0), twelve synthetic turns, 11 mounted compact rows vs 24 full messages, reading offset 120px restored exactly, toggle focus/pressed state/3px ring, transcript focus after jump and 0px distance from bottom; no browser exceptions. [Full transcript](evidence/20261224T141016Z-ui-loop-3-full-transcript.png), [latest](evidence/20261224T141016Z-ui-loop-3-latest.png) at 14:10:16 UTC.
 
 Full view is opt-in because rendering the entire conversation costs more DOM work; manual assistive-technology checks remain #66. Rollback: revert the scoped transcript UI PR.
+
+Merged [PR #88](https://github.com/ReyanshDixit/assistant-finetune/pull/88); merge `a99208de5925f7587319a647f5c0514c68c3a46b`; push/PR/main CI passed.
+
+## Cycle 4 — preserve literal code and actual source URLs (P1)
+
+Re-scan of merged main: the textual source suffix parser could strip a source-looking literal in an incomplete code fence, and splitting by semicolon lost valid URLs with path parameters. Both targeted regressions failed first (exit 1). I preserve source-like code, indented and quoted text, conservatively avoid extraction in fence/inline contexts, validate explicit web URLs, and split only after complete retrieval timestamps. The valid prefix and URL are never fabricated; ambiguous text stays Markdown.
+
+Checks from `apps/web`: `npm run typecheck` (0); `npm run test` (0, 31); `npm run build` (0); `npm run test -- tests/runtime.e2e.test.jsx` (0, 10); `npm run test -- tests/accessibility.test.tsx tests/formatting.test.tsx` (0, 10); `npm run lint` (0). Root `node apps/web/e2e/loop-preview.cjs "$PWD" http://127.0.0.1:4180/ 4` (0): exact partial code preserved, zero false links, Tab from Copy to code region with 3px focus outline, both source URLs and accessible names intact; zero browser exceptions. [Literal code](evidence/20261224T141559Z-ui-loop-4-code-literal.png) and [sources](evidence/20261224T141559Z-ui-loop-4-sources.png) at 14:15:59 UTC.
+
+Rollback: revert the source parsing PR. Structured citations are still absent from v1; live web/provider verification remains outside the fixture evidence.
