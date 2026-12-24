@@ -1,0 +1,126 @@
+{
+  "verification": {
+    "verified_files": 50,
+    "total_bytes": 1176287,
+    "counts": {
+      "arxiv_metadata": 1,
+      "bibliographic_links": 1,
+      "collection_log": 1,
+      "license_notice": 9,
+      "paper_fulltext": 3,
+      "technical_document": 35
+    }
+  },
+  "manifest_sha256": "dda44579dee74f509e0ec1eb651daa7de86dbfb0bff41800a29431a74f0da47a",
+  "arxiv_records": 45,
+  "openalex_records": 9,
+  "training_eligible": false,
+  "fulltext_papers": 3,
+  "source_notes": {
+    "primary": {
+      "arxiv_metadata_records": 45,
+      "as_of": "2026-12-24",
+      "fulltext_papers": 3,
+      "rate_policy": "arXiv single connection, minimum 3 seconds across API hosts and 15 seconds for HTML when robots declares it; other allowed hosts >=1 second; stop on denial or rate limit.",
+      "repositories": [
+        {
+          "blocked": "Robots retrieval failed",
+          "documents": 0,
+          "repo": "huggingface/transformers"
+        },
+        {
+          "documents": 0,
+          "license": "Apache-2.0",
+          "repo": "huggingface/peft",
+          "revision": "ffbece50fa9bb146853a28e92e5cc4cb9f4a31af"
+        },
+        {
+          "documents": 5,
+          "license": "Apache-2.0",
+          "repo": "huggingface/trl",
+          "revision": "70c6715707239199309eb3d2c867541e1a524bf1"
+        },
+        {
+          "blocked": "Repository license not permissive/verified",
+          "documents": 0,
+          "repo": "pytorch/pytorch"
+        },
+        {
+          "documents": 4,
+          "license": "Apache-2.0",
+          "repo": "vllm-project/vllm",
+          "revision": "76789fe9b6193ef4d24b2fbe0c941066d6548b11"
+        },
+        {
+          "documents": 4,
+          "license": "MIT",
+          "repo": "ggml-org/llama.cpp",
+          "revision": "d5805a310531ead22814f7be4c148252bb0bcb4b"
+        },
+        {
+          "documents": 1,
+          "license": "Apache-2.0",
+          "repo": "sgl-project/sglang",
+          "revision": "fe7e78dd898d5c7e98872328febe21174cc64734"
+        },
+        {
+          "documents": 1,
+          "license": "MIT",
+          "repo": "openai/openai-cookbook",
+          "revision": "17ace9c7dbc7e26379fd22e6851609635c618ec4"
+        },
+        {
+          "documents": 1,
+          "license": "MIT",
+          "repo": "anthropics/claude-cookbooks",
+          "revision": "6456e20168a6041444f863c702f8b742497b27a1"
+        },
+        {
+          "blocked": "No verified public repository-wide license",
+          "documents": 0,
+          "repo": "huggingface/blog"
+        }
+      ],
+      "semantic_scholar_records": 0,
+      "website_holds": [
+        {
+          "reason": "No verified page-level open redistribution license; official MIT cookbook and paper metadata used.",
+          "status": "link_only",
+          "url": "https://openai.com/research/"
+        },
+        {
+          "reason": "No verified page-level open redistribution license; official MIT Claude cookbooks and paper metadata used.",
+          "status": "link_only",
+          "url": "https://www.anthropic.com/research"
+        }
+      ]
+    },
+    "bibliographic_supplement": {
+      "openalex_fallback_records": 9,
+      "reason": "Semantic Scholar network timeout in main collection"
+    },
+    "documentation_supplement": {
+      "reason": "Independent source review; initial Transformers robots request timed out, PEFT Apache headers manually clarified, PyTorch tutorial alternative.",
+      "repositories": [
+        {
+          "documents": 11,
+          "license": "Apache-2.0",
+          "repo": "huggingface/transformers",
+          "revision": "c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70"
+        },
+        {
+          "documents": 4,
+          "license": "Apache-2.0",
+          "repo": "huggingface/peft",
+          "revision": "ffbece50fa9bb146853a28e92e5cc4cb9f4a31af"
+        },
+        {
+          "documents": 4,
+          "license": "BSD-3-Clause",
+          "repo": "pytorch/tutorials",
+          "revision": "1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23"
+        }
+      ]
+    }
+  }
+}

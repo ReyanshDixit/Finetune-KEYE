@@ -1,0 +1,3604 @@
+One Model, Two Speeds:
+Self-Distilling Reasoning Marginals into Calibrated Decision Modes
+Abstract
+Modern Language Models (LMs) have shown remarkable capabilities in industrial applications. LMs with reasoning are proven to be even more powerful but the expensive and time-consuming reasoning process and uncalibrated decisions undermine their practicality in large-scale production data. Recent calibrated decision models, on the contrary, are trained to make fast calibrated decisions which are promising in large-scale use cases. However, their capability is hindered by the lack of deep thinking. In this paper, we show that a single LM can be both reasoning model and decision model. The core to bridge this gap is our multi-view theory of self consistency. It emits reasoning marginals directly by self-distillation from LMs’ own rollouts while preserving the structure of their residual uncertainty. We theoretically study what to distill from reasoning modes to decision modes and conducted experiments to systematically study how reasoning marginals can benefit calibrated decisions. Our two-speed design demonstrates improvement on both accuracy and calibration without reasoning overhead.
+Keywords:
+Machine Learning, ICML
+1
+Introduction
+Language Models (LMs) are widely applied to industrial production problems. Many LM calls are decisions dressed up as text, e.g., route an inquiry, rate a risk, decide whether a statement holds, yet they may be invoked numerous times per day. One major direction for improving LMs is reasoning, where the LM thinks out loud and then answers
+(
+Qwen Team, 2025
+;
+Guo et al., 2025
+;
+Jaech et al., 2024
+)
+. However, reasoning slows inference by generating extra tokens and offers no probability a program can threshold. Lately,
+calibrated decision models
+are attracting attention
+(
+Almeida, 2026
+;
+Kwok et al., 2026
+)
+. Such models take a state and a set of options and return a probability distribution per question in a single forward pass. These models provide significantly faster inference, with a probability the caller can operate on, but their performance usually falls short of reasoning models in complex problems because they do not think. Each family is practical in a different regime of real-world deployment.
+In this paper, we ask whether one model can be both, and what is transferred when the model is turned from the reasoning mode into the fast decision mode. Our starting observation is that a reasoning model may produce a calibrated decision by rolling out multiple times for an ensemble of answers, i.e., a distribution over the option set. Previous work has applied marginalization over rollouts to improve accuracy
+(
+Wang et al., 2023
+)
+and self distillation of a model from its own rollouts
+(
+Yu et al., 2024
+;
+Nicolicioiu et al., 2026
+)
+. However, when the output is constrained to a finite option set, whether a model can learn its reasoning marginal in one pass while preserving both performance and efficiency has not been analyzed systematically. To study this, we introduce a multi-view theory of self-consistency, inspired by the previous work theoretically studying network ensemble
+(
+Allen-Zhu and Li, 2023
+)
+. We abstract different reasoning strategies as views. Our central insight is that rollouts drawn from diverse views cover the reasoning marginal while repeated rollouts from a single view cannot. We further show that distilling the soft reasoning marginal of multiple rollouts, instead of the hard majority label, into a one-pass decision mode transfers the thinking mode’s majority-vote margin with its uncertainty.
+Building on this analysis, we self-distill a model on the soft answer distribution of its own rollouts and introduce a two-speed design: the self-distilled decision mode’s entropy is the signal for when to think, balancing efficiency and performance. This design is useful when a model handles large-scale industrial decisions where most queries are easy and the thinking budget should be spent only on the hard ones. In experiments, soft self-distillation improves both accuracy and calibration, and entropy gating recovers 94% at most of the accuracy gain of always thinking while routing half of the queries to think.
+Furthermore, on a public typed-decision benchmark, label-free self-distillation substantially lifts accuracy while reducing the calibration error. When trained on gold distributions, the distilled models show comparable performance with leading baselines. In addition, with ten gold labels, the self-distilled decision mode with a calibrator fit on those labels is 8 - 20 points above training on the labels alone.
+Our contributions are threefold: (1) a systematic multi-view analysis of when and why multiple rollouts help; (2) a method that distills the reasoning marginal into a one-pass decision mode of the same model, with entropy gating to balance reasoning effort against efficiency; (3) experiments on common LM tasks and the typed-decision benchmark that validate the theoretical results and demonstrate the potential of self-distillation from reasoning to decision modes.
+2
+Related Works
+Reasoning Models
+Reasoning models are one of the mainstreams in modern LM development
+(
+Qwen Team, 2025
+)
+. By thinking step by step before answering, the model understands the question and follows the instruction better. Many directions are being explored to improve reasoning. On the prompt side, studies elicit reasoning structures beyond Chain-of-Thought; on the agent level, work improves reasoning in tool orchestration and multi-agent collaboration; on the training side, reinforcement learning with verifiable rewards (RLVR) and agentic RL let reasoning models learn from real-world feedback
+(
+Damani and others, 2025
+)
+. Theoretically, intermediate tokens enlarge the class of functions a transformer can compute
+(
+Merrill and Sabharwal, 2023
+;
+Feng and others, 2023
+)
+, and compressing a chain of thought has a cost that grows with the number of skipped steps
+(
+Li et al., 2026
+)
+. Reasoning models are powerful but expensive for large-scale deployment because of the extra tokens and latency; speculative decoding and related techniques accelerate generation, and a line of work distils System 2 reasoning into System 1 answers
+(
+Yu et al., 2024
+;
+Deng and others, 2023
+;
+Deng et al., 2024
+;
+Shen and others, 2025
+;
+Wang and others, 2025b
+)
+. However, not all use cases necessitate reasoning.
+Calibrated Decision Models
+Many real-world applications are decision processes where reasoning is unnecessary. Recent work therefore explores one-pass calibrated decision models that return a distribution over an option set for a typed question
+(
+Guo et al., 2017
+;
+Almeida, 2026
+;
+Kwok et al., 2026
+;
+Mukkunnoth, 2026
+;
+Chen, 2026
+)
+. These models read logits over the options without generating new tokens and are typically trained with proper scoring rules or calibration-aware RL. They provide fast and calibrated inference; our work shows how a reasoning model can acquire the same interface from its own rollouts.
+Self Consistency and Distillation
+Multiple rollouts and ensembling are widely used to improve a frozen LM, with Self-Consistency
+(
+Wang et al., 2023
+)
+as the representative method and many follow-ups improving the ensemble
+(
+Huang and others, 2025
+;
+Zollo et al., 2026
+)
+. A complementary line distils an LM from its own rollouts
+(
+Yu et al., 2024
+;
+Zhao and others, 2025
+;
+Cacioli, 2026
+)
+, and recent work studies its effect on calibration
+(
+Zhang and others, 2026
+)
+and output diversity
+(
+Nicolicioiu et al., 2026
+)
+. Closest to our setting, Dist2ill
+(
+Zhao and others, 2025
+)
+trains an LM to produce diverse reasoning paths in one pass together with a lightweight module that approximates the empirical confidence of the sampling distribution, and
+Cacioli (2026)
+distil self-consistency targets into verbal confidence. We instead distil the answer marginal over a finite option set into the option-letter distribution of the same model, and use its entropy to route queries back to the thinking mode. Statistical accounts of why self-consistency works exist
+(
+Zhou and others, 2025
+;
+Wang and others, 2025a
+)
+, but a mechanistic account is missing. Inspired by the multi-view theory that explains ensembles and knowledge distillation in deep networks
+(
+Allen-Zhu and Li, 2023
+)
+, we abstract reasoning paths into views and explain how multiple reasonings benefit calibrated decision modes.
+3
+Multi-view Self Consistency
+In this section, we study when and how self consistency will help from a multi-view perspective. Building upon this, we further analyze how a calibrated decision mode can be elicited from the reasoning marginal within the same model.
+3.1
+Problem Definition
+Let
+q
+q
+be a typed question with finite option set
+𝒜
+\mathcal{A}
+and correct answer
+a
+⋆
+a^{\star}
+. A language model with thinking enabled under decoding configuration
+ζ
+\zeta
+(temperature, prompt template, seed, etc.) produces a reasoning path
+r
+r
+and a final answer
+a
+a
+. We denote the induced answer distribution as
+P
+⁡
+(
+a
+∣
+q
+,
+ζ
+)
+P(a\mid q,\zeta)
+and the distribution over all potential configurations as
+Π
+\Pi
+. Then, the answer marginal of a model is:
+G
+⁡
+(
+a
+∣
+q
+)
+=
+𝔼
+ζ
+∼
+Π
+​
+P
+​
+(
+a
+∣
+q
+,
+ζ
+)
+.
+G(a\mid q)\;=\;\mathbb{E}_{\zeta\sim\Pi}\,P(a\mid q,\zeta).
+(1)
+In practice, the infinite configuration space can be estimated by Monte-Carlo sampling:
+N
+N
+rollouts yield a histogram
+G
+N
+G_{N}
+. The same model can be turned into a one-pass decision mode by reading the logits of the option letters, as shown in Figure
+2
+. We denote this mode as a function
+f
+f
+that produces a probability distribution
+p
+D
+p_{D}
+over the option set.
+3.2
+Multi-view Structure of Multiple Rollouts
+We first ask when self consistency
+(
+Wang et al., 2023
+)
+helps. Existing analysis is statistical
+(
+Zhou et al., 2026
+)
+. We instead begin with a mechanistic way: a problem may have different views of solutions as in Figure
+1
+. A decoding configuration activates different views. Distinct views reach the same correct answer while varying on their wrong answers because they approach the problem from different angles. All proofs below are in the appendix.
+Definition 3.1
+(Views, activation, per-view accuracy)
+.
+A problem
+q
+q
+admits a finite set
+𝒱
+⁡
+(
+q
+)
+=
+{
+v
+1
+,
+…
+,
+v
+K
+}
+\mathcal{V}(q)=\{v_{1},\dots,v_{K}\}
+of
+views
+for coherent reasoning strategies and a sink
+v
+∅
+v_{\emptyset}
+for incoherent paths. A decoding configuration
+ζ
+\zeta
+activates view
+j
+j
+with probability
+π
+⁡
+(
+v
+j
+∣
+q
+,
+ζ
+)
+\pi(v_{j}\mid q,\zeta)
+. Each view has an answer distribution
+P
+j
+=
+P
+(
+⋅
+∣
+v
+j
+,
+q
+)
+P_{j}=P(\cdot\mid v_{j},q)
+with accuracy
+p
+j
+=
+P
+j
+​
+(
+a
+⋆
+)
+p_{j}=P_{j}(a^{\star})
+, error masses
+e
+j
+,
+a
+=
+P
+j
+​
+(
+a
+)
+e_{j,a}=P_{j}(a)
+for
+a
+≠
+a
+⋆
+a\neq a^{\star}
+, peak error
+m
+j
+=
+max
+a
+≠
+a
+⋆
+⁡
+e
+j
+,
+a
+m_{j}=\max_{a\neq a^{\star}}e_{j,a}
+, and
+pure-view margin
+Δ
+j
+=
+p
+j
+−
+m
+j
+\Delta_{j}=p_{j}-m_{j}
+. The distribution
+Π
+\Pi
+over configurations has
+effective view weights
+w
+j
+​
+(
+Π
+)
+=
+𝔼
+ζ
+∼
+Π
+​
+π
+​
+(
+v
+j
+∣
+q
+,
+ζ
+)
+w_{j}(\Pi)=\mathbb{E}_{\zeta\sim\Pi}\,\pi(v_{j}\mid q,\zeta)
+. We absorb
+v
+∅
+v_{\emptyset}
+as an extra view with
+p
+∅
+≈
+0
+p_{\emptyset}\approx 0
+so that
+∑
+j
+w
+j
+=
+1
+\sum_{j}w_{j}=1
+. Note that different from
+(
+Wang et al., 2025
+)
+, we do not separate static and dynamic decoding configurations but instead differentiate views they activated.
+For a fixed
+ζ
+\zeta
+,
+π
+(
+⋅
+∣
+q
+,
+ζ
+)
+\pi(\cdot\mid q,\zeta)
+is usually non-uniform, i.e., one or a few views dominate, and
+Π
+\Pi
+varies across views, i.e.,
+Var
+ζ
+∼
+Π
+​
+[
+π
+⁡
+(
+v
+j
+∣
+q
+,
+ζ
+)
+]
+>
+0
+\mathrm{Var}_{\zeta\sim\Pi}[\pi(v_{j}\mid q,\zeta)]>0
+for each
+j
+j
+. We assume views agree on
+a
+⋆
+a^{\star}
+and differ in their favourite wrong answer; this holds in many real-world scenarios because different views focus on different aspects of the problem. Quantitatively, the
+disagreement bonus
+B
+⁡
+(
+w
+)
+=
+∑
+j
+w
+j
+​
+m
+j
+−
+max
+⁡
+∑
+j
+a
+≠
+a
+⋆
+⁡
+w
+j
+​
+e
+j
+,
+a
+B(w)\;=\;\sum_{j}w_{j}m_{j}\;-\;\max_{a\neq a^{\star}}\sum_{j}w_{j}e_{j,a}
+is non-negative for every
+w
+w
+and strictly positive whenever the activated views have different peak errors. Additionally, we assume
+view sufficiency
+that the final answer depends on the configuration only through the activated view, i.e., once the model has committed to a view, the configuration that led there does not change how reliably the view is executed.
+Two preliminary facts say what a single rollout sees and how many rollouts it takes to see everything:
+Theorem 3.2
+(Single rollout is view-limited)
+.
+P
+⁡
+(
+a
+=
+a
+⋆
+∣
+q
+,
+ζ
+0
+)
+=
+∑
+j
+π
+⁡
+(
+v
+j
+∣
+q
+,
+ζ
+0
+)
+​
+p
+j
++
+π
+⁡
+(
+v
+∅
+∣
+q
+,
+ζ
+0
+)
+​
+p
+∅
+P(a=a^{\star}\mid q,\zeta_{0})=\sum_{j}\pi(v_{j}\mid q,\zeta_{0})\,p_{j}+\pi(v_{\emptyset}\mid q,\zeta_{0})\,p_{\emptyset}
+.
+Theorem 3.3
+(View coverage)
+.
+Let
+C
+N
+C_{N}
+be the probability that
+N
+N
+i.i.d. rollouts under
+Π
+\Pi
+activate every view at least once. Then
+C
+N
+=
+∑
+S
+⊆
+[
+K
+]
+(
+−
+1
+)
+|
+S
+|
+​
+(
+1
+−
+∑
+j
+∈
+S
+w
+j
+)
+N
+≥
+1
+−
+∑
+j
+(
+1
+−
+w
+j
+)
+N
+≥
+1
+−
+K
+​
+(
+1
+−
+w
+min
+)
+N
+C_{N}=\sum_{S\subseteq[K]}(-1)^{|S|}\big(1-\sum_{j\in S}w_{j}\big)^{N}\ \geq\ 1-\sum_{j}(1-w_{j})^{N}\ \geq\ 1-K(1-w_{\min})^{N}
+.
+Under a fixed configuration
+ζ
+0
+\zeta_{0}
+, a single rollout is correct with probability
+∑
+j
+π
+⁡
+(
+v
+j
+∣
+q
+,
+ζ
+0
+)
+​
+p
+j
+\sum_{j}\pi(v_{j}\mid q,\zeta_{0})\,p_{j}
+, which is dominated by the view(s)
+ζ
+0
+\zeta_{0}
+activates: the model can fail simply because
+ζ
+0
+\zeta_{0}
+does not activate the right view. With
+N
+N
+i.i.d. rollouts under
+Π
+\Pi
+,
+N
+≥
+log
+⁡
+(
+K
+/
+δ
+)
+/
+w
+min
+N\geq\log(K/\delta)/w_{\min}
+rollouts suffice for coverage
+1
+−
+δ
+1-\delta
+. Coverage is governed by the rarest view and a diverse configuration such as high temperature activates more often.
+For majority vote, the standard way to ensemble rollouts, we define the margin of a distribution
+P
+P
+over the option set as
+Δ
+⁡
+(
+P
+)
+=
+P
+⁡
+(
+a
+⋆
+)
+−
+max
+a
+≠
+a
+⋆
+⁡
+P
+⁡
+(
+a
+)
+\Delta(P)=P(a^{\star})-\max_{a\neq a^{\star}}P(a)
+and write
+Δ
+Π
+=
+Δ
+⁡
+(
+G
+)
+\Delta_{\Pi}=\Delta(G)
+for the answer marginal under
+Π
+\Pi
+. Then:
+Lemma 3.4
+(Majority vote)
+.
+For
+N
+N
+conditionally independent rollouts under
+Π
+\Pi
+with
+Δ
+Π
+>
+0
+\Delta_{\Pi}>0
+, the majority vote
+a
+^
+N
+\hat{a}_{N}
+satisfies
+P
+(
+a
+^
+N
+=
+a
+⋆
+)
+≥
+1
+−
+(
+|
+𝒜
+|
+−
+1
+)
+exp
+(
+−
+N
+Δ
+Π
+2
+/
+2
+)
+.
+P(\hat{a}_{N}=a^{\star})\;\geq\;1-(|\mathcal{A}|-1)\exp\!\big(-N\Delta_{\Pi}^{2}/2\big).
+(2)
+The following theorem shows that the configuration distribution
+Π
+\Pi
+affects the margin in two ways: by re-weighting views and by scattering their errors.
+Theorem 3.5
+(Diversity enlarges the margin)
+.
+Under view sufficiency,
+Δ
+\Delta
+depends on
+Π
+\Pi
+only through
+w
+=
+w
+⁡
+(
+Π
+)
+w=w(\Pi)
+, and:
+(a)
+Exact decomposition.
+Δ
+⁡
+(
+w
+)
+=
+∑
+j
+w
+j
+​
+Δ
+j
++
+B
+⁡
+(
+w
+)
+\Delta(w)=\sum_{j}w_{j}\Delta_{j}+B(w)
+with
+B
+⁡
+(
+w
+)
+≥
+0
+B(w)\geq 0
+, and
+B
+⁡
+(
+w
+)
+=
+0
+B(w)=0
+iff a single wrong answer is the peak error of every activated view.
+(b)
+For a static distribution
+Π
+0
+\Pi_{0}
+with weights
+w
+(
+0
+)
+w^{(0)}
+concentrating on one view and a diverse distribution
+Π
+\Pi
+with weights
+w
+(
+Π
+)
+w^{(\Pi)}
+, we have
+Δ
+Π
+−
+Δ
+0
+=
+[
+B
+⁡
+(
+w
+(
+Π
+)
+)
+−
+B
+⁡
+(
+w
+(
+0
+)
+)
+]
++
+∑
+j
+(
+w
+j
+(
+Π
+)
+−
+w
+j
+(
+0
+)
+)
+​
+Δ
+j
+\Delta_{\Pi}-\Delta_{0}=[B(w^{(\Pi)})-B(w^{(0)})]+\sum_{j}(w^{(\Pi)}_{j}-w^{(0)}_{j})\Delta_{j}
+. Diversity helps iff the gain in disagreement bonus exceeds any loss in weighted pure-view margin. If either all
+Δ
+j
+\Delta_{j}
+are equal or the dominant view’s
+Δ
+j
+⋆
+\Delta_{j^{\star}}
+is at most the
+Π
+\Pi
+-weighted average, then
+Δ
+Π
+−
+Δ
+0
+≥
+B
+⁡
+(
+w
+(
+Π
+)
+)
+≥
+0
+\Delta_{\Pi}-\Delta_{0}\geq B(w^{(\Pi)})\geq 0
+.
+Theorem
+3.5
+(a) shows a diverse
+Π
+\Pi
+’s margin is the average of the single-strategy margins
+plus
+a bonus that exists whenever different views make different mistakes. Under a single configuration the model repeats the dominant view’s characteristic error, so one wrong answer accumulates votes; under diverse configurations the errors are scattered and no wrong answer keeps up with the right one. Theorem
+3.5
+(b), however, shows that diversity will not help if the static
+configuration already activates the best strategy because spreading mass onto weaker ones can cost more than it gains. Therefore, in main experiments, we do not explicitly elicit diverse prompts (e.g., using prompt perturbations
+(
+Wang et al., 2025
+)
+) to spread views.
+We include ablations by forcing diverse prompts to study this effect.
+3.3
+Distillation from a Multi-view Perspective
+We now turn to what should be distilled from the reasoning marginal into the decision mode of the same model. The object is
+G
+=
+∑
+j
+w
+j
+​
+P
+j
+G=\sum_{j}w_{j}P_{j}
+, which carries the thinking mode’s margin and its view structure. We train the decision mode, which outputs a distribution
+p
+D
+p_{D}
+over the option set, to
+K
+L
+(
+T
+∥
+p
+D
+)
+≤
+ϵ
+KL(T\|p_{D})\leq\epsilon
+for a target
+T
+T
+built from
+N
+N
+thinking rollouts of the same model. Two potential targets are the
+soft
+target
+T
+=
+G
+N
+T=G_{N}
+and the
+hard
+target
+T
+=
+onehot
+⁡
+(
+a
+^
+N
+)
+T=\mathrm{onehot}(\hat{a}_{N})
+, the majority one-hot label. The hard target is similar with self-consistency fine-tuning and distillation
+(
+Yu et al., 2024
+)
+. The following theorem shows what the soft target transfers:
+Theorem 3.6
+(Soft target transfers the margin)
+.
+If
+K
+L
+(
+G
+∥
+p
+D
+)
+≤
+ϵ
+KL(G\,\|\,p_{D})\leq\epsilon
+then
+p
+D
+​
+(
+a
+⋆
+)
+≥
+G
+⁡
+(
+a
+⋆
+)
+−
+ϵ
+/
+2
+,
+Δ
+p
+D
+≥
+Δ
+Π
+−
+2
+​
+ϵ
+,
+p_{D}(a^{\star})\;\geq\;G(a^{\star})-\sqrt{\epsilon/2},\qquad\Delta_{p_{D}}\;\geq\;\Delta_{\Pi}-\sqrt{2\epsilon},
+(3)
+where
+Δ
+p
+D
+\Delta_{p_{D}}
+is the margin of
+p
+D
+p_{D}
+.
+The student’s single sampling forward inherits the margin of the diverse reasoning, including the disagreement bonus, without any diverse sampling at inference. Its probability on the right answer is
+G
+⁡
+(
+a
+⋆
+)
+G(a^{\star})
+, the teacher’s
+per-rollout
+accuracy.
+Proposition 3.7
+(Hard target transfers accuracy, discards structure)
+.
+Let
+M
+N
+(
+a
+)
+=
+P
+Π
+[
+a
+^
+N
+=
+a
+]
+M_{N}(a)=P_{\Pi}[\hat{a}_{N}=a]
+be the law of the
+N
+N
+-rollout majority answer. If
+K
+L
+(
+M
+N
+∥
+p
+D
+)
+≤
+ϵ
+KL(M_{N}\,\|\,p_{D})\leq\epsilon
+then
+p
+D
+(
+a
+⋆
+)
+≥
+M
+N
+(
+a
+⋆
+)
+−
+ϵ
+/
+2
+≥
+1
+−
+(
+|
+𝒜
+|
+−
+1
+)
+e
+−
+N
+Δ
+Π
+2
+/
+2
+−
+ϵ
+/
+2
+p_{D}(a^{\star})\geq M_{N}(a^{\star})-\sqrt{\epsilon/2}\geq 1-(|\mathcal{A}|-1)e^{-N\Delta_{\Pi}^{2}/2}-\sqrt{\epsilon/2}
+. The view mixture is not recoverable from
+M
+N
+M_{N}
+.
+Proposition
+3.7
+shows that a hard-target student that
+samples
+its answer approaches majority-vote accuracy, but its target is nearly one-hot and carries nothing about how confident the multi-rollout teacher actually was.
+Theorem 3.8
+(View-weight identifiability)
+.
+Suppose the student has the same per-view distributions
+P
+j
+P_{j}
+but its own default-configuration weights
+w
+′
+w^{\prime}
+, so
+p
+D
+=
+∑
+j
+w
+j
+′
+​
+P
+j
+p_{D}=\sum_{j}w^{\prime}_{j}P_{j}
+. If the matrix
+𝐏
+∈
+ℝ
+|
+𝒜
+|
+×
+K
+\mathbf{P}\in\mathbb{R}^{|\mathcal{A}|\times K}
+with columns
+P
+j
+P_{j}
+has full column rank with smallest singular value
+σ
+min
+\sigma_{\min}
+, then
+K
+L
+(
+G
+∥
+p
+D
+)
+≤
+ϵ
+KL(G\|p_{D})\leq\epsilon
+implies
+‖
+w
+′
+−
+w
+⁡
+(
+Π
+)
+‖
+2
+≤
+2
+​
+ϵ
+/
+σ
+min
+\|w^{\prime}-w(\Pi)\|_{2}\leq\sqrt{2\epsilon}/\sigma_{\min}
+.
+At the level of output statistics, reproducing
+G
+G
+forces
+the student’s view activation to match
+w
+⁡
+(
+Π
+)
+w(\Pi)
+: it cannot keep relying on the single view its default configuration prefers.
+For a student that
+samples
+its answer, Theorem
+3.6
+and Proposition
+3.7
+describe a genuine tradeoff: soft gives per-rollout accuracy
+≈
+G
+⁡
+(
+a
+⋆
+)
+\approx G(a^{\star})
+and keeps the structure; hard gives majority-vote accuracy and loses it. Current calibrated decision models, however, do not sample answers in decoding but extract probabilities in one pass.
+Corollary 3.9
+(The tradeoff dissolves for students returning distributions in one pass)
+.
+Since
+arg
+⁡
+max
+⁡
+G
+\arg\max G
+is the infinite-
+N
+N
+majority answer, soft-target distillation with
+Δ
+Π
+−
+2
+​
+ϵ
+>
+0
+\Delta_{\Pi}-\sqrt{2\epsilon}>0
+yields
+arg
+⁡
+max
+⁡
+p
+D
+=
+a
+⋆
+\arg\max p_{D}=a^{\star}
+and
+preserves the view mixture in the residual mass. Hard-target distillation gains nothing in
+arg
+⁡
+max
+\arg\max
+accuracy and discards the mixture.
+In practice, the target is
+G
+N
+G_{N}
+rather than
+G
+G
+. By Hoeffding and a union bound,
+max
+a
+⁡
+|
+G
+N
+​
+(
+a
+)
+−
+G
+⁡
+(
+a
+)
+|
+≤
+log
+⁡
+(
+2
+​
+|
+𝒜
+|
+/
+δ
+)
+/
+2
+​
+N
+\max_{a}|G_{N}(a)-G(a)|\leq\sqrt{\log(2|\mathcal{A}|/\delta)/2N}
+with probability
+1
+−
+δ
+1-\delta
+, so the transferred margin is
+Δ
+Π
+−
+O
+⁡
+(
+ϵ
+)
+−
+O
+⁡
+(
+log
+⁡
+|
+𝒜
+|
+/
+N
+)
+\Delta_{\Pi}-O(\sqrt{\epsilon})-O(\sqrt{\log|\mathcal{A}|/N})
+: a capacity term and an estimation term, with the multi-view contribution entering through
+Δ
+Π
+\Delta_{\Pi}
+.
+For a one-pass decision model, the soft target gives the same
+arg
+⁡
+max
+\arg\max
+accuracy as the hard target plus a probability. To test above theoretical results, we validate following settings in experiments:
+(a)
+Where soft and hard differ.
+On queries where
+G
+N
+G_{N}
+is one-hot, soft and hard targets are identical tensors and the two students receive the same gradients. The soft advantage is therefore confined to teacher-uncertain queries, and its pooled magnitude scales with the fraction and entropy of such queries.
+(b)
+Hard targets manufacture overconfidence.
+On uncertain queries, a hard target asks the student to place mass one on the majority answer; the better the student fits, the more overconfident it is relative to the teacher’s belief.
+(c)
+The residual mass carries structure.
+A hard target smoothed uniformly over the options is soft like
+G
+N
+G_{N}
+but places its residual mass without regard to the views. By Corollary
+3.9
+the soft target should still win on uncertain queries, because its residual mass sits on the answers the views actually reach.
+3.4
+Entropy as a When-to-think Signal
+If
+p
+D
+≈
+G
+p_{D}\approx G
+then the entropy
+H
+⁡
+(
+p
+D
+)
+H(p_{D})
+estimates the teacher’s own disagreement and hence the expected benefit of the slow path. Routing to thinking when the normalised entropy
+H
+⁡
+(
+p
+D
+)
+/
+log
+⁡
+|
+𝒜
+|
+H(p_{D})/\log|\mathcal{A}|
+exceeds a threshold
+τ
+\tau
+traces an accuracy–compute curve whose endpoints are never-think (
+τ
+=
+1
+\tau=1
+) and always-think (
+τ
+=
+0
+\tau=0
+). This helps to balance the performance and efficiency between reasoning and decision modes in real-world applications.
+4
+One Model, Two Speeds
+As shown in Figure
+2
+, we take a language model with thinking enabled and train it with an adapter as the one-pass decision mode. The thinking mode of the generic model is the slow path: it thinks then answers. The decision mode is the fast path that reads the model’s own next-token distribution over the option letters, with thinking disabled, as a probability distribution over answers. A gating function is applied to the entropy to decide which path to go with.
+4.1
+Two Modes of One Model
+Thinking Mode (teacher)
+For each question, we sample
+N
+N
+rollouts with thinking enabled. In main experiments, we leverage high-temperature sampling with the same prompt template. In ablation studies, we use eight approach-varying prompt templates, each ending in a constrained final output format. Option letters for answers are permuted. The canonical option behind each letter is recovered from the permutation the rollout was shown, and the
+N
+N
+canonical answers are histogrammed into
+G
+N
+G_{N}
+.
+Decision Mode (student)
+The student is the frozen model with a trainable adapter. The question and the lettered options are rendered in the chat template with thinking disabled, so the model’s first token is the answer letter. We read that token’s logits, restrict to the option letters, and apply the
+softmax
+function on them. Note that we do not use an additional classification head as existing open-source decision models do in this paper. A noul question is a two-option choice; a score question is a choice over ordered levels read as an expected level index.
+Gating
+The adapter is applied only in decision mode. Thinking-mode calls use the generic weights so the slow path is exactly the original model. In this paper, we use the ranking of entropy
+H
+⁡
+(
+p
+D
+)
+H(p_{D})
+instead of the absolute value for gating experiments.
+In real-world applications, the threshold can be determined by the ranking on a validation set.
+4.2
+Training Objective
+For the objective, the student is trained on:
+ℒ
+=
+−
+∑
+a
+∈
+𝒜
+T
+(
+a
+)
+log
+p
+D
+(
+a
+)
+=
+K
+L
+(
+T
+∥
+p
+D
+)
++
+H
+(
+T
+)
+,
+\mathcal{L}\;=\;-\sum_{a\in\mathcal{A}}T(a)\,\log p_{D}(a)\;=\;KL(T\,\|\,p_{D})+H(T),
+(4)
+with the
+softmax
+over the option set only, and option order re-randomised on every draw so no positional prior can be learned. Note that the training is different from
+(
+Zhuang et al., 2026
+)
+because our reasoning mode is from the generic model instead of re-training from a decision model. We compare five targets
+T
+T
+in experiments:
+soft targets
+T
+=
+G
+N
+T=G_{N}
+, the target is the multi-rollout marginal in order to verify Corollary
+3.9
+.
+hard targets
+T
+=
+onehot
+⁡
+(
+a
+^
+N
+)
+T=\mathrm{onehot}(\hat{a}_{N})
+, the target is the majority label of multiple rollouts for verifying Proposition
+3.7
+.
+single-rollout
+T
+=
+onehot
+⁡
+(
+a
+i
+)
+T=\mathrm{onehot}(a_{i})
+, the target is one sampled rollout; this is a one-pass analogue of on-policy self-distillation with a sampled demonstration similar to
+(
+Nicolicioiu et al., 2026
+)
+.
+hard + smoothing
+T
+=
+(
+1
+−
+α
+)
+​
+onehot
+​
+(
+a
+^
+N
+)
++
+α
+/
+|
+𝒜
+|
+T=(1-\alpha)\,\mathrm{onehot}(\hat{a}_{N})+\alpha/|\mathcal{A}|
+with
+α
+=
+0.1
+\alpha=0.1
+, the majority label with uniform label smoothing
+(
+Szegedy et al., 2016
+)
+. It is soft like the marginal but without its structure, and is used on the hard suite.
+shuffled-soft
+T
+=
+G
+N
+T=G_{N}
+, the target is the multi-rollout marginal but with option labels permuted. This baseline preserves every marginal statistic of the target while destroying its content.
+As discussed in the previous section, soft and hard targets coincide on queries where
+G
+N
+G_{N}
+is one-hot; their comparison is reported both pooled and stratified by teacher spread.
+5
+Experiments
+5.1
+Experimental Setup
+Tasks
+We evaluate on easy and hard suites that crosses reasoning
+depth
+(shallow vs. deep) with
+view
+structure (multi-view vs. single-view). For the easy suite, we experiment on three populated cells – shallow/multi-view: ARC-Challenge
+(
+Clark et al., 2018
+)
+, CommonsenseQA
+(
+Talmor et al., 2019
+)
+; deep/multi-view: GSM8K
+(
+Cobbe et al., 2021
+)
+recast as four-way multiple choice with numeric distractors, BBH
+(
+Suzgun et al., 2022
+)
+for logical-deduction with 3/5/7 objects; deep/single-view: BBH boolean-expressions, BBH tracking-shuffled-objects with 3/5 objects, and one synthetic Boolean Directed Acyclic Graph (DAG) dataset. The DAG has width 4 and depth
+d
+∈
+{
+2
+,
+4
+,
+…
+,
+14
+}
+d\in\{2,4,\dots,14\}
+; every layer-
+d
+d
+gate (AND/OR/XOR/NOT) takes at least one argument from layer
+d
+−
+1
+d-1
+so the queried node requires exactly
+d
+d
+sequential evaluations; node names are randomised; and the query node is chosen so labels are balanced 50/50 at every depth, making chance exactly 0.5. Per-task sizes are in Table
+8
+in the appendix: 3,472 training and 868 test queries from a 20% per-task holdout stratified by (depth, label). We test the hard suite on the 1.7B and 4B models: MMLU-Pro
+(
+Wang et al., 2024
+)
+excluding its math and computer-science categories, the hard split of SuperGPQA
+(
+Du et al., 2025
+)
+, both with up to ten options, and the Boolean DAG at width 6 and depth
+d
+∈
+{
+16
+,
+20
+,
+…
+,
+32
+}
+d\in\{16,20,\dots,32\}
+, with 1,681 training and 419 test queries (Table
+10
+in the appendix). In addition, we evaluate on the public typed-decision benchmark
+LocalLLaMA/typed-decisions
+(
+LocalLLaMA, 2026
+)
+with its official splits of 1,200 training cases and 400 test cases
+×
+\times
+5 questions against other baselines.
+Models
+We use Qwen3-0.6B, 1.7B and 4B
+(
+Qwen Team, 2025
+)
+, which run with or without reasoning by enabling the thinking mode. Each model is its own teacher and student.
+Teacher Sampling
+We use vLLM
+(
+Kwon et al., 2023
+)
+to sample
+N
+=
+16
+N=16
+thinking rollouts per query at temperature 1.0 for 0.6B and 1.2 for 1.7B and 4B with a 4,096-token budget (16,384 on the hard suite); option order is randomised per query and persisted so every letter maps back to its canonical option. Answers are extracted by regex on the constrained final line; details are in the appendix.
+Student Training
+We train the adapter via LoRA
+(
+Hu et al., 2021
+)
+on the generic model weights using DeepSpeed ZeRO-2
+(
+Rajbhandari et al., 2020
+)
+on 8 NVIDIA A100 GPUs with a batch size of 64. The 0.6B model uses rank 64,
+α
+=
+128
+\alpha=128
+, learning rate
+2
+×
+10
+−
+4
+2\times 10^{-4}
+with 5 epochs; 1.7B and 4B use rank 16,
+α
+=
+32
+\alpha=32
+, learning rate
+10
+−
+4
+10^{-4}
+with 3 epochs to prevent overfitting. On the hard suite, 1.7B and 4B use rank 64,
+α
+=
+128
+\alpha=128
+, learning rate
+10
+−
+4
+10^{-4}
+with 6 epochs and a batch size of 32. Full configurations are in the appendix.
+Metrics
+We report
+Accuracy
+of
+arg
+⁡
+max
+⁡
+p
+D
+\arg\max p_{D}
+against ground truth,
+eq-MV
+as agreement with the 16-rollout teacher majority,
+K
+L
+(
+G
+N
+∥
+p
+D
+)
+KL(G_{N}\|p_{D})
+between the teacher histogram and the student distribution, the multiclass
+Brier
+score, and top-label
+ECE
+with 15 equal-width bins. For routing we report the
+AUROC
+of
+H
+⁡
+(
+p
+D
+)
+H(p_{D})
+for predicting when the teacher majority is correct and the student is wrong.
+Baselines
+On the easy and hard test sets we compare the zero-shot decision mode of the generic model with the self-distilled decision methods mentioned:
+soft
+,
+hard
+,
+single-rollout
+,
+shuffled-soft
+, and
+hard + smoothing
+. On typed-decisions, we compare against baselines in the leaderboard.
+5.2
+Experimental Analysis
+Self-distillation turns a reasoning model into a calibrated decision model.
+Main results on the easy suite are shown in Table
+1
+. Across sizes,
+soft
+raises one-pass accuracy by 21.5, 11.1 and 13.7, reduces
+K
+L
+(
+G
+∥
+p
+D
+)
+KL(G\|p_{D})
+by 1.1-2.6, and reduces ECE from 0.35-0.41 to 0.06-0.08.
+shuffled-soft
+collapses to chance with ECE about 0.02, confirming that the signal is in the target content, not the training procedure. The gains concentrate in deep tasks with several solution routes: on deep/multi-view tasks soft raises accuracy from 0.29 to 0.66 (0.6B), 0.37 to 0.60 (1.7B) and 0.53 to 0.79 (4B) (see Table
+9
+in the appendix).
+Table
+1
+also validates Corollary
+3.9
+:
+soft
+and
+hard
+arg
+⁡
+max
+\arg\max
+accuracies are comparable at every size, while
+soft
+is better on every distributional metric. The Theorem
+3.6
+bound itself is satisfied on every query.
+Soft beats hard where the teacher is uncertain.
+Table
+3
+and Figure
+3
+validate the first setting in the previous section. On queries where the teacher is one-hot, the two targets are identical and the students are indistinguishable. On teacher-uncertain queries
+soft
+wins on KL and Brier at every size.
+hard
+ECE on uncertain queries is 0.24-0.28 against
+soft
+’s 0.09-0.23. Hard targets manufacture overconfidence where the teacher is unsure.
+The soft advantage follows teacher uncertainty at every size.
+On the easy suite the 0.6B teacher is one-hot on 31% of queries with mean
+H
+⁡
+(
+G
+)
+=
+0.45
+H(G)=0.45
+, the 1.7B on 75% (
+0.14
+0.14
+), the 4B on 90% (
+0.04
+0.04
+), and the pooled soft advantage moves with it from 0.44 to 0.02 while staying between 0.08 and 0.61 on uncertain queries alone. The hard suite separates model size from teacher uncertainty: there the 1.7B teacher is one-hot on 25% of queries (
+H
+⁡
+(
+G
+)
+=
+0.62
+H(G)=0.62
+) and the 4B on 48% (
+0.36
+0.36
+).
+Table
+2
+shows results on the hard suite.
+soft
+is generally the best target at both sizes. It lifts one-pass accuracy from 0.27 to 0.39 (1.7B) and from 0.36 to 0.49 (4B), and against
+hard
+it lowers
+K
+L
+(
+G
+∥
+p
+D
+)
+KL(G\|p_{D})
+by 0.79 and 0.62, Brier by 0.16 and 0.15, and ECE from 0.33 to 0.12 and 0.13, with 6 points higher accuracy at 4B. Figure
+4
+places the five suite and size combinations on one axis: the advantage is governed by the teacher’s entropy, and a 4B model gains as much as a 0.6B model once its teacher is uncertain.
+Table
+4
+and Figure
+6
+give the paired view. On teacher-uncertain queries
+soft
+lowers KL by 0.89 (1.7B) and 0.77 (4B). The
+hard
+student there is as confident as its teacher (mean confidence 0.71 against a mean top vote share of 0.71 at 4B) while agreeing with ground truth on 0.35 of those queries against the teacher majority’s 0.56: it reproduces the teacher’s confidence without the teacher’s accuracy. With about half or more of the training queries uncertain, this habit spreads through the shared adapter, so
+soft
+is also better on one-hot queries (KL lower by 0.47 and 0.45).
+The residual mass carries structure.
+hard + smoothing
+evaluates the third setting. Its target is comparably soft, yet on teacher-uncertain queries
+soft
+still lowers KL by 0.27 (1.7B) and 0.21 (4B), Brier by 0.12 and 0.09, and ECE from 0.29 to 0.12 and from 0.27 to 0.15. The gain of the reasoning marginal therefore comes from where it places the residual mass, on the answers that the other views reach, as Corollary
+3.9
+states.
+Hard-target harm grows with capacity.
+Figure
+5
+validates the second setting by training the 0.6B model with two LoRA weights (rank 16 and rank 64) and restricting to teacher-uncertain queries. Soft KL moves from 0.41 to 0.45; hard KL from 0.60 to 1.06; hard ECE from 0.18 to 0.28; soft ECE stays at 0.09. A higher-rank adapter becomes overconfident where the teacher was unsure. For soft targets, however, the target is the uncertainty, and fitting it means matching the teacher’s spread closely.
+The residual gap is depth, not target.
+Figure
+7
+and Table
+5
+show results on the Boolean DAG.
+For depth
+≥
+8
+\geq 8
+one-pass accuracy is 0.46 to 0.58 for both modes (24 queries per depth), while the teacher’s majority vote stays above 0.79.
+After soft distillation, the total variation (TV) to
+G
+G
+falls with depth from 0.45 at depth 2 to 0.29 at depth 14 while accuracy at depth
+≥
+8
+\geq 8
+stays near chance: the student’s distribution moves closer to the teacher’s marginal as depth grows. This is the regime the theory separates from target choice: queries whose answer requires many sequential steps are beyond a one-pass readout
+(
+Merrill and Sabharwal, 2023
+;
+Feng and others, 2023
+)
+, so the residual gap to the thinking mode is a property of depth, and the entropy signal of the next paragraph is what routes such queries to the slow path. On the natural-language analogue, BBH tracking-shuffled-objects with five objects, the zero-shot mode scores 0.08 against a chance level of 0.20.
+The zero-shot decision mode is saturated: its median confidence is 0.99 and 53% of queries exceed 0.99. Distillation creates the signal, as Figure
+8
+shows: on deep cells the AUROC of
+H
+⁡
+(
+p
+D
+)
+H(p_{D})
+for “thinking would help” rises 0.51
+→
+\to
+0.62 (0.6B), 0.59
+→
+\to
+0.72 (1.7B), 0.69
+→
+\to
+0.80 (4B). Table
+6
+and Figure
+9
+turn this into a frontier: at 4B the soft student reaches 0.85 while routing 25% of queries and 0.94 at 50%, against never-think 0.72 and always-think 0.96, so routing half of the queries recovers 94% of the accuracy gain of always thinking. The oracle router for the soft student needs 25% of queries routed versus 38% for the zero-shot mode.
+Entropy tells the model when to think.
+There are two further observations. First, soft and hard students route comparably at every size, even though hard is up to three times worse calibrated: the ranking of queries by entropy survives
+hard
+-target training while the absolute probability does not. We only use the ranking for routing in this paper. Instead, while thresholding on the absolute value,
+soft
+will have more advantage. Second, distillation raises the ceiling itself: at 0.6B the soft student’s oracle reaches 0.78 while routing 20% of queries, above the 0.75 that an oracle can extract from the zero-shot mode at 40%.
+5.3
+Experimental Results on typed-decisions
+Table
+7
+compares the decision mode with the systems on the benchmark’s leaderboard. The one-pass readout with a LoRA adapter matches a dedicated scoring head when trained on the same gold distributions (0.79 accuracy, KL 0.08, Brier 0.04 at 4B). Label-free, the same adapter lifts accuracy by 15 points at both sizes and matches the accuracy of its own teacher’s majority (0.63 vs 0.61 at 1.7B, 0.65 vs 0.65 at 4B). More details are in the appendix.
+A few gold labels are enough.
+In reality, gold labels could be expensive. We ask how many labels the decision mode needs. Figure
+10
+varies the number
+k
+k
+of gold-labelled decisions.
+Gold labels only
+trains the adapter on those
+k
+k
+decisions.
+Label-free + calibrator
+uses the self-distilled adapter trained on all samples without labels, and then fits the distribution on the same
+k
+k
+decisions with temperature and a bias as variables to map the gold’s distributions (see appendix for details). With ten labels it reaches KL 0.30 and accuracy 0.65 at 4B (0.29 and 0.63 at 1.7B), against 0.39 and 0.57 (0.62 and 0.43) for gold labels only: the rollouts supply the content of the decision and the labels supply its scale. Furthermore, averaging the outputs of the gold-label trained adapters and self-distilled adapter gives the lowest KL between 30 and 100 labels at both sizes, e.g., 0.17 at 100 labels on 4B against 0.20 and 0.23 for either alone.
+6
+Conclusion
+In this paper, we showed that one language model can serve as both reasoner and decider. We introduce a multi-view theory of self-consistency to analyze why rollouts with diverse views helps and the distillation from the soft reasoning marginal derives an accurate one-pass decider with calibrated uncertainty. Experiments are conducted on public benchmarks to validate the theory. We hope this work can broaden the development of distillation for decision models.
+Appendix A
+Proofs
+A.1
+Theorem
+3.2
+Condition on the activated view and use view sufficiency:
+P
+⁡
+(
+a
+=
+a
+⋆
+∣
+q
+,
+ζ
+0
+)
+=
+∑
+j
+π
+⁡
+(
+v
+j
+∣
+q
+,
+ζ
+0
+)
+​
+P
+​
+(
+a
+⋆
+∣
+v
+j
+,
+q
+)
++
+π
+⁡
+(
+v
+∅
+∣
+q
+,
+ζ
+0
+)
+​
+p
+∅
+P(a=a^{\star}\mid q,\zeta_{0})=\sum_{j}\pi(v_{j}\mid q,\zeta_{0})P(a^{\star}\mid v_{j},q)+\pi(v_{\emptyset}\mid q,\zeta_{0})p_{\emptyset}
+. When
+π
+(
+⋅
+∣
+q
+,
+ζ
+0
+)
+\pi(\cdot\mid q,\zeta_{0})
+is concentrated, one term dominates. ∎
+A.2
+Theorem
+3.3
+Marginalising over
+ζ
+i
+∼
+Π
+\zeta_{i}\sim\Pi
+, the view labels
+V
+1
+,
+…
+,
+V
+N
+V_{1},\dots,V_{N}
+are i.i.d. with
+P
+[
+V
+i
+=
+v
+j
+]
+=
+w
+j
+P[V_{i}=v_{j}]=w_{j}
+: a coupon-collector process with unequal coupon probabilities. Let
+E
+j
+E_{j}
+be the event that view
+j
+j
+is activated at least once. For any
+S
+⊆
+[
+K
+]
+S\subseteq[K]
+,
+P
+⁡
+[
+⋂
+j
+∈
+S
+E
+j
+c
+]
+=
+(
+1
+−
+∑
+j
+∈
+S
+w
+j
+)
+N
+P[\bigcap_{j\in S}E_{j}^{c}]=(1-\sum_{j\in S}w_{j})^{N}
+, since each rollout avoids all views in
+S
+S
+independently. Inclusion–exclusion on
+P
+⁡
+[
+⋃
+j
+E
+j
+c
+]
+P[\bigcup_{j}E_{j}^{c}]
+gives the exact formula; truncating after first-order terms (Bonferroni) gives the union bound;
+K
+​
+(
+1
+−
+w
+min
+)
+N
+≤
+δ
+K(1-w_{\min})^{N}\leq\delta
+gives the sample complexity, using
+log
+⁡
+(
+1
+/
+(
+1
+−
+x
+)
+)
+≥
+x
+\log(1/(1-x))\geq x
+.
+Why not a product bound.
+The tempting bound
+C
+N
+≥
+∏
+j
+(
+1
+−
+(
+1
+−
+w
+j
+)
+N
+)
+C_{N}\geq\prod_{j}(1-(1-w_{j})^{N})
+is false: with
+K
+=
+2
+K=2
+,
+w
+1
+=
+w
+2
+=
+1
+2
+w_{1}=w_{2}=\tfrac{1}{2}
+,
+N
+=
+1
+N=1
+, a single rollout activates exactly one view so
+C
+1
+=
+0
+C_{1}=0
+, while the product is
+1
+4
+\tfrac{1}{4}
+. The coverage events are
+negatively
+correlated (covering
+j
+j
+uses up rollouts that could cover
+j
+′
+j^{\prime}
+), which gives
+P
+[
+∩
+j
+E
+j
+]
+≤
+∏
+j
+P
+[
+E
+j
+]
+P[\cap_{j}E_{j}]\leq\prod_{j}P[E_{j}]
+, the opposite direction. The union bound does not depend on the correlation structure. Asymptotically both are
+1
+−
+Θ
+⁡
+(
+(
+1
+−
+w
+min
+)
+N
+)
+1-\Theta((1-w_{\min})^{N})
+. ∎
+A.3
+Lemma
+3.4
+For each wrong
+a
+a
+let
+Y
+i
+=
+𝟙
+[
+a
+i
+=
+a
+⋆
+]
+−
+𝟙
+[
+a
+i
+=
+a
+]
+∈
+[
+−
+1
+,
+1
+]
+Y_{i}=\mathbb{1}[a_{i}=a^{\star}]-\mathbb{1}[a_{i}=a]\in[-1,1]
+, i.i.d. with mean
+G
+⁡
+(
+a
+⋆
+)
+−
+G
+⁡
+(
+a
+)
+≥
+Δ
+Π
+G(a^{\star})-G(a)\geq\Delta_{\Pi}
+. The vote fails for
+a
+a
+only if
+∑
+i
+Y
+i
+≤
+0
+\sum_{i}Y_{i}\leq 0
+; Hoeffding gives
+P
+[
+∑
+i
+Y
+i
+≤
+0
+]
+≤
+exp
+(
+−
+N
+Δ
+Π
+2
+/
+2
+)
+P[\sum_{i}Y_{i}\leq 0]\leq\exp(-N\Delta_{\Pi}^{2}/2)
+, and a union over the
+|
+𝒜
+|
+−
+1
+|\mathcal{A}|-1
+wrong answers finishes. Ties count against the correct answer; any tie-breaking rule only improves the bound. If
+G
+⁡
+(
+a
+⋆
+)
+>
+1
+2
+G(a^{\star})>\tfrac{1}{2}
+the union can be replaced by the absolute-majority bound
+P
+[
+a
+^
+N
+≠
+a
+⋆
+]
+≤
+exp
+(
+−
+2
+N
+(
+G
+(
+a
+⋆
+)
+−
+1
+2
+)
+2
+)
+P[\hat{a}_{N}\neq a^{\star}]\leq\exp(-2N(G(a^{\star})-\tfrac{1}{2})^{2})
+, which has no dependence on
+|
+𝒜
+|
+|\mathcal{A}|
+. ∎
+A.4
+Theorem
+3.5
+Under view sufficiency,
+G
+=
+∑
+j
+w
+j
+​
+P
+j
+G=\sum_{j}w_{j}P_{j}
+, so
+Δ
+⁡
+(
+w
+)
+=
+∑
+j
+w
+j
+​
+p
+j
+−
+max
+⁡
+∑
+j
+a
+≠
+a
+⋆
+⁡
+w
+j
+​
+e
+j
+,
+a
+\Delta(w)=\sum_{j}w_{j}p_{j}-\max_{a\neq a^{\star}}\sum_{j}w_{j}e_{j,a}
+depends on
+Π
+\Pi
+only through
+w
+w
+. Note that
+∑
+j
+w
+j
+​
+p
+j
+\sum_{j}w_{j}p_{j}
+is linear in
+w
+w
+, each
+∑
+j
+w
+j
+​
+e
+j
+,
+a
+\sum_{j}w_{j}e_{j,a}
+is linear, and a pointwise maximum of linear functions is convex, so
+Δ
+\Delta
+is concave on the simplex.
+(a)
+Add and subtract
+∑
+j
+w
+j
+​
+m
+j
+\sum_{j}w_{j}m_{j}
+:
+Δ
+⁡
+(
+w
+)
+=
+∑
+j
+w
+j
+​
+(
+p
+j
+−
+m
+j
+)
++
+[
+∑
+j
+w
+j
+​
+m
+j
+−
+max
+⁡
+∑
+j
+a
+⁡
+w
+j
+​
+e
+j
+,
+a
+]
+=
+∑
+j
+w
+j
+​
+Δ
+j
++
+B
+⁡
+(
+w
+)
+\Delta(w)=\sum_{j}w_{j}(p_{j}-m_{j})+\big[\sum_{j}w_{j}m_{j}-\max_{a}\sum_{j}w_{j}e_{j,a}\big]=\sum_{j}w_{j}\Delta_{j}+B(w)
+. Since
+e
+j
+,
+a
+≤
+m
+j
+e_{j,a}\leq m_{j}
+for every
+a
+a
+,
+max
+⁡
+∑
+j
+a
+⁡
+w
+j
+​
+e
+j
+,
+a
+≤
+∑
+j
+w
+j
+​
+m
+j
+\max_{a}\sum_{j}w_{j}e_{j,a}\leq\sum_{j}w_{j}m_{j}
+, so
+B
+≥
+0
+B\geq 0
+; with
+a
+†
+a^{\dagger}
+the maximiser,
+B
+⁡
+(
+w
+)
+=
+∑
+j
+w
+j
+​
+(
+m
+j
+−
+e
+j
+,
+a
+†
+)
+B(w)=\sum_{j}w_{j}(m_{j}-e_{j,a^{\dagger}})
+vanishes iff
+a
+†
+a^{\dagger}
+is every activated view’s peak error.
+(b)
+Apply (a) at
+w
+(
+Π
+)
+w^{(\Pi)}
+and
+w
+(
+0
+)
+w^{(0)}
+and subtract. If all
+Δ
+j
+≡
+Δ
+view
+\Delta_{j}\equiv\Delta_{\mathrm{view}}
+then
+∑
+j
+w
+j
+​
+Δ
+j
+=
+Δ
+view
+\sum_{j}w_{j}\Delta_{j}=\Delta_{\mathrm{view}}
+for any
+w
+w
+and the first sum cancels; at a vertex
+w
+(
+0
+)
+=
+e
+j
+⋆
+w^{(0)}=e_{j^{\star}}
+,
+B
+⁡
+(
+e
+j
+⋆
+)
+=
+m
+j
+⋆
+−
+max
+a
+⁡
+e
+j
+⋆
+,
+a
+=
+0
+B(e_{j^{\star}})=m_{j^{\star}}-\max_{a}e_{j^{\star},a}=0
+. If instead
+Δ
+j
+⋆
+≤
+∑
+j
+w
+j
+(
+Π
+)
+​
+Δ
+j
+\Delta_{j^{\star}}\leq\sum_{j}w^{(\Pi)}_{j}\Delta_{j}
+, then
+Δ
+Π
+−
+Δ
+0
+=
+B
+⁡
+(
+w
+(
+Π
+)
+)
++
+(
+∑
+j
+w
+j
+(
+Π
+)
+​
+Δ
+j
+−
+Δ
+j
+⋆
+)
+≥
+B
+⁡
+(
+w
+(
+Π
+)
+)
+\Delta_{\Pi}-\Delta_{0}=B(w^{(\Pi)})+(\sum_{j}w^{(\Pi)}_{j}\Delta_{j}-\Delta_{j^{\star}})\geq B(w^{(\Pi)})
+. Strictness is the characterisation in (a).
+Two further consequences. In the
+clean case
+where
+p
+j
+≡
+p
+p_{j}\equiv p
+,
+m
+j
+≡
+(
+1
+−
+p
+)
+​
+ϕ
+max
+m_{j}\equiv(1-p)\phi_{\max}
+(
+ϕ
+max
+\phi_{\max}
+is the share of a view’s error mass on its peak wrong answer), error supports are disjoint,
+Π
+\Pi
+is balanced and
+Π
+0
+\Pi_{0}
+concentrated: for any wrong
+a
+a
+at most one view
+ℓ
+⁡
+(
+a
+)
+\ell(a)
+has
+e
+ℓ
+⁡
+(
+a
+)
+,
+a
+>
+0
+e_{\ell(a),a}>0
+, so
+∑
+j
+w
+j
+​
+e
+j
+,
+a
+=
+e
+ℓ
+⁡
+(
+a
+)
+,
+a
+/
+K
+≤
+(
+1
+−
+p
+)
+​
+ϕ
+max
+/
+K
+\sum_{j}w_{j}e_{j,a}=e_{\ell(a),a}/K\leq(1-p)\phi_{\max}/K
+with equality at a peak error; hence
+B
+=
+(
+1
+−
+p
+)
+​
+ϕ
+max
+​
+(
+1
+−
+1
+/
+K
+)
+B=(1-p)\phi_{\max}(1-1/K)
+and
+Δ
+Π
+−
+Δ
+0
+=
+(
+1
+−
+p
+)
+​
+ϕ
+max
+​
+(
+1
+−
+1
+/
+K
+)
+\Delta_{\Pi}-\Delta_{0}=(1-p)\phi_{\max}(1-1/K)
+. And by Jensen for the concave
+Δ
+\Delta
+with
+w
+=
+∑
+j
+w
+j
+​
+e
+j
+w=\sum_{j}w_{j}e_{j}
+,
+Δ
+⁡
+(
+w
+)
+≥
+∑
+j
+w
+j
+​
+Δ
+​
+(
+e
+j
+)
+=
+∑
+j
+w
+j
+​
+Δ
+j
+\Delta(w)\geq\sum_{j}w_{j}\Delta(e_{j})=\sum_{j}w_{j}\Delta_{j}
+for every
+w
+w
+: a diverse policy is never worse than the
+w
+w
+-weighted average of the single-view policies, with slack exactly
+B
+⁡
+(
+w
+)
+B(w)
+. ∎
+A.5
+Theorem
+3.6
+Pinsker gives
+TV
+⁡
+(
+G
+,
+p
+D
+)
+≤
+ϵ
+/
+2
+\mathrm{TV}(G,p_{D})\leq\sqrt{\epsilon/2}
+. Each probability moves by at most the TV, so
+p
+D
+​
+(
+a
+⋆
+)
+≥
+G
+⁡
+(
+a
+⋆
+)
+−
+ϵ
+/
+2
+p_{D}(a^{\star})\geq G(a^{\star})-\sqrt{\epsilon/2}
+and
+max
+a
+≠
+a
+⋆
+⁡
+p
+D
+​
+(
+a
+)
+≤
+max
+a
+≠
+a
+⋆
+⁡
+G
+⁡
+(
+a
+)
++
+ϵ
+/
+2
+\max_{a\neq a^{\star}}p_{D}(a)\leq\max_{a\neq a^{\star}}G(a)+\sqrt{\epsilon/2}
+; subtracting gives
+Δ
+p
+D
+≥
+Δ
+Π
+−
+2
+​
+ϵ
+\Delta_{p_{D}}\geq\Delta_{\Pi}-\sqrt{2\epsilon}
+. ∎
+A.6
+Proposition
+3.7
+M
+N
+(
+a
+⋆
+)
+≥
+1
+−
+(
+|
+𝒜
+|
+−
+1
+)
+e
+−
+N
+Δ
+Π
+2
+/
+2
+M_{N}(a^{\star})\geq 1-(|\mathcal{A}|-1)e^{-N\Delta_{\Pi}^{2}/2}
+is Lemma
+3.4
+applied to the teacher, and Pinsker gives
+p
+D
+​
+(
+a
+⋆
+)
+≥
+M
+N
+​
+(
+a
+⋆
+)
+−
+ϵ
+/
+2
+p_{D}(a^{\star})\geq M_{N}(a^{\star})-\sqrt{\epsilon/2}
+. As
+N
+→
+∞
+N\to\infty
+,
+M
+N
+→
+onehot
+⁡
+(
+arg
+⁡
+max
+⁡
+G
+)
+M_{N}\to\mathrm{onehot}(\arg\max G)
+, which is a function of
+arg
+⁡
+max
+⁡
+G
+\arg\max G
+alone; the weights
+w
+w
+and per-view distributions
+P
+j
+P_{j}
+cannot be recovered from it. ∎
+A.7
+Theorem
+3.8
+p
+D
+−
+G
+=
+𝐏
+⁡
+(
+w
+′
+−
+w
+)
+p_{D}-G=\mathbf{P}(w^{\prime}-w)
+, so
+‖
+w
+′
+−
+w
+‖
+2
+≤
+‖
+p
+D
+−
+G
+‖
+2
+/
+σ
+min
+≤
+‖
+p
+D
+−
+G
+‖
+1
+/
+σ
+min
+=
+2
+​
+TV
+​
+(
+G
+,
+p
+D
+)
+/
+σ
+min
+≤
+2
+​
+ϵ
+/
+σ
+min
+\|w^{\prime}-w\|_{2}\leq\|p_{D}-G\|_{2}/\sigma_{\min}\leq\|p_{D}-G\|_{1}/\sigma_{\min}=2\,\mathrm{TV}(G,p_{D})/\sigma_{\min}\leq\sqrt{2\epsilon}/\sigma_{\min}
+by Pinsker. ∎
+A.8
+Corollary
+3.9
+By Theorem
+3.6
+,
+Δ
+p
+D
+≥
+Δ
+Π
+−
+2
+​
+ϵ
+>
+0
+\Delta_{p_{D}}\geq\Delta_{\Pi}-\sqrt{2\epsilon}>0
+, so
+p
+D
+​
+(
+a
+⋆
+)
+>
+max
+a
+≠
+a
+⋆
+⁡
+p
+D
+​
+(
+a
+)
+p_{D}(a^{\star})>\max_{a\neq a^{\star}}p_{D}(a)
+and
+arg
+⁡
+max
+⁡
+p
+D
+=
+a
+⋆
+=
+arg
+⁡
+max
+⁡
+G
+\arg\max p_{D}=a^{\star}=\arg\max G
+. The residual mass
+1
+−
+p
+D
+​
+(
+a
+⋆
+)
+1-p_{D}(a^{\star})
+is within TV
+ϵ
+/
+2
+\sqrt{\epsilon/2}
+of
+G
+G
+’s, which is
+∑
+j
+w
+j
+​
+(
+1
+−
+p
+j
+)
+\sum_{j}w_{j}(1-p_{j})
+distributed according to the views’ error profiles. For the hard target,
+arg
+⁡
+max
+⁡
+p
+D
+=
+a
+^
+N
+\arg\max p_{D}=\hat{a}_{N}
+whenever
+M
+N
+​
+(
+a
+^
+N
+)
+−
+ϵ
+/
+2
+>
+1
+2
+M_{N}(\hat{a}_{N})-\sqrt{\epsilon/2}>\tfrac{1}{2}
+, which gives the same
+arg
+⁡
+max
+\arg\max
+accuracy as majority vote and no more. ∎
+Dataset-level statements.
+All statements are per problem. If
+𝔼
+q
+[
+K
+L
+(
+T
+q
+∥
+p
+D
+,
+q
+)
+]
+≤
+ϵ
+\mathbb{E}_{q}[KL(T_{q}\|p_{D,q})]\leq\epsilon
+then by Markov at least a
+1
+−
+γ
+1-\gamma
+fraction of problems have per-problem KL
+≤
+ϵ
+/
+γ
+\leq\epsilon/\gamma
+, or by Jensen
+𝔼
+q
+​
+[
+Δ
+f
+,
+q
+]
+≥
+𝔼
+q
+​
+[
+Δ
+Π
+,
+q
+]
+−
+2
+​
+ϵ
+\mathbb{E}_{q}[\Delta_{f,q}]\geq\mathbb{E}_{q}[\Delta_{\Pi,q}]-\sqrt{2\epsilon}
+.
+A.9
+Soft versus hard targets: summary
+A temperature-sharpened
+G
+1
+/
+τ
+/
+Z
+G^{1/\tau}/Z
+interpolates between the two; Theorem
+3.6
+applies with the sharpened margin.
+Appendix B
+Additional experimental details
+Teacher Marginal
+With thinking enabled we sample
+N
+=
+16
+N=16
+rollouts per item with vLLM at temperature 1.0 (1.2 for the 1.7B and 4B models) and a 4,096-token budget (16,384 on the hard suite), with a constrained final line
+Answer: X
+after
+</think>
+. The answer is extracted by regex on that line, falling back to the last “the answer is X” inside the think block, then to the constrained readout with the block force-closed; the residual failure rate is 0%, and 5–6% of rollouts go through the force-closed path. Option order is randomised per item and persisted, so every rollout’s letter maps back to a canonical option exactly.
+Decision-mode Readout
+The state, question and lettered options are rendered in the model’s chat template with thinking disabled; the assistant’s first token follows
+</think>\n\n
+. We read the logits of that token, restrict to the option letters (summing the single-token encodings of
+A
+and
+␣A
+), and apply a softmax over the option set.
+Student Recipes
+LoRA on the attention and MLP projections of the base weights; batch size 64 (8 GPUs with 8 queries each); DeepSpeed ZeRO-2. 0.6B: rank 64,
+α
+=
+128
+\alpha=128
+, learning rate
+2
+×
+10
+−
+4
+2\times 10^{-4}
+, 5 epochs. 1.7B and 4B: rank 16,
+α
+=
+32
+\alpha=32
+, learning rate
+10
+−
+4
+10^{-4}
+, 3 epochs. In the ablation of Figure
+5
+, the rank-16 baseline uses the 1.7B recipe (learning rate
+10
+−
+4
+10^{-4}
+, 3 epochs) at 0.6B, and the rank-64 baseline uses the 0.6B recipe above. Hard suite, 1.7B and 4B: rank 64,
+α
+=
+128
+\alpha=128
+, learning rate
+10
+−
+4
+10^{-4}
+, 6 epochs, batch size 32, warm-up over 10% of the steps. Typed-decisions: rank 64,
+α
+=
+128
+\alpha=128
+, learning rate
+10
+−
+4
+10^{-4}
+, 3 epochs, batch size 64. Option order is re-randomised on every draw.
+The vote histogram carries the rollouts’ uncertainty.
+For every rollout of the 4B teacher on the hard suite we also read the model’s own next-token distribution over the option letters after its reasoning. This per-rollout belief agrees with the parsed answer on 99% of rollouts and exceeds 0.99 on 97% of them, and its mean over the 16 rollouts is within 0.01 total variation of the vote histogram. The histogram
+G
+N
+G_{N}
+is therefore the complete soft target: a rollout commits to its answer, and the uncertainty of the thinking mode lives in the disagreement across rollouts.
+Prompt variants for the prompt-diverse policy.
+Eight approach hints appended to the thinking-mode prompt: none; direct computation or recall before looking at the options; eliminate clearly wrong options first; work backwards from each option; restate the problem then solve; find a formal or algebraic formulation; reason with a small concrete example or by cases; check what a skeptical expert would check first. Two rollouts per variant.
+Routing cost model.
+One decision-mode call costs zero generated tokens (a prefill); a thinking call costs the mean rollout length (
+≈
+\approx
+1,100 tokens at 0.6B) times the number of rollouts. Figures report the model-agnostic “fraction routed”.
+Appendix C
+Experimental Results on typed-decisions
+Benchmark.
+LocalLLaMA/typed-decisions
+(
+LocalLLaMA, 2026
+)
+is a benchmark for typed probabilistic decisions. Each case is a state, given as free text or structured data, together with five typed questions answered at once, and every answer is a probability distribution. The cases come from four workflows: agent-trace observability, customer service, invoice processing and security incidents, with 300 training and 100 test cases each. A question has one of three types:
+noul
+, a yes/no question answered by the probability that the statement is true;
+choice
+, a choice among
+N
+N
+labelled options; and
+score
+, a choice over ordered rubric levels, read as a distribution over levels and an expected level index. Every option carries a written description that is part of the input. The gold distribution is the mean of three samples at temperature 0.7 from a teacher of roughly 4B-class capability, so it stays soft where a decision is ambiguous. The test split has 400 cases, i.e., 2,000 decisions. We report accuracy, KL to gold, Brier score and ECE.
+Table
+7
+in the main text reports the decision modes trained under different supervision on this benchmark.
+The decision mode itself matches purpose-built decision heads.
+When trained on the benchmark’s gold distributions, i.e., the same supervision the leaderboard’s fine-tuned rows use, the 4B decision mode reaches 0.79 accuracy, KL 0.08 and Brier 0.04. OpenDecider-small, which fine-tunes a scoring head on the same Qwen3-4B base with the same gold, reaches the same values. The constrained-letter readout with a LoRA adapter is therefore as good a decision head as one built for the purpose, with no new parameters beyond the adapter. The 1.7B decision mode under the same recipe reaches 0.79 accuracy, KL 0.10 and Brier 0.05, matching the 4B version at less than half the size. Both are above every zero-shot closed-form system in Table
+7
+on accuracy; the 4B decision mode also has lower KL and Brier than Decider 1 (0.08 vs 0.10 and 0.04 vs 0.05), and the 1.7B one is on par.
+Label-free self-distillation matches its own teacher’s majority.
+Soft self-distillation from the model’s own thinking rollouts on the official train split, without ground truths, lifts the 1.7B from 0.48 to 0.63 and the 4B from 0.50 to 0.65, cuts KL to gold from 6.04 and 7.97 to 0.83 and 1.22, and cuts ECE from 0.48 and 0.45 to 0.17 and 0.22. The majority of the 1.7B thinking mode agrees with gold on 0.61 of decisions and that of the 4B on 0.65, so each student matches the accuracy of its own teacher’s majority (0.63 vs 0.61 and 0.65 vs 0.65), as Corollary
+3.9
+predicts. In general, the label-free rows show that a reasoning model acquires the typed-decision interface from its own rollouts, and the gold rows show that the one-pass mode of a small reasoning model matches decision models with classification heads at equal size when given the same supervision.
+Few-label supervision.
+Label subsets of
+k
+k
+decisions are nested in
+k
+k
+and balanced over the 20 typed questions of the benchmark; for
+k
+≤
+100
+k\leq 100
+we report the mean over three subsets. The calibrator maps a predicted distribution
+p
+p
+to
+q
+⁡
+(
+a
+)
+∝
+exp
+⁡
+(
+log
+⁡
+p
+⁡
+(
+a
+)
+/
+τ
+t
++
+b
+u
+​
+(
+a
+)
+)
+q(a)\propto\exp\big(\log p(a)/\tau_{t}+b_{u}(a)\big)
+, with a temperature
+τ
+t
+\tau_{t}
+per question type
+t
+t
+(
+Guo et al., 2017
+)
+and a bias vector
+b
+u
+b_{u}
+per typed question
+u
+u
+, both fit on the
+k
+k
+labelled decisions by minimising
+K
+L
+(
+gold
+∥
+q
+)
+KL(\mathrm{gold}\,\|\,q)
+; a single temperature is used when a type has fewer than ten labelled decisions, and the bias of a question with
+n
+n
+labels is shrunk by
+n
+/
+(
+n
++
+10
+)
+n/(n+10)
+. The per-question prior is the mean gold distribution of the labelled decisions of that question and ignores the state.
+Gold labels only
+trains a fresh adapter on the
+k
+k
+decisions with the typed-decisions recipe and at least 150 updates. A run whose predictions do not depend on the state, measured without labels as a mean total variation below 0.03 between a prediction and the mean prediction for its question, is restarted with a new training seed and the same labels. Table
+11
+lists the numbers behind Figure
+10
+.
+Agreement with gold by the gold’s own margin.
+The gold distribution is a three-sample mean, and on 471 of the 2,000 test decisions its top two options are within 0.15 of each other. Figure
+11
+splits the test decisions by this margin. Where the gold is decisive (margin at least 0.5, 673 decisions), the gold-trained decision mode agrees with it on 0.96 of decisions and the label-free one on 0.87, in line with the 16-rollout thinking mode (0.86).
+Diversity policies.
+Theorem
+3.5
+predicts that policies which shift view weights raise the teacher margin via the disagreement bonus, and that prompt diversity does so where temperature alone does not. We sampled the 0.6B teacher under three policies: stable (
+T
+=
+0.3
+T=0.3
+), temperature (
+T
+=
+1.0
+T=1.0
+) and prompt-diverse (eight approach prompts,
+T
+=
+1.0
+T=1.0
+). Majority-vote accuracies are 0.780, 0.780 and 0.797; margins
+Δ
+Π
+\Delta_{\Pi}
+are 0.464, 0.466 and 0.486. Raising temperature alone leaves the margin unchanged, while prompt diversity slightly raises the margin, consistent with Theorem 3.5(a).
+langley00
