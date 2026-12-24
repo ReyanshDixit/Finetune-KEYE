@@ -28,7 +28,7 @@ This note records the request path, token-budget policy, cache keys, failure han
 
 A successful stream emits `message.start`, optional `tool.status`, one or more `message.delta`, `message.usage`, then `message.completed`. Validation, budget overflow, timeout, and provider or circuit-breaker failures emit `error`.
 
-Each `message.delta` carries a contiguous slice of the completion. Concatenating every `delta` in order must reproduce the original text exactly, including spaces, tabs, newlines, indentation, and multilingual characters. Fake-mode and cached-replay streams use the same lossless chunker. Live Ollama streams already emit the backend token pieces unchanged.
+Each `message.delta` carries a contiguous slice of the completion. Concatenating every `delta` in order must reproduce the original text exactly, including spaces, tabs, newlines, indentation, and multilingual characters. Fake-mode and cached-replay streams use the same lossless chunker. Live Ollama streams emit the backend token pieces unchanged, then append only a citation suffix when sources were retrieved. Trailing spaces or newlines already sent to the client stay in the completion. If search was required and unavailable, the stream holds the model tokens and emits the fail-closed rewrite instead of appending a second full answer. The response cache stores that same finalized text, so a cache hit replays `"".join(deltas)` byte-for-byte.
 
 ## Hard context budget
 

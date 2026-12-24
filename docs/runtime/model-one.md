@@ -14,7 +14,7 @@ Base-model metadata stays out of API responses unless `EXPOSE_BASE_MODEL_METADAT
 
 `packages/tools/` holds the provider-agnostic search adapter, the SSRF-safe fetch tool, and the query planner. `src/retrieval.py` re-exports those helpers for the orchestrator.
 
-Search reads `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_API_KEY`. Fake-model mode uses a deterministic fake provider. If no provider is configured outside fake mode, search returns `search_unavailable` and does not invent hits.
+Search reads `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_API_KEY`. Fake-model mode uses a deterministic fake provider. If no provider is configured outside fake mode, search returns `search_unavailable` and does not invent hits. The live stream then emits `I don't know. Web search is unavailable, so I cannot confirm a current answer from retrieved sources.` without also sending the unused model tokens. Retrieved citations are appended after the streamed answer without stripping characters the client already received.
 
 Fetch allows only `http` and `https`. It blocks private, loopback, link-local, and metadata destinations, including redirects to those destinations. Retrieved pages are tagged `untrusted_evidence`.
 

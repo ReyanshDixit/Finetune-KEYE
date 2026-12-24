@@ -37,9 +37,14 @@ from .safety import (
     call_with_retry,
     call_with_timeout,
 )
-from .stream import iter_contract_sse, iter_internal_stream
+from .stream import iter_contract_sse, iter_internal_stream, iter_text_chunks
 
 LOGGER = logging.getLogger("services.orchestrator.runtime")
+
+SEARCH_UNAVAILABLE_COMPLETION = (
+    "I don't know. Web search is unavailable, so I cannot confirm a current answer "
+    "from retrieved sources."
+)
 
 
 class RuntimeResult:
@@ -496,18 +501,18 @@ class Runtime:
                 "warning_metrics": len(context.warning_metrics),
             },
         )
+        text = generated["text"]
+        if self.model_one_mode:
+            text = self._finalize_model_one_text(text, req)
+            usage["completion_tokens"] = count_tokens(text)
         stored = {
-            "text": generated["text"],
+            "text": text,
             "usage": usage,
             "route": generated.get("route"),
         }
         self.caches.response.set(
             req, req["model"], req["adapter"], context.prompt, stored
         )
-        text = generated["text"]
-        if self.model_one_mode:
-            text = self._finalize_model_one_text(text, req)
-            usage["completion_tokens"] = count_tokens(text)
         return RuntimeResult(
             text,
             usage,
@@ -517,24 +522,37 @@ class Runtime:
             fallback_used=bool(generated.get("fallback_used")),
         )
 
-    def _finalize_model_one_text(self, text, req):
-        if req.get("search_status") == "search_unavailable" and (req.get("plan") or {}).get("search"):
-            return (
-                "I don't know. Web search is unavailable, so I cannot confirm a current answer "
-                "from retrieved sources."
-            )
-        sources = req.get("sources") or []
-        if not sources:
-            return text
+    def _search_required_unavailable(self, req):
+        return req.get("search_status") == "search_unavailable" and bool(
+            (req.get("plan") or {}).get("search")
+        )
+
+    def _citation_clause(self, req):
         citations = []
-        for item in sources:
+        for item in req.get("sources") or ():
             url = item.get("url") or ""
             retrieved_at = item.get("retrieved_at") or ""
             if url:
                 citations.append(f"{url} (retrieved {retrieved_at})")
         if not citations:
-            return text
-        return text.rstrip() + " Sources: " + "; ".join(citations) + "."
+            return ""
+        return "Sources: " + "; ".join(citations) + "."
+
+    def _append_citation_clause(self, text, clause):
+        source = "" if text is None else text
+        if not clause or clause in source:
+            return source
+        if not source:
+            return clause
+        # Keep every already-produced character, including trailing whitespace.
+        if source[-1].isspace():
+            return source + clause
+        return source + " " + clause
+
+    def _finalize_model_one_text(self, text, req):
+        if self._search_required_unavailable(req):
+            return SEARCH_UNAVAILABLE_COMPLETION
+        return self._append_citation_clause(text, self._citation_clause(req))
 
     def stream(self, request):
         """Internal streaming generator used by unit tests."""
@@ -639,6 +657,7 @@ class Runtime:
             pieces = []
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
+            search_unavailable = self.model_one_mode and self._search_required_unavailable(req)
             try:
                 for event in self.primary_model.stream(
                     context.prompt,
@@ -648,7 +667,10 @@ class Runtime:
                 ):
                     if event.get("kind") == "delta" and event.get("text"):
                         pieces.append(event["text"])
-                        yield delta_event(message_id, event["text"])
+                        # Hold model tokens when search was required and unavailable.
+                        # Emitting them first would conflict with the fail-closed rewrite.
+                        if not search_unavailable:
+                            yield delta_event(message_id, event["text"])
                     elif event.get("kind") == "done":
                         prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                         completion_tokens = event.get("completion_tokens") or 0
@@ -657,15 +679,20 @@ class Runtime:
                 self.breaker.record_failure()
                 raise
             text = "".join(pieces)
-            if self.model_one_mode:
+            if search_unavailable:
+                text = SEARCH_UNAVAILABLE_COMPLETION
+                for piece in iter_text_chunks(text):
+                    yield delta_event(message_id, piece)
+                completion_tokens = count_tokens(text)
+            elif self.model_one_mode:
                 finalized = self._finalize_model_one_text(text, req)
-                suffix = finalized[len(text) :] if finalized.startswith(text) else ""
-                if suffix:
-                    yield delta_event(message_id, suffix)
-                elif finalized != text:
-                    # Search-unavailable rewrite replaces the model text.
-                    yield delta_event(message_id, finalized)
-                text = finalized
+                if finalized.startswith(text):
+                    suffix = finalized[len(text) :]
+                    if suffix:
+                        yield delta_event(message_id, suffix)
+                    text = finalized
+                # If a rewrite would drop already-emitted characters, keep the
+                # streamed text so the client join still matches the cache.
             if completion_tokens <= 0:
                 completion_tokens = count_tokens(text)
             cached_tokens = prefix["tokens"] if self.caches.prefix.stats()["hits"] > 0 else 0
