@@ -1,0 +1,89 @@
+{
+  "after": {
+    "combined_total": 4205,
+    "model_one_v1": {
+      "holdout": 644,
+      "total": 3220,
+      "train": 2576
+    },
+    "multilingual_v1_unchanged": {
+      "dataset": "multilingual-v1",
+      "holdout": 187,
+      "total": 985,
+      "train": 798
+    },
+    "net_new": 3220
+  },
+  "assumptions": [
+    "Answers are original paraphrases licensed CC0-1.0; documentation text was not copied.",
+    "datasets/multilingual-v1 remains frozen and is excluded by normalized prompt.",
+    "Holdout is stratified by language and task_category with seed 42.",
+    "Smoke evaluation scores frozen holdout reference answers, not live model generations."
+  ],
+  "before": {
+    "dataset": "multilingual-v1",
+    "holdout": 187,
+    "total": 985,
+    "train": 798
+  },
+  "categories": {
+    "code_and_reasoning": 460,
+    "factual_correction": 460,
+    "multi_turn_conversation": 460,
+    "multilingual": 460,
+    "refusal_and_prompt_injection": 460,
+    "tool_use_search_fetch": 460,
+    "web_grounded_qa": 460
+  },
+  "combined_sha256": "194d3ca4a9f40a7e617361af2c6a64551f1018336f79ac6cde849b69b0cf5430",
+  "dataset": "model-one-v1",
+  "holdout": {
+    "frozen": true,
+    "records": 644,
+    "sha256": "5950af410f0df5381e4d8aca5e57487da0390b79d179ef78a587e2c6f34f34da"
+  },
+  "holdout_file": "holdout.jsonl",
+  "holdout_ratio": 0.2,
+  "languages": {
+    "de": 58,
+    "en": 2818,
+    "es": 58,
+    "fr": 58,
+    "hi": 57,
+    "hinglish": 57,
+    "ja": 57,
+    "pt": 57
+  },
+  "licenses": [
+    "CC0-1.0"
+  ],
+  "retrieval_date": "2026-12-24",
+  "seed": 42,
+  "sources": [
+    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
+    "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html",
+    "https://doc.rust-lang.org/book/ch10-00-generics.html",
+    "https://docs.python.org/3/library/asyncio.html",
+    "https://docs.python.org/3/library/hashlib.html",
+    "https://docs.python.org/3/library/json.html",
+    "https://docs.python.org/3/library/pathlib.html",
+    "https://docs.python.org/3/tutorial/datastructures.html",
+    "https://go.dev/doc/effective_go",
+    "https://go.dev/ref/spec",
+    "https://html.spec.whatwg.org/multipage/",
+    "https://kubernetes.io/docs/concepts/services-networking/service/",
+    "https://kubernetes.io/docs/concepts/workloads/pods/",
+    "https://www.postgresql.org/docs/current/indexes.html",
+    "https://www.postgresql.org/docs/current/sql-select.html",
+    "https://www.rfc-editor.org/rfc/rfc3986.html",
+    "https://www.rfc-editor.org/rfc/rfc8259.html",
+    "https://www.rfc-editor.org/rfc/rfc9110.html",
+    "https://www.w3.org/TR/WCAG22/"
+  ],
+  "train": {
+    "records": 2576,
+    "sha256": "6083346db7fc4fa2717a3fb28bb489451f1868238adeb2f44f0806c844476679"
+  },
+  "train_file": "train.jsonl"
+}

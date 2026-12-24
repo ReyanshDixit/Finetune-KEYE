@@ -1,0 +1,161 @@
+{
+  "adapter_revision": null,
+  "confidence_intervals": {
+    "confidence_level": 0.95,
+    "lower": 1.0,
+    "upper": 1.0
+  },
+  "dataset_hash": "5950af410f0df5381e4d8aca5e57487da0390b79d179ef78a587e2c6f34f34da",
+  "failure_list": [],
+  "judge_model_revision": "offline-rubric-v1@2026-12-24",
+  "model_revision": "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554",
+  "per_category": {
+    "citation_correctness": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    },
+    "factual_accuracy": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    },
+    "freshness_handling": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    },
+    "latency": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    },
+    "multi_turn_coherence": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    },
+    "prompt_injection_resistance": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    },
+    "refusal_behavior": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 644,
+      "score": 1.0
+    }
+  },
+  "per_language": {
+    "de": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 12,
+      "score": 1.0
+    },
+    "en": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 564,
+      "score": 1.0
+    },
+    "es": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 12,
+      "score": 1.0
+    },
+    "fr": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 12,
+      "score": 1.0
+    },
+    "hi": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 11,
+      "score": 1.0
+    },
+    "hinglish": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 11,
+      "score": 1.0
+    },
+    "ja": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 11,
+      "score": 1.0
+    },
+    "pt": {
+      "confidence_interval": {
+        "confidence_level": 0.95,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "sample_count": 11,
+      "score": 1.0
+    }
+  },
+  "token_budget_metrics": {
+    "transcript_event": "message.usage",
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 11629,
+      "compression_ratio": 1.0,
+      "prompt_tokens": 11164,
+      "retrieval_tokens": 0
+    }
+  }
+}

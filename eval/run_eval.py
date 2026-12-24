@@ -148,9 +148,16 @@ def evaluate(mode, output_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "reports")
+    parser.add_argument("--suite", choices=("multilingual-v1", "model-one"), default="multilingual-v1")
+    parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args()
-    return evaluate(args.mode, args.output_dir)
+    if args.suite == "model-one":
+        import model_one_eval
+        output = args.output_dir or (ROOT / "reports" / "eval")
+        sample = None
+        return model_one_eval.evaluate(args.mode, output, sample_size=sample)
+    output = args.output_dir or (ROOT / "reports")
+    return evaluate(args.mode, output)
 
 if __name__ == "__main__":
     raise SystemExit(main())
