@@ -1,18 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '../src/App';
+import { createMockTransport } from '../src/transport';
 
-vi.mock('../src/stream', async importOriginal => {
-  const actual = await importOriginal<typeof import('../src/stream')>();
-  return { ...actual, mockFrames: (scenario: import('../src/stream').Scenario, signal: AbortSignal) => actual.mockFrames(scenario, signal, 0) };
-});
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('virtualizes a long transcript and does not force a reader back to the bottom', async () => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('transcript') ? 480 : 110; });
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(700);
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(480);
   vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return this.querySelector('.virtual-list') ? 2630 : 480; });
-  const { container } = render(<App />);
+  const { container } = render(<App transport={createMockTransport('success', 0)} />);
   const composer = screen.getByRole('textbox', { name: 'Message' });
   const transcript = screen.getByLabelText('Chat transcript');
   for (let i = 0; i < 12; i++) {
