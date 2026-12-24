@@ -89,6 +89,7 @@ async function until(fn, timeout=15000) {
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       const frameLayout = await evaluate("['.sidebar','.main'].map(selector=>{const e=document.querySelector(selector);const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,radius:getComputedStyle(e).borderRadius}})");
       assert.deepEqual(frameLayout,[{top:12,bottom:888,radius:'28px'},{top:12,bottom:888,radius:'28px'}]);
+      const emptyComposer = await evaluate("document.querySelector('.compose-area form').getBoundingClientRect().y");assert.ok(emptyComposer>300 && emptyComposer<530);
       const button = await evaluate("(()=>{const e=document.querySelector('.new-chat');const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,radius:getComputedStyle(e).borderRadius,color:getComputedStyle(e).color,icon:!!e.querySelector('svg')}})()");
       assert.equal(button.radius,'28px');assert.equal(button.icon,true);
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:button.x,y:button.y});

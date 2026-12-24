@@ -198,3 +198,24 @@ button:disabled{box-shadow:none}
 .sidebar nav .selected{color:#171717;background:#c7c7c7;font-weight:600;box-shadow:none}
 @media(hover:hover){.sidebar .new-chat:hover,.sidebar nav button:hover{color:#111;background:#c7c7c7}.sidebar .new-chat:hover svg,.sidebar nav button:hover svg{color:#111}}
 .sidebar .new-chat:active,.sidebar nav button:active{background:#bfbfbf;color:#111}
+
+/* A quiet continuous navigation rail, with the new-chat composer centered on desktop. */
+@media(min-width:701px){
+  .shell{background:#f4f4f3;gap:10px}
+  .sidebar{background:transparent;box-shadow:none;padding:16px 10px;gap:22px}
+  .sidebar-profile .brand{padding:0 10px 4px;font-size:20px}
+  .sidebar h2{font-size:13px;font-weight:500;color:var(--muted);margin:0 10px 6px}
+  .sidebar .new-chat,.sidebar nav button{min-height:38px;padding:9px 12px;font-size:14px}
+  .sidebar nav .selected{background:var(--box)}
+  .sidebar .new-chat:hover,.sidebar nav button:hover{background:var(--box)}
+  .main{box-shadow:0 1px 5px #0000000b}
+  .main:has(.empty){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto 1.2fr}
+  .main:has(.empty)>header{grid-row:1;grid-column:1}
+  .main:has(.empty)>.transcript{grid-row:2;grid-column:1;align-self:end;overflow:visible;padding:0 16px 16px;min-height:0}
+  .main:has(.empty)>.compose-area{grid-row:3;grid-column:1;padding:0 20px}
+  .empty{height:auto;min-height:0;max-width:100%;padding:0}
+  .empty h2{margin:0 0 4px;font-size:25px}
+  .empty p{margin:0 0 6px}
+  .empty button{background:transparent;box-shadow:none;padding:3px 10px;color:var(--muted)}
+  .empty button:hover{color:#111;background:var(--subtle)}
+}
