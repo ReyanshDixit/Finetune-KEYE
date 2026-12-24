@@ -1,6 +1,6 @@
 # Qwen3-4B multilingual QLoRA experiment
 
-## Hypothesis and scope
+## Change and motivation
 
 The 0.6B experiments could not reliably handle multilingual dialogue after SFT
 and two DPO attempts. The larger 4B non-thinking checkpoint had better raw
