@@ -30,7 +30,9 @@ an atomic replace. The file uses the runtime registry fields `adapter_id`,
 `path`, and `checksums`, plus `decision: "pass"` and `promotion_mode: "manual"`.
 `approval_status` is `"verified"`. The gate does not set `"approved"` and does
 not change the runtime default. A failed or rejected run leaves any previous
-promotion manifest untouched.
+promotion manifest untouched. The adapter manifest consumed here is the
+SHA-256 file map emitted by `training/train_qwen3_4b_qlora.py`. If any listed
+adapter weight or config byte is modified or missing, the gate fails closed.
 
 There is no `--force`, `--skip-*`, `--allow-*`, or `--ignore-*` bypass. Those
 flags are rejected before any report is scored.
@@ -57,7 +59,8 @@ Optional: `--baseline path/to/baseline-report.json`,
 
 `.github/workflows/eval-gate.yml` runs the PR smoke job on owned-path changes:
 leakage check, training and eval unit tests, the adversarial coverage suite,
-Model One smoke evaluation, and the fail-closed release gate against
+the adapter-manifest gate suite, the compression-drift suite, Model One smoke
+evaluation, and the fail-closed release gate against
 `reports/eval/model-one-smoke-eval-report.json`.
 The `rc-full-eval` job checks that holdout files are not training data, runs the
 leakage check, then runs the release gate fail-closed. If a report is missing or

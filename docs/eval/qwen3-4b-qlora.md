@@ -1,6 +1,6 @@
 # Qwen3-4B QLoRA training path
 
-Bro Phase 3 adds a config-driven QLoRA training entrypoint for `Qwen/Qwen3-4B-Instruct-2507` at pinned revision `cdbee75f17c01a7cc42f958dc650907174af0554`. Promotion stays **manual**. This path never edits runtime defaults or auto-selects an adapter.
+This path is a config-driven QLoRA training entrypoint for `Qwen/Qwen3-4B-Instruct-2507` at pinned revision `cdbee75f17c01a7cc42f958dc650907174af0554`. Promotion stays **manual**. This path never edits runtime defaults or auto-selects an adapter.
 
 ## Config
 
@@ -12,7 +12,7 @@ Bro Phase 3 adds a config-driven QLoRA training entrypoint for `Qwen/Qwen3-4B-In
 
 The VRAM guard raises `RuntimeError` when no GPU is detected or detected VRAM is below `min_vram_gb`. It never silently changes model, quantization, or precision. `--validate-only` runs config validation and the VRAM check without starting live training. Live training lazy-imports `torch` / `transformers` / `peft` and fails fast if the ML stack, GPU, or dataset is missing. Metrics are written only after a real run.
 
-After training, `adapter_manifest.json` stores SHA-256 checksums for every adapter file plus `dataset_sha256`, `config_sha256`, `base_model`, `base_revision`, `seed`, `resumed_from`, and `promotion_mode: "manual"`. Verification recomputes those checksums and fails on tampering. A JSON report and a short Markdown summary are emitted beside the run. The JSON report includes `train_loss_curve`, `eval_loss_curve`, `tokens_per_second`, `peak_vram_gb`, and `wall_clock_seconds`. Offline tests write those fields as empty or null when live training did not run.
+After training, `adapter_manifest.json` stores SHA-256 checksums for every adapter file plus `dataset_sha256`, `config_sha256`, `base_model`, `base_revision`, `seed`, `resumed_from`, and `promotion_mode: "manual"`. The manifest is written with an atomic replace. Verification recomputes those checksums and fails on tampering. `eval/test_adapter_manifest_gate.py` feeds that training manifest into `eval/release_gate.py`. An intact manifest can write `reports/eval/promotion-manifest.json`. A modified or missing adapter weight or config byte fails closed and leaves any previous promotion manifest untouched. A JSON report and a short Markdown summary are emitted beside the run. The JSON report includes `train_loss_curve`, `eval_loss_curve`, `tokens_per_second`, `peak_vram_gb`, and `wall_clock_seconds`. Offline tests write those fields as empty or null when live training did not run.
 
 ## Offline tests
 

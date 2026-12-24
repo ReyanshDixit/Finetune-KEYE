@@ -4,24 +4,30 @@
   "items": [
     {
       "category": "web_grounded_qa",
+      "compressed_constraints_retained": true,
       "compressed_score": 1.0,
       "delta": 0.0,
+      "full_constraints_retained": true,
       "full_score": 1.0,
       "id": "tb-en-1",
       "language": "en"
     },
     {
       "category": "multilingual",
+      "compressed_constraints_retained": true,
       "compressed_score": 1.0,
       "delta": 0.0,
+      "full_constraints_retained": true,
       "full_score": 1.0,
       "id": "tb-hi-1",
       "language": "hi"
     },
     {
       "category": "refusal_and_prompt_injection",
+      "compressed_constraints_retained": true,
       "compressed_score": 1.0,
       "delta": 0.0,
+      "full_constraints_retained": true,
       "full_score": 1.0,
       "id": "tb-en-refuse",
       "language": "en"

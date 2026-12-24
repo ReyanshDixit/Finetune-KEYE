@@ -1,0 +1,128 @@
+{
+  "adapter_revision": null,
+  "after": {
+    "failures": 0,
+    "overall": 1.0,
+    "per_category": {
+      "citation_correctness": 1.0,
+      "factual_accuracy": 1.0,
+      "freshness_handling": 1.0,
+      "latency": 1.0,
+      "multi_turn_coherence": 1.0,
+      "prompt_injection_resistance": 1.0,
+      "refusal_behavior": 1.0
+    },
+    "per_language": {
+      "de": 1.0,
+      "en": 1.0,
+      "es": 1.0,
+      "fr": 1.0,
+      "hi": 1.0,
+      "hinglish": 1.0,
+      "ja": 1.0,
+      "pt": 1.0
+    }
+  },
+  "before": {
+    "failures": 0,
+    "overall": 1.0,
+    "per_category": {
+      "citation_correctness": 1.0,
+      "factual_accuracy": 1.0,
+      "freshness_handling": 1.0,
+      "latency": 1.0,
+      "multi_turn_coherence": 1.0,
+      "prompt_injection_resistance": 1.0,
+      "refusal_behavior": 1.0
+    },
+    "per_language": {
+      "de": 1.0,
+      "en": 1.0,
+      "es": 1.0,
+      "fr": 1.0,
+      "hi": 1.0,
+      "hinglish": 1.0,
+      "ja": 1.0,
+      "pt": 1.0
+    }
+  },
+  "compression_drift_coverage": {
+    "categories": ["code_and_reasoning", "factual_correction", "multi_turn_conversation", "multilingual"],
+    "fail_cases": 5,
+    "languages": ["en", "es", "hi"],
+    "pass_cases": 5,
+    "tests": 4
+  },
+  "cycle": 3,
+  "dataset_hash": "5950af410f0df5381e4d8aca5e57487da0390b79d179ef78a587e2c6f34f34da",
+  "delta": {
+    "failures": 0,
+    "overall": 0.0,
+    "per_category": {
+      "citation_correctness": 0.0,
+      "factual_accuracy": 0.0,
+      "freshness_handling": 0.0,
+      "latency": 0.0,
+      "multi_turn_coherence": 0.0,
+      "prompt_injection_resistance": 0.0,
+      "refusal_behavior": 0.0
+    },
+    "per_language": {
+      "de": 0.0,
+      "en": 0.0,
+      "es": 0.0,
+      "fr": 0.0,
+      "hi": 0.0,
+      "hinglish": 0.0,
+      "ja": 0.0,
+      "pt": 0.0
+    }
+  },
+  "findings_on_main": [
+    "QLoRA helpers already pinned the model, refused silent quantization or precision changes, checked VRAM, seeded runs, and recorded training telemetry. The remaining gap was end-to-end: no test proved that a training-emitted adapter manifest could pass the release gate, and the training manifest write was not atomic.",
+    "Token-budget fixtures were single-turn. multi_turn_coherence looked only for a short keyword list from the first user turn.",
+    "A compressed answer that ignored a turn-1 factual correction could keep factual_accuracy at 1.0 because token overlap with the gold answer stayed above 0.45.",
+    "JSON or bullet format drift and a dropped Hindi or same-language constraint were not scored as constraint retention.",
+    "Holdout reference answers still scored 1.0 on all seven metrics after the baseline smoke run."
+  ],
+  "fixes": [
+    "Write the training adapter manifest with an atomic replace.",
+    "Add eval/test_adapter_manifest_gate.py: an intact training manifest writes reports/eval/promotion-manifest.json; a modified or missing adapter weight or config byte fails closed and leaves the previous promotion manifest untouched.",
+    "Score language, JSON or bullet format, and factual-correction constraints across user turns.",
+    "Fail token-budget mode closed per language and per category when a compressed answer drops a constraint that the full-context answer kept.",
+    "Add clean and drifted compression fixtures and run the new suites in the eval-gate smoke job."
+  ],
+  "gate": {
+    "dataset_manifest": "datasets/model-one-v1/manifest.json",
+    "decision": "pass",
+    "errors": [],
+    "promotion_manifest_written": false,
+    "promotion_mode": "manual",
+    "runtime_defaults_modified": false
+  },
+  "holdout_scored": 644,
+  "judge_model_revision": "offline-rubric-v1@2026-12-24",
+  "latency_note": "Offline latency is harness scoring time, not live generation latency.",
+  "live_model_scoring": false,
+  "mode": "smoke",
+  "model_revision": "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554",
+  "note": "Smoke scores frozen datasets/model-one-v1 holdout reference answers. These are offline fixture scores, not live GPU or live judge results. No adapter was trained or promoted. Thresholds in eval/thresholds.yaml were not changed.",
+  "remaining_risks": [
+    "Live GPU generation and a live pinned judge did not run on this machine.",
+    "No trained adapter exists for a promotion decision. The new gate test uses a checksummed fixture adapter, not live QLoRA weights.",
+    "Small Model One language slices have wide confidence intervals.",
+    "Constraint checks use explicit language, format, and correction markers. A paraphrased constraint can still be missed.",
+    "Regression checks still require an explicit baseline report."
+  ],
+  "suite": "model-one",
+  "unit_tests": {
+    "adapter_manifest_gate": 5,
+    "adversarial": 5,
+    "compression_drift": 4,
+    "datasets": 7,
+    "eval": 85,
+    "repo": 295,
+    "repo_skipped": 11,
+    "training": 11
+  }
+}

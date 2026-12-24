@@ -50,6 +50,8 @@ jobs:
       - run: python -m unittest eval/test_regression_rule.py -v
       - run: python -m unittest discover -s eval -v
       - run: python -m unittest eval/test_adversarial_coverage.py -v
+      - run: python -m unittest eval/test_adapter_manifest_gate.py -v
+      - run: python -m unittest eval/test_compression_drift.py -v
       - run: python eval/run_eval.py --mode smoke
       - run: python eval/run_eval.py --mode smoke --suite model-one
       - name: Fail-closed release gate on Model One smoke report
@@ -63,6 +65,7 @@ jobs:
             --out-md reports/eval/model-one-smoke-gate.md
       - run: python eval/run_eval.py --mode transcripts --transcripts eval/fixtures/redacted-transcripts.jsonl
       - run: python eval/run_eval.py --mode token-budget --pairs eval/fixtures/token-budget-pass.jsonl
+      - run: python eval/run_eval.py --mode token-budget --pairs eval/fixtures/token-budget-constraint-pass.jsonl
       - run: python eval/run_eval.py --mode compare-model-one --pairs eval/fixtures/model-one-compare-pass.jsonl
       - run: python eval/select_failures.py --mode smoke
   rc-full-eval:
