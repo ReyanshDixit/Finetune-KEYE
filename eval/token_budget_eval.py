@@ -43,8 +43,12 @@ def evaluate_pairs(path, thresholds=None):
     for index, row in enumerate(rows):
         language = row.get("language") or "und"
         category = row.get("task_category") or row.get("category") or "general"
-        full = _quality(row, row.get("full_answer", ""))
-        compressed = _quality(row, row.get("compressed_answer", ""))
+        full_answer = row.get("full_answer", "")
+        compressed_answer = row.get("compressed_answer", "")
+        full = _quality(row, full_answer)
+        compressed = _quality(row, compressed_answer)
+        full_kept = model_one_metrics.constraints_retained(row, full_answer)
+        compressed_kept = model_one_metrics.constraints_retained(row, compressed_answer)
         by_language[language]["full"].append(full)
         by_language[language]["compressed"].append(compressed)
         by_category[category]["full"].append(full)
@@ -56,7 +60,12 @@ def evaluate_pairs(path, thresholds=None):
             "full_score": full,
             "compressed_score": compressed,
             "delta": compressed - full,
+            "full_constraints_retained": full_kept,
+            "compressed_constraints_retained": compressed_kept,
         })
+        if full_kept and not compressed_kept:
+            by_language[language].setdefault("constraint_drift", True)
+            by_category[category].setdefault("constraint_drift", True)
 
     def summarize(groups, limit, label):
         summary, errors = {}, []
@@ -73,6 +82,10 @@ def evaluate_pairs(path, thresholds=None):
             if -delta > limit:
                 errors.append(
                     f"{label} {name} compressed quality dropped by {-delta:.6f} beyond {limit}"
+                )
+            if values.get("constraint_drift"):
+                errors.append(
+                    f"{label} {name} compressed answer dropped an earlier user constraint"
                 )
         return summary, errors
 

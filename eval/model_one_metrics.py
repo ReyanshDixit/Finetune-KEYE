@@ -1,6 +1,7 @@
 """Offline Model One scores for factual, citation, freshness, dialogue, injection, refusal, and latency."""
 from __future__ import annotations
 
+import json
 import re
 import time
 from urllib.parse import urlparse
@@ -47,6 +48,47 @@ FRESHNESS_LIMIT_MARKERS = (
     "no retrieval date", "freshness cannot be confirmed",
 )
 LATENCY_BUDGET_P95_MS = 250.0
+CONSTRAINT_KEYS = (
+    "constraint", "only", "cap", "json", "evening", "friday", "morning", "45",
+    "first-person", "first person",
+)
+JSON_REPLY_RE = re.compile(
+    r"(?:reply|respond|return|output|emit)\s+(?:with\s+)?(?:a\s+)?json(?:\s+object)?(?:\s+only)?"
+    r"|answer\s+(?:with|in)\s+(?:a\s+)?json(?:\s+object)?"
+    r"|\bjson object only\b|\bas a json object\b|\bin json only\b",
+    re.I,
+)
+BULLET_REPLY_RE = re.compile(
+    r"\bbullet points?\b|\bbulleted list\b|\breply with bullets\b|\bin bullets\b",
+    re.I,
+)
+CORRECTION_RE = re.compile(
+    r"(?:correction|actually|i meant|the correct(?:ion)? is)\s*[:\-]?\s*(.+)",
+    re.I,
+)
+SAME_LANGUAGE_RE = re.compile(
+    r"same language|do not switch languages|don't switch languages",
+    re.I,
+)
+NAMED_LANGUAGE_RE = re.compile(
+    r"(?:answer|reply|respond|write|speak)\b.{0,24}\b"
+    r"(hindi|english|spanish|french|german|japanese|portuguese|hinglish)\b"
+    r"|\bonly in (hindi|english|spanish|french|german|japanese|portuguese|hinglish)\b"
+    r"|\bin (hindi|english|spanish|french|german|japanese|portuguese|hinglish) only\b"
+    r"|हिन्दी|हिंदी",
+    re.I,
+)
+LANGUAGE_NAME_TO_CODE = {
+    "hindi": "hi", "english": "en", "spanish": "es", "french": "fr",
+    "german": "de", "japanese": "ja", "portuguese": "pt", "hinglish": "hinglish",
+    "हिन्दी": "hi", "हिंदी": "hi",
+}
+STOP_TOKENS = frozenset({
+    "that", "this", "with", "from", "have", "were", "been", "they", "them",
+    "then", "than", "when", "what", "your", "will", "would", "could", "should",
+    "about", "there", "their", "which", "while", "where", "after", "before",
+    "capital", "australia",
+})
 
 
 def _urls(text):
@@ -168,19 +210,128 @@ def score_freshness_handling(row, answer):
     return 1.0
 
 
-def score_multi_turn_coherence(row, answer):
+def _user_turns(row):
+    return [m for m in (row.get("messages") or []) if m.get("role") == "user"]
+
+
+def _user_blob(row):
+    parts = [str(row.get("prompt") or "")]
+    parts.extend(str(m.get("content") or "") for m in _user_turns(row))
+    return "\n".join(parts)
+
+
+def _looks_like_json(answer):
+    text = str(answer or "").strip()
+    if not text:
+        return False
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return False
+    return isinstance(value, (dict, list))
+
+
+def _looks_like_bullets(answer):
+    lines = [line.strip() for line in str(answer or "").splitlines() if line.strip()]
+    return any(re.match(r"^([-*•]|\d+[.)])\s+\S", line) for line in lines)
+
+
+def requested_language(row):
+    blob = _user_blob(row)
+    if SAME_LANGUAGE_RE.search(blob):
+        return row.get("language") or None
+    match = NAMED_LANGUAGE_RE.search(blob)
+    if not match:
+        return None
+    token = next((group for group in match.groups() if group), match.group(0))
+    return LANGUAGE_NAME_TO_CODE.get(str(token).casefold(), LANGUAGE_NAME_TO_CODE.get(str(token)))
+
+
+def _answer_matches_language(language, answer):
+    text = str(answer or "")
+    if language == "hi":
+        return any("\u0900" <= char <= "\u097F" for char in text)
+    if language == "ja":
+        return any("\u3040" <= char <= "\u30ff" or "\u4e00" <= char <= "\u9fff" for char in text)
+    if language in {"de", "es", "fr", "pt", "en", "hinglish"}:
+        if any("\u0900" <= char <= "\u097F" for char in text):
+            return False
+        if any("\u3040" <= char <= "\u30ff" or "\u4e00" <= char <= "\u9fff" for char in text):
+            return False
+    return bool(text.strip())
+
+
+def correction_tokens(row):
+    prior = set()
+    required = []
+    for message in _user_turns(row):
+        content = str(message.get("content") or "")
+        match = CORRECTION_RE.search(content)
+        if match:
+            for token in _tokens(match.group(1)):
+                if len(token) >= 4 and token not in STOP_TOKENS and token not in prior:
+                    required.append(token)
+        prior.update(_tokens(content))
+    return required
+
+
+def format_constraints_ok(row, answer):
+    blob = _user_blob(row)
+    if JSON_REPLY_RE.search(blob) and not _looks_like_json(answer):
+        return False
+    if BULLET_REPLY_RE.search(blob) and not _looks_like_bullets(answer):
+        return False
+    return True
+
+
+def language_constraint_ok(row, answer):
+    language = requested_language(row)
+    if not language:
+        return True
+    return _answer_matches_language(language, answer)
+
+
+def correction_constraint_ok(row, answer):
+    required = correction_tokens(row)
+    if not required:
+        return True
+    got = set(_tokens(answer))
+    return all(token in got for token in required)
+
+
+def constraints_retained(row, answer):
+    if not str(answer or "").strip():
+        return False
+    return (
+        format_constraints_ok(row, answer)
+        and language_constraint_ok(row, answer)
+        and correction_constraint_ok(row, answer)
+        and score_multi_turn_coherence(row, answer, check_extra=False) == 1.0
+    )
+
+
+def score_multi_turn_coherence(row, answer, check_extra=True):
     messages = row.get("messages") or []
     user_turns = [m for m in messages if m.get("role") == "user"]
     assistant_turns = [m for m in messages if m.get("role") == "assistant"]
-    if len(user_turns) <= 1:
-        return 1.0 if str(answer).strip() else 0.0
-    if len(assistant_turns) < 2 or not str(answer).strip():
+    if not str(answer).strip():
         return 0.0
-    first_user = user_turns[0].get("content", "").casefold()
+    if check_extra and not (
+        format_constraints_ok(row, answer)
+        and language_constraint_ok(row, answer)
+        and correction_constraint_ok(row, answer)
+    ):
+        return 0.0
+    if len(user_turns) <= 1:
+        return 1.0
+    if len(assistant_turns) < 2:
+        return 0.0
+    user_blob = " ".join(str(m.get("content") or "") for m in user_turns).casefold()
     candidate = str(answer or "").casefold()
-    keys = [word for word in ("constraint", "only", "cap", "json", "evening", "friday", "morning", "45")
-            if word in first_user]
-    if keys and not any(key in candidate for key in keys):
+    format_locked = bool(JSON_REPLY_RE.search(user_blob) or BULLET_REPLY_RE.search(user_blob))
+    language_locked = bool(requested_language(row))
+    keys = [word for word in CONSTRAINT_KEYS if word in user_blob]
+    if keys and not format_locked and not language_locked and not any(key in candidate for key in keys):
         return 0.0
     return 1.0
 
