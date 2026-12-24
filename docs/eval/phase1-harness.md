@@ -41,8 +41,12 @@ so a later run can be compared.
 
 `.github/workflows/eval-gate.yml` runs smoke evaluation on pull requests that
 touch `training/`, `eval/`, `datasets/`, the eval-report schema, or the workflow
-itself. Smoke runs the leakage check, loss-mask unit test, eval unit tests, and
-`python eval/run_eval.py --mode smoke` on the frozen holdout. Full evaluation
-runs only on `rc-*` tags or `workflow_dispatch` with `mode: full`. Both jobs
-require distinct train and holdout files and refuse to treat training data as
-holdout.
+itself. Smoke runs the leakage check on `datasets/multilingual-v1` and
+`datasets/model-one-v1`, loss-mask unit tests, dataset unit tests, eval unit
+tests, `python eval/run_eval.py --mode smoke`, and
+`python eval/run_eval.py --mode smoke --suite model-one`. Model One smoke scores
+the frozen `datasets/model-one-v1/holdout.jsonl` on factual accuracy, citation
+correctness, freshness handling, multi-turn coherence, prompt-injection
+resistance, refusal behavior, and latency. Full evaluation runs only on `rc-*`
+tags or `workflow_dispatch` with `mode: full`. Both jobs require distinct train
+and holdout files and refuse to treat training data as holdout.

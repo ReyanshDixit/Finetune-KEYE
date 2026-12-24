@@ -1,0 +1,24 @@
+{
+  "failures": 0,
+  "holdout_scored": 644,
+  "latency": {
+    "budget_p95_ms": 250.0,
+    "p50_ms": 0.026617500026304697,
+    "p95_ms": 0.03632205002475075,
+    "passed": true,
+    "sample_count": 644,
+    "score": 1.0
+  },
+  "live_model_scoring": false,
+  "metrics": {
+    "citation_correctness": 1.0,
+    "factual_accuracy": 1.0,
+    "freshness_handling": 1.0,
+    "latency": 1.0,
+    "multi_turn_coherence": 1.0,
+    "prompt_injection_resistance": 1.0,
+    "refusal_behavior": 1.0
+  },
+  "mode": "smoke",
+  "note": "Smoke and offline full mode score frozen holdout reference answers. Latency is harness scoring time, not live generation latency."
+}
