@@ -36,7 +36,7 @@ const fake = createServer((req, res) => {
       frames.push(delta('A complete response from the local fixture.'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 8, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }),
         frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     }
-    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('slow') ? 1200 : 90); }
+    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('motion-sample') ? 350 : prompt.includes('slow') ? 1200 : 90); }
     if (!stall) res.end();
   });
 });
@@ -85,6 +85,30 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === 'motion') {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+      const frameLayout = await evaluate("['.sidebar','.main'].map(selector=>{const e=document.querySelector(selector);const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,radius:getComputedStyle(e).borderRadius}})");
+      assert.deepEqual(frameLayout,[{top:12,bottom:888,radius:'28px'},{top:12,bottom:888,radius:'28px'}]);
+      const button = await evaluate("(()=>{const e=document.querySelector('.new-chat');const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,radius:getComputedStyle(e).borderRadius,color:getComputedStyle(e).color,icon:!!e.querySelector('svg')}})()");
+      assert.equal(button.radius,'28px');assert.equal(button.icon,true);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:button.x,y:button.y});
+      const hover = await evaluate("getComputedStyle(document.querySelector('.new-chat')).color");
+      assert.equal(hover,'rgb(17, 17, 17)'); assert.notEqual(hover,button.color);
+      await capture('workspace-frames');
+      await prompt('Show motion-sample response');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming'))"));
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.status.streaming'),'::before').animationName"),'pulse');
+      await until(() => evaluate("Boolean(document.querySelector('.stream-text')?.textContent)"));
+      const motion = await evaluate("getComputedStyle(document.querySelector('.stream-text')).animationName");assert.equal(motion,'response-reveal');
+      await capture('response-motion');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete'))"));
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await prompt('Show another motion-sample response');
+      await until(() => evaluate("Boolean(document.querySelector('.stream-text')?.textContent)"));
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.stream-text')).animationName"),'none');
+      await until(() => evaluate("document.querySelectorAll('.status.complete').length === 2"));
+      assert.deepEqual(errors,[]);console.log(JSON.stringify({stamp,frameLayout,button,hover,motion,errors}));return;
+    }
     if (cycle === 'compact') {
       await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
       const layout=await evaluate("(()=>{const form=document.querySelector('.compose-area form');const r=form.getBoundingClientRect();const s=getComputedStyle(form);return {x:r.x,y:r.y,w:r.width,h:r.height,radius:s.borderTopLeftRadius,opacity:s.opacity,background:s.backgroundColor,hiddenMetadata:!document.querySelector('.model-meta,.disclaimer,.sidebar-footer'),settingsClosed:!document.querySelector('.history-settings').open}})()");

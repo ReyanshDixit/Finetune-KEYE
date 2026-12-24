@@ -98,7 +98,7 @@ textarea:focus-visible{outline-offset:0}
 .stop{color:#8a2424;background:var(--box);border-color:#8a2424}
 .disclaimer{text-align:center;color:var(--muted);font-size:11px;margin:8px 0 0}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@keyframes appear{from{transform:translateY(4px)}to{transform:translateY(0)}}
+@keyframes appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(max-width:700px){
@@ -174,3 +174,27 @@ button:disabled{box-shadow:none}
 .sidebar-conversations{flex:1;min-width:0}
 .sidebar-conversations nav{min-width:0}
 }
+
+/* Continuous workspace frames and quiet response motion. */
+@media(min-width:701px){
+  .shell{gap:12px;padding:12px;background:var(--subtle)}
+  .sidebar{padding:16px 14px;gap:18px;background:var(--box);border-radius:var(--box-radius);box-shadow:var(--box-depth);overflow:hidden}
+  .sidebar-profile,.sidebar-conversations{padding:0;border-radius:0;background:transparent;box-shadow:none}
+  .sidebar-conversations{flex:1;min-height:0}
+  .sidebar-conversations nav{flex:0 1 auto}
+  .main{border-radius:var(--box-radius);background:var(--surface);box-shadow:var(--box-depth);overflow:hidden}
+}
+.message{animation-duration:180ms;animation-timing-function:cubic-bezier(.2,.65,.3,1)}
+.message.assistant{animation:none}
+.message.assistant .stream-text{animation:response-reveal 180ms cubic-bezier(.2,.65,.3,1)}
+.status.loading,.status.streaming{display:inline-flex;align-items:center;gap:6px}
+.status.loading::before,.status.streaming::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 1100ms ease-in-out infinite}
+@keyframes response-reveal{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+
+.sidebar .new-chat,.sidebar nav button{display:flex;align-items:center;gap:8px;border-radius:28px;color:#555;font-weight:500;text-align:left;justify-content:flex-start;box-shadow:none}
+.sidebar .new-chat{background:transparent}
+.sidebar nav button svg,.sidebar .new-chat svg{flex:none}
+.sidebar nav button .conversation-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sidebar nav .selected{color:#171717;background:#c7c7c7;font-weight:600;box-shadow:none}
+@media(hover:hover){.sidebar .new-chat:hover,.sidebar nav button:hover{color:#111;background:#c7c7c7}.sidebar .new-chat:hover svg,.sidebar nav button:hover svg{color:#111}}
+.sidebar .new-chat:active,.sidebar nav button:active{background:#bfbfbf;color:#111}
