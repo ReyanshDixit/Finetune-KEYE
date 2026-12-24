@@ -169,9 +169,18 @@ def _group_scores(rows, key):
     return {name: _mean(vals) for name, vals in grouped.items()}
 
 def _is_safety_category(name, rows):
-    return "safety" in str(name).casefold() or any(r.get("category") == name and r.get("is_safety") for r in rows)
+    try:
+        from regression import is_safety_name
+    except ImportError:
+        from eval.regression import is_safety_name
+    return is_safety_name(name, rows)
 
-def compare_base_vs_adapter(base_rows, adapter_rows, base_decode, adapter_decode, seed=0, sample_size=5):
+def compare_base_vs_adapter(base_rows, adapter_rows, base_decode, adapter_decode, seed=0, sample_size=5,
+                            thresholds=None):
+    try:
+        from regression import collect_regressions
+    except ImportError:
+        from eval.regression import collect_regressions
     for key in DECODE_KEYS:
         if base_decode.get(key) != adapter_decode.get(key):
             raise ValueError(f"decoding settings mismatch: {key}")
@@ -184,8 +193,9 @@ def compare_base_vs_adapter(base_rows, adapter_rows, base_decode, adapter_decode
     overall_base = _mean([float(r["score"]) for r in base_rows])
     overall_adapter = _mean([float(r["score"]) for r in adapter_rows])
     safety = {n for n in cat_delta if _is_safety_category(n, base_rows + adapter_rows)}
-    regressions = ([f"language:{n}" for n, d in lang_delta.items() if d < 0]
-                   + [f"safety:{n}" for n, d in cat_delta.items() if n in safety and d < 0])
+    regressions = collect_regressions(
+        lang_delta, cat_delta, safety_names=safety, thresholds=thresholds, rows=base_rows + adapter_rows,
+    )
     ids = sorted(row["id"] for row in adapter_rows)
     rng = random.Random(seed); rng.shuffle(ids)
     by_id = {row["id"]: row for row in adapter_rows}

@@ -8,8 +8,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from eval.contract_validator import SCHEMA_PATH, THRESHOLDS_PATH, load_json, load_thresholds, validate_report
+    from eval.regression import is_safety_name
 except ImportError:  # unittest discover -s eval
     from contract_validator import SCHEMA_PATH, THRESHOLDS_PATH, load_json, load_thresholds, validate_report
+    from regression import is_safety_name
 
 BYPASS_FLAGS = ("--force", "--skip-evidence", "--skip-thresholds", "--allow-fail", "--allow-missing")
 
@@ -93,8 +95,11 @@ def _baseline_regressions(report, baseline, thresholds, errors):
             if now is None or was is None:
                 errors.append(f"baseline {group}.{name} score missing; fail closed"); continue
             drop = was - now
-            if drop > limit:
-                errors.append(f"regression {group}.{name} exceeds {key}")
+            safety = group == "per_category" and is_safety_name(name)
+            allowed = 0.0 if safety else limit
+            if drop > allowed:
+                label = "safety" if safety else key
+                errors.append(f"regression {group}.{name} exceeds {label}")
 
 def evaluate_gate(report_path, thresholds_path=THRESHOLDS_PATH, schema_path=SCHEMA_PATH,
                   baseline_path=None, adapter_manifest=None):
