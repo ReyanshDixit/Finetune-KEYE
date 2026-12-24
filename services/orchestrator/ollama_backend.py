@@ -1,0 +1,258 @@
+"""Stdlib HTTP client for local Ollama NDJSON chat streaming."""
+from __future__ import annotations
+
+import json
+import socket
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
+
+from .paths import PACKAGES  # noqa: F401
+from context.tokens import count_tokens
+
+from .backend import DEFAULT_OLLAMA_HOST, ollama_host, ollama_model, ollama_timeout_seconds
+
+
+class ModelUnavailableError(RuntimeError):
+    """Raised when the live local backend cannot serve a request."""
+
+    def __init__(self, message, *, retryable=True):
+        super().__init__(message)
+        self.code = "model_unavailable"
+        self.message = message
+        self.retryable = bool(retryable)
+
+
+class TransientModelError(RuntimeError):
+    """Retryable live-backend failure."""
+
+
+def _opener():
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _join(host, path):
+    return host.rstrip("/") + path
+
+
+class OllamaBackend:
+    """Generate assistant tokens from a local Ollama daemon. Never falls back."""
+
+    def __init__(
+        self,
+        *,
+        host=None,
+        model=None,
+        timeout_seconds=None,
+        catalog=None,
+    ):
+        self.host = (host or ollama_host() or DEFAULT_OLLAMA_HOST).rstrip("/")
+        self.model = model or ollama_model(catalog)
+        self.timeout_seconds = float(
+            timeout_seconds if timeout_seconds is not None else ollama_timeout_seconds()
+        )
+        self.model_id = "model-one"
+        self.calls = []
+        self.network_calls = 0
+        parsed = urlsplit(self.host)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ModelUnavailableError("OLLAMA_HOST must be an http or https URL", retryable=False)
+
+    def probe(self):
+        """Return tag payload or raise ModelUnavailableError."""
+        payload = self._request_json("GET", "/api/tags")
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            raise ModelUnavailableError("local model inventory is unavailable", retryable=True)
+        names = []
+        for item in models:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                names.append(item["name"])
+                if item["name"] == self.model or item["name"].split(":")[0] == self.model:
+                    return payload
+        raise ModelUnavailableError(
+            "local model is not installed on the Ollama host",
+            retryable=False,
+        )
+
+    def generate(self, prompt, max_output_tokens, task="answer", messages=None):
+        text_parts = []
+        usage_counts = {"prompt_tokens": 0, "completion_tokens": 0}
+        for event in self.stream(prompt, max_output_tokens, task=task, messages=messages):
+            if event["kind"] == "delta":
+                text_parts.append(event["text"])
+            elif event["kind"] == "done":
+                usage_counts = event
+        text = "".join(text_parts)
+        if max_output_tokens == 0:
+            text = ""
+        completion_tokens = usage_counts.get("completion_tokens") or count_tokens(text)
+        return {
+            "text": text,
+            "completion_tokens": completion_tokens,
+            "prompt_tokens": usage_counts.get("prompt_tokens") or count_tokens(prompt or ""),
+            "model_id": self.model_id,
+            "task": task,
+        }
+
+    def stream(self, prompt, max_output_tokens, task="answer", messages=None):
+        if type(max_output_tokens) is not int or max_output_tokens < 0:
+            raise ValueError("max_output_tokens must be a non-negative integer")
+        chat_messages = list(messages) if messages else self._messages_from_prompt(prompt)
+        self.calls.append(
+            {
+                "task": task,
+                "prompt": prompt,
+                "messages": chat_messages,
+                "model_id": self.model_id,
+            }
+        )
+        self.probe()
+        payload = {
+            "model": self.model,
+            "messages": chat_messages,
+            "stream": True,
+            "think": False,
+            "options": {"num_predict": max_output_tokens},
+        }
+        prompt_tokens = 0
+        completion_tokens = 0
+        pieces = []
+        for chunk in self._stream_chat(payload):
+            if not isinstance(chunk, dict):
+                raise ModelUnavailableError("local model returned a malformed stream", retryable=True)
+            if chunk.get("error"):
+                raise self._error_from_payload(chunk)
+            message = chunk.get("message") if isinstance(chunk.get("message"), dict) else {}
+            delta = message.get("content") or ""
+            if delta:
+                pieces.append(delta)
+                yield {"kind": "delta", "text": delta}
+            if chunk.get("done") is True:
+                prompt_tokens = int(chunk.get("prompt_eval_count") or 0)
+                completion_tokens = int(chunk.get("eval_count") or 0)
+        text = "".join(pieces)
+        if completion_tokens <= 0:
+            completion_tokens = count_tokens(text)
+        if prompt_tokens <= 0:
+            prompt_tokens = count_tokens(prompt or "")
+        yield {
+            "kind": "done",
+            "text": text,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+        }
+
+    def _messages_from_prompt(self, prompt):
+        text = prompt if isinstance(prompt, str) else ""
+        return [{"role": "user", "content": text}]
+
+    def _request_json(self, method, path, payload=None):
+        self.network_calls += 1
+        body = None if payload is None else json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(
+            _join(self.host, path),
+            data=body,
+            method=method,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+        )
+        try:
+            with _opener().open(request, timeout=self.timeout_seconds) as response:
+                raw = response.read()
+        except Exception as exc:
+            raise self._map_transport_error(exc) from exc
+        try:
+            decoded = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, ValueError) as exc:
+            raise ModelUnavailableError("local model returned invalid JSON", retryable=True) from exc
+        if not isinstance(decoded, dict):
+            raise ModelUnavailableError("local model returned an unexpected payload", retryable=True)
+        return decoded
+
+    def _stream_chat(self, payload):
+        self.network_calls += 1
+        request = urllib.request.Request(
+            _join(self.host, "/api/chat"),
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json", "Accept": "application/x-ndjson"},
+        )
+        try:
+            response = _opener().open(request, timeout=self.timeout_seconds)
+        except Exception as exc:
+            raise self._map_transport_error(exc) from exc
+        try:
+            with response:
+                while True:
+                    raw = response.readline()
+                    if not raw:
+                        break
+                    line = raw.decode("utf-8").strip()
+                    if not line:
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except ValueError as exc:
+                        raise ModelUnavailableError(
+                            "local model returned invalid NDJSON", retryable=True
+                        ) from exc
+                    yield chunk
+        except ModelUnavailableError:
+            raise
+        except Exception as exc:
+            raise self._map_transport_error(exc) from exc
+
+    def _error_from_payload(self, chunk):
+        message = str(chunk.get("error") or "local model failed")
+        lowered = message.casefold()
+        missing = "not found" in lowered or "pull" in lowered or "does not exist" in lowered
+        return ModelUnavailableError(
+            "local model is unavailable" if missing else "local model request failed",
+            retryable=not missing,
+        )
+
+    def _map_transport_error(self, exc):
+        if isinstance(exc, ModelUnavailableError):
+            return exc
+        if isinstance(exc, urllib.error.HTTPError):
+            body = b""
+            try:
+                body = exc.read() or b""
+            except Exception:
+                body = b""
+            text = body.decode("utf-8", errors="replace")
+            missing = exc.code == 404 or "not found" in text.casefold()
+            if missing:
+                return ModelUnavailableError(
+                    "local model is not installed on the Ollama host",
+                    retryable=False,
+                )
+            retryable = exc.code >= 500 or exc.code == 429
+            return ModelUnavailableError("local model host returned an HTTP error", retryable=retryable)
+        if isinstance(exc, (TimeoutError, socket.timeout)):
+            return ModelUnavailableError("local model request timed out", retryable=True)
+        if isinstance(exc, urllib.error.URLError):
+            reason = exc.reason
+            if isinstance(reason, (TimeoutError, socket.timeout)):
+                return ModelUnavailableError("local model request timed out", retryable=True)
+            return ModelUnavailableError("local model host is unreachable", retryable=True)
+        if isinstance(exc, (ConnectionError, OSError)):
+            return ModelUnavailableError("local model host is unreachable", retryable=True)
+        return ModelUnavailableError("local model host is unavailable", retryable=True)
+
+
+def probe_ollama(host=None, model=None, timeout_seconds=2.0, catalog=None):
+    """Return (ok, reason) for benchmark and health checks."""
+    backend = OllamaBackend(
+        host=host,
+        model=model,
+        timeout_seconds=timeout_seconds,
+        catalog=catalog,
+    )
+    try:
+        backend.probe()
+    except ModelUnavailableError as exc:
+        return False, exc.message
+    except Exception as exc:
+        return False, str(exc) or "local model host is unavailable"
+    return True, "reachable"

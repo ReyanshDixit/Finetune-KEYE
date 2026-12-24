@@ -13,12 +13,14 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
         sys.path.insert(0, str(extra))
 
 from orchestrator.adapters import AdapterRegistry
+from orchestrator.backend import BackendConfigError, resolve_backend
 from orchestrator.models import (
     ModelSelectionError,
     expose_developer_metadata,
     list_public_models,
     resolve_model_id,
 )
+from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.runtime import Runtime
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
 from orchestrator.sse import error_event
@@ -135,11 +137,21 @@ def load_default_registry(trusted_root=None):
     return registry
 
 
-def build_runtime(adapters=None, **kwargs):
+def build_runtime(adapters=None, *, cli=False, **kwargs):
     registry = adapters if adapters is not None else load_default_registry()
     kwargs.setdefault("model_one_mode", True)
     kwargs.setdefault("builder", ContextBuilder(retrieval_token_cap=256, top_k=4))
-    runtime = Runtime(adapters=registry, fake_mode=True, **kwargs)
+    backend = kwargs.pop("backend", None) or resolve_backend(cli=cli)
+    fake_mode = kwargs.pop("fake_mode", backend == "fake")
+    if backend == "ollama":
+        kwargs.setdefault("timeout_seconds", 60.0)
+        kwargs.setdefault("retries", 0)
+    runtime = Runtime(
+        adapters=registry,
+        fake_mode=fake_mode,
+        backend=backend,
+        **kwargs,
+    )
     runtime.default_adapter_id = registry.default_adapter_id or "runtime-default"
     return runtime
 
@@ -149,7 +161,9 @@ class RuntimeAPI:
         self.runtime = runtime or build_runtime()
 
     def health(self):
-        mode = "fake" if self.runtime.fake_mode else "live"
+        mode = getattr(self.runtime, "backend", None) or (
+            "fake" if self.runtime.fake_mode else "live"
+        )
         return {"status": "ok", "mode": mode}
 
     def adapters(self):
@@ -196,6 +210,14 @@ class RuntimeAPI:
             yield error_event("circuit_open", "model provider circuit breaker is open", True)
             return
         except ModelSelectionError as exc:
+            self.runtime.note_request(error=True)
+            yield error_event(exc.code, exc.message, False)
+            return
+        except ModelUnavailableError as exc:
+            self.runtime.note_request(error=True)
+            yield error_event(exc.code, exc.message, exc.retryable)
+            return
+        except BackendConfigError as exc:
             self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, False)
             return
@@ -283,15 +305,20 @@ def make_handler(api):
     return Handler
 
 
-def make_server(host="127.0.0.1", port=0, runtime=None):
-    api = RuntimeAPI(runtime=runtime)
+def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False):
+    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli))
     server = ThreadingHTTPServer((host, port), make_handler(api))
     server.api = api
     return server
 
 
 def main():
-    server = make_server(port=8091)
+    try:
+        resolve_backend(cli=True)
+    except BackendConfigError as exc:
+        print(exc.message, flush=True)
+        raise SystemExit(2) from exc
+    server = make_server(port=8091, cli=True)
     print(f"runtime api: http://127.0.0.1:{server.server_port}", flush=True)
     try:
         server.serve_forever()

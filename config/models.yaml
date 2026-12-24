@@ -6,6 +6,7 @@ models:
     display_name: "Model One"
     version: "0.1"
     backend: local
+    ollama_model: model-one
     base_model: Qwen3-4B-Instruct-2507
     adapter: multilingual
     supports_tools: true
