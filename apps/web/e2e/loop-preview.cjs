@@ -75,6 +75,32 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === '3') {
+      for (let i=0; i<12; i++) {
+        await prompt('History turn ' + i);
+        await until(() => evaluate("Boolean(document.querySelector('form button[type=submit]') && !document.querySelector('.stop') && document.querySelector('#composer').value==='')"));
+      }
+      await until(() => evaluate("Boolean(document.querySelector('.virtual-list') && [...document.querySelectorAll('button')].some(b=>b.textContent==='Show all messages'))"));
+      const compact = await evaluate("document.querySelectorAll('.virtual-row').length");
+      assert.ok(compact > 0 && compact < 24);
+      await evaluate("document.querySelector('.transcript').scrollTop=120");
+      await until(() => evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent==='Jump to latest')"));
+      const position = await evaluate("document.querySelector('.transcript').scrollTop");
+      await evaluate("document.querySelector('.new-chat').click()");
+      await evaluate("[...document.querySelectorAll('nav button')].find(b=>b.textContent==='History turn 0').click()");
+      await until(() => evaluate("Math.abs(document.querySelector('.transcript').scrollTop-120)<8"));
+      const restored = await evaluate("document.querySelector('.transcript').scrollTop");
+      await evaluate("(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Show all messages');b.focus();b.click()})()");
+      await until(() => evaluate("document.querySelectorAll('.message-row').length===24 && document.querySelector('.transcript').scrollTop===0"));
+      const all = await evaluate("({messages:document.querySelectorAll('.message-row').length,pressed:document.activeElement.getAttribute('aria-pressed'),focus:document.activeElement.textContent,outline:getComputedStyle(document.activeElement).outlineWidth,transcript:document.querySelector('.transcript').tabIndex})");
+      assert.equal(all.messages,24); assert.equal(all.pressed,'true'); assert.equal(all.focus,'Show all messages'); assert.equal(all.outline,'3px'); assert.equal(all.transcript,0);
+      await capture('ui-loop-3-full-transcript');
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Jump to latest').click()");
+      const latest = await evaluate("({focus:document.activeElement.getAttribute('aria-label'),distance:document.querySelector('.transcript').scrollHeight-document.querySelector('.transcript').scrollTop-document.querySelector('.transcript').clientHeight})");
+      assert.equal(latest.focus,'Chat transcript'); assert.ok(latest.distance<32);
+      await capture('ui-loop-3-latest');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,compact,position,restored,all,latest,errors})); return;
+    }
     if (cycle === '2') {
       await prompt('Keep this slow conversation running');
       await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent)"));
