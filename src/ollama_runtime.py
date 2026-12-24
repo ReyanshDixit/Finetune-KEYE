@@ -4,6 +4,7 @@ from cli_display import display_reply
 from prompt_guard import REFUSAL, suspicious_request
 from prompt_system import build_messages, validate_text, validate_history
 from qwen3_capacity import api
+import rey_beta
 
 MODE = "qwen3-4b"
 MODEL = "qwen3:4b-instruct-2507-q4_K_M"
@@ -16,11 +17,12 @@ MAX_TOKENS = 128
 MAX_MESSAGE_BYTES = 3000
 
 
-def bounded_messages(prompt, history):
+def bounded_messages(prompt, history, *, beta=False, skill="auto"):
     history = validate_history(history)
     dropped = 0
     while True:
-        messages = build_messages(prompt, history)
+        messages = (rey_beta.messages(prompt, history, skill=skill) if beta
+                    else build_messages(prompt, history))
         size = sum(len(m["content"].encode("utf-8")) for m in messages)
         if size <= MAX_MESSAGE_BYTES:
             return messages, dropped
@@ -31,9 +33,15 @@ def bounded_messages(prompt, history):
 
 
 class OllamaRuntime:
-    def __init__(self, transport=api):
+    def __init__(self, transport=api, *, beta=False, skill="auto"):
         # The production transport is fixed to 127.0.0.1:11434, proxy-free, with
         # redirects blocked. A test-only transport can exercise the same boundary.
+        if type(beta) is not bool or (not beta and skill != "auto"):
+            raise ValueError("Rey beta skill requires explicit beta mode")
+        if beta:
+            rey_beta.system_prompt(skill)
+        self.beta = beta
+        self.skill = skill
         self.transport = transport
 
     def verify_model(self):
@@ -48,7 +56,7 @@ class OllamaRuntime:
         validate_text(prompt, 2000)
         if suspicious_request(prompt):
             return Generation(REFUSAL, "stop"), 0
-        messages, dropped = bounded_messages(prompt, history)
+        messages, dropped = bounded_messages(prompt, history, beta=self.beta, skill=self.skill)
         if any(suspicious_request(m["content"]) for m in messages[1:-1] if m["role"] == "user"):
             return Generation(REFUSAL, "stop"), 0
         self.verify_model()
