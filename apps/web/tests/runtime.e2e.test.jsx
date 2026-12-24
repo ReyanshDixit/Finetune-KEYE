@@ -38,7 +38,7 @@ it('receives actual progressive frames and usage, sends only verified conversati
     release = () => res.end(wire(usage) + wire(completed));
   });
   send('First question'); await screen.findByText('Hello 世界'); expect(response().getByText('Streaming')).toBeTruthy(); expect(screen.queryByText('Complete', { exact: true })).toBeNull();
-  release(); await response().findByText('Complete'); expect(screen.getByText('10 input · 3 output')).toBeTruthy(); expect(screen.getByText('Model One · 0.1').getAttribute('title')).toBe('Runtime model identifier: fake-runtime');
+  release(); await response().findByText('Complete'); expect(screen.getByText('10 input · 3 output')).toBeTruthy(); expect(screen.getByRole('article', { name: 'Rey message' }).getAttribute('data-model')).toBe('fake-runtime');
   reply = complete; send('Follow-up'); await waitFor(() => expect(screen.getAllByText('Complete', { exact: true })).toHaveLength(2));
   expect(requests).toEqual([{ messages: [{ role: 'user', content: 'First question' }] }, { messages: [{ role: 'user', content: 'First question' }, { role: 'assistant', content: 'Hello 世界' }, { role: 'user', content: 'Follow-up' }] }]);
 });

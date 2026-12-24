@@ -87,7 +87,7 @@ async function until(fn, timeout=15000) {
       await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent.trim())"), 90000);
       await capture('model-one-live-streaming');
       await until(ready, 90000);
-      const live = await evaluate("({model:document.querySelector('.model-badge').title,answer:document.querySelector('.message.assistant .message-content').innerText,usage:document.querySelector('.usage')?.textContent})");
+      const live = await evaluate("({model:'Runtime model identifier: '+document.querySelector('.message.assistant').dataset.model,answer:document.querySelector('.message.assistant .message-content').innerText,usage:document.querySelector('.usage')?.textContent})");
       assert.equal(live.model, 'Runtime model identifier: model-one');
       assert.ok(live.answer.trim().length > 0); assert.ok(live.usage);
       await capture('model-one-live-complete');
@@ -127,7 +127,7 @@ async function until(fn, timeout=15000) {
     await prompt('Search the web for current Python set documentation and cite URLs. Preview ' + stamp);
     await until(ready);
     await until(() => evaluate("document.querySelectorAll('.source-list .citation').length > 0"));
-    const runtime = await evaluate("({model:document.querySelector('.model-badge').title,urls:[...document.querySelectorAll('.source-list .citation')].map(a=>a.getAttribute('href')),usage:document.querySelector('.usage').textContent})");
+    const runtime = await evaluate("({model:'Runtime model identifier: '+document.querySelector('.message.assistant').dataset.model,urls:[...document.querySelectorAll('.source-list .citation')].map(a=>a.getAttribute('href')),usage:document.querySelector('.usage').textContent})");
     assert.equal(runtime.model, 'Runtime model identifier: model-one');
     await capture('model-one-offline-runtime');
     assert.deepEqual(errors, []);

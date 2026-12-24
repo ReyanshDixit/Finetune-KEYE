@@ -71,7 +71,7 @@ async function until(fn, timeout=15000) {
       const path = join(evidence, stamp + '-' + name + '.png'); writeFileSync(path, Buffer.from(r.data, 'base64')); console.log(path);
     };
     await send('Page.navigate', { url });
-    await until(() => evaluate("document.querySelector('.model-badge')?.textContent === 'Model One · 0.1'"));
+    await until(() => evaluate("Boolean(document.querySelector('.main[data-transport] .empty'))"));
     const font = await evaluate("getComputedStyle(document.documentElement).fontFamily");
     assert.ok(font.startsWith('"Google Sans"'));
     await capture('classic-empty');

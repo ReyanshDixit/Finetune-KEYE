@@ -4,7 +4,7 @@ The web client renders only the versioned [chat stream contract](../../contracts
 
 ## Visual system
 
-The chat uses self-hosted Figtree variable normal and italic WOFF2, with system fallbacks for uncovered scripts. Main headings are black at weight 700, body text is lighter at weight 400. Box surfaces are opaque `#D9D9D9` with `28px` corner radii. Code retains monospace and accessible focus rings. The original Phase 1 screenshot is historical; see the [Figtree refresh report](../../reports/ui/figtree-theme.md).
+The chat uses self-hosted Figtree variable normal and italic WOFF2, with system fallbacks for uncovered scripts. Main headings are black at weight 700, body text is lighter at weight 400. Box surfaces are opaque `#D9D9D9` with `28px` corner radii. The compact composer is 55px high and 337px wide at the 390px mobile reference viewport, 32px from the bottom. Model/adapter and transport labels are not shown; send and stop retain accessible names. Pointer focus does not draw an outline; keyboard focus remains visible. Code retains monospace and accessible focus rings. The original Phase 1 screenshot is historical; see the [Figtree refresh report](../../reports/ui/figtree-theme.md).
 
 The final Markdown renderer supports complete pipe-delimited tables with header separators (including escaped pipes and inline cell Markdown). Tables are keyboard-scrollable and bounded by the transcript; malformed or ambiguous table syntax stays ordinary Markdown. Explicit HTTP(S) Markdown source links with a numeric or `Source:` label use title-and-URL chips. The current runtime can append a textual `Sources: URL (retrieved ISO-time)` suffix; the renderer recognizes a complete suffix and uses the hostname when no title was supplied. No source fields, page titles or citations are invented; the current contract does not have structured citations.
 
@@ -20,7 +20,7 @@ At the initial baseline the runtime buffered the complete response before writin
 
 ## Local chat history
 
-Chats and drafts are session-only by default. Save chats locally is an explicit opt-in to browser-local, unencrypted storage (bounded to two million serialized characters); it restores conversation and draft state after reload, and in-progress messages become partial rather than triggering a new request. Turning it off removes only the saved chat key. Failed writes preserve the current in-memory chat and display an error; an observed external tab change disables stale saves rather than replacing that snapshot. Use a trusted device. No server history or automatic synchronization is introduced.
+Chats and drafts are session-only by default. The discreet header History settings menu exposes Save chats locally, an explicit opt-in to browser-local, unencrypted storage (bounded to two million serialized characters); it restores conversation and draft state after reload, and in-progress messages become partial rather than triggering a new request. Turning it off removes only the saved chat key. Failed writes preserve the current in-memory chat and display an error; an observed external tab change disables stale saves rather than replacing that snapshot. Use a trusted device. No server history or automatic synchronization is introduced.
 
 ## Streaming UX
 
@@ -45,7 +45,7 @@ The lazy Markdown formatter is warmed after sending, not on initial startup. If 
 - Ctrl+Alt+N / Cmd+Alt+N: new conversation.
 - Enter on the skip link: focus the composer. The composer also retains focus after send.
 
-CSS tokens in [styles.css](../../apps/web/src/styles.css): `--motion-fast: 160ms`, `--motion-enter: 280ms`, `--motion-pulse: 1200ms`, `--motion-cursor: 800ms`, `--spring-ease: cubic-bezier(.2,.8,.2,1.18)`. Transitions and keyframes animate transform/opacity only. The reduced-motion media query suppresses animation and transition; states and focus remain visible. Focus uses a 3px outline, with a contrasting green outline on gray code surfaces.
+CSS tokens in [styles.css](../../apps/web/src/styles.css): `--motion-fast: 160ms`, `--motion-enter: 280ms`, `--motion-pulse: 1200ms`, `--motion-cursor: 800ms`, `--spring-ease: cubic-bezier(.2,.8,.2,1.18)`. Transitions and keyframes animate transform/opacity only. The reduced-motion media query suppresses animation and transition; states and focus remain visible. Focus uses a 3px outline, with a contrasting neutral outline on gray code surfaces.
 
 ## Measured performance and accessibility
 

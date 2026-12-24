@@ -12,12 +12,12 @@ function scenario(value: Scenario) { selected = value; }
 function renderMock() { selected = 'success'; return render(<App transport={createMockTransport(() => selected)} />); }
 
 it('shows accessible empty state, sends with focus, displays code and usage', async () => {
-  renderMock(); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy(); expect(screen.getByText('Model One · 0.1')).toBeTruthy();
+  renderMock(); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy(); expect(screen.queryByText('Model One · 0.1')).toBeNull();
   send('Explain code'); expect(document.activeElement).toBe(composer());
   await screen.findByText('Complete', {}, { timeout: 3000 }); expect(screen.getByText('12 input · 8 output')).toBeTruthy();
   const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   fireEvent.click(await screen.findByRole('button', { name: 'Copy python code' })); await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('print(42)')));
-  expect(screen.getByText('Adapter: not provided')).toBeTruthy();
+  expect(screen.queryByText('Adapter: not provided')).toBeNull();
 });
 
 it('preserves partial response, retries without duplicate bubbles, and edits the last prompt', async () => {
