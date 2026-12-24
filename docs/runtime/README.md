@@ -1,6 +1,6 @@
 # Runtime
 
-The streaming runtime serves loopback HTTP for health, adapter status, aggregate metrics, and `POST /v1/chat/stream`. The default process uses the offline fake model. It does not open provider sockets.
+The streaming runtime serves loopback HTTP for health, adapter status, aggregate metrics, and `POST /v1/chat/stream`. Production and the local demo default to a local Ollama backend. Automated tests default to the offline fake model.
 
 ## Run locally
 
@@ -10,11 +10,11 @@ From the repository root:
 python3 -m api
 ```
 
-That starts `api/server.py` on `http://127.0.0.1:8091`. Useful routes:
+That starts `api/server.py` on `http://127.0.0.1:8091`. When `MODEL_ONE_BACKEND` is unset, the CLI uses `ollama`. Useful routes:
 
 | Route | Purpose |
 | --- | --- |
-| `GET /healthz` | Liveness. Fake-model mode returns `{"status":"ok","mode":"fake"}`. |
+| `GET /healthz` | Liveness. Returns `{"status":"ok","mode":"ollama"}` or `{"status":"ok","mode":"fake"}`. |
 | `GET /v1/models` | Public Model One identity plus the reserved `model-two` placeholder. |
 | `GET /v1/adapters` | Read-only adapter id, checksum, and approval status. |
 | `GET /v1/metrics` | Aggregate counts only. |
@@ -22,11 +22,25 @@ That starts `api/server.py` on `http://127.0.0.1:8091`. Useful routes:
 
 `src/api.py` is a separate authenticated completions service. It is not this streaming runtime.
 
-## Fake-model mode
+## Backend selection
 
-Fake-model mode is the default. `api/server.py` builds `Runtime(..., fake_mode=True)` and loads the checksum-verified fixture adapter `runtime-default`. No extra flag is required.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MODEL_ONE_BACKEND` | `ollama` for `python3 -m api` and `api/server.py`; `fake` for library callers and tests | `ollama` or `fake`. Any other value is rejected. |
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` | Local Ollama HTTP base URL. |
+| `OLLAMA_MODEL` | `ollama_model` from `config/models.yaml` (`model-one`) | Exact local Ollama model tag. |
+| `OLLAMA_TIMEOUT` | `60` | Seconds to wait for the local daemon. |
+
+Public `/v1/models` and chat streams still identify the model as Model One. Base-model metadata stays hidden unless `EXPOSE_BASE_MODEL_METADATA=1`.
+
+### Local demo with Ollama
+
+Install a local model whose tag matches `OLLAMA_MODEL`, then start the daemon and the API:
 
 ```bash
+export MODEL_ONE_BACKEND=ollama
+export OLLAMA_HOST=http://127.0.0.1:11434
+export OLLAMA_MODEL=model-one
 python3 -m api
 curl -s http://127.0.0.1:8091/healthz
 ```
@@ -39,6 +53,19 @@ curl -sN http://127.0.0.1:8091/v1/chat/stream \
   -d '{"messages":[{"role":"user","content":"Explain a cache hit in one sentence."}],"max_output_tokens":16}'
 ```
 
+The runtime posts to `{OLLAMA_HOST}/api/chat` with `"stream": true` and emits each NDJSON content piece as a `message.delta` frame. It keeps the Model One system prompt, wraps user text, injects retrieved pages as `<untrusted_evidence>`, and runs search/fetch before generation when the planner asks for search or the client sets `retrieval: true`.
+
+If the daemon is down, the request times out, the host returns an HTTP error, or the local model tag is missing, the stream ends with `error` and `code: "model_unavailable"`. Connection and timeout failures set `retryable: true`. A missing model sets `retryable: false`. The live path never switches to fake mode.
+
+### Fake-model mode
+
+```bash
+MODEL_ONE_BACKEND=fake python3 -m api
+curl -s http://127.0.0.1:8091/healthz
+```
+
+Fake-model mode is deterministic and offline. `api/server.py` loads the checksum-verified fixture adapter `runtime-default`. Automated tests leave `MODEL_ONE_BACKEND` unset at the library boundary, so `make_server()` stays on `fake`.
+
 ## Benchmark
 
 ```bash
@@ -46,7 +73,7 @@ python3 scripts/runtime_benchmark.py
 python3 scripts/model_one_benchmark.py
 ```
 
-The script runs the offline fake model, checks the 55-turn hard budget, and writes `reports/runtime-benchmark.json`. Token counts use the runtime whitespace splitter.
+`scripts/model_one_benchmark.py` probes the local Ollama host. When the daemon or model is missing, it records `live_metrics_status: "blocked"` with the reason, runs the fake-mode measurements, and writes `reports/runtime/model-one-benchmark.json`. Token counts use the runtime whitespace splitter unless the live backend reports eval counts.
 
 ## Adapter promotion
 
@@ -56,18 +83,16 @@ The eval release gate currently writes a decision object with `decision`, `promo
 
 ## Environment variables
 
-`rg` over `api/` and `services/orchestrator/` finds no `os.environ` or `getenv` reads. The streaming runtime needs no environment variables.
-
-Safe defaults baked into the process:
-
 | Setting | Default |
 | --- | --- |
 | Bind host | `127.0.0.1` |
 | Bind port | `8091` |
-| Model mode | fake / offline |
+| `MODEL_ONE_BACKEND` | `ollama` for the local demo CLI; `fake` for tests |
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL` | `model-one` |
 | Default adapter | `runtime-default` |
-| Context window | `512` |
-| Max output tokens | `32` |
+| Context window | `8192` in Model One mode |
+| Max output tokens | `1024` in Model One mode |
 | Safety margin | `16` |
 
-Do not put API keys, bearer tokens, or other secrets in this process environment for the streaming runtime. It does not read them.
+Do not put API keys, bearer tokens, or other secrets in chat requests. Search still reads `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_API_KEY` when fake mode is off. The runtime never returns those values in SSE frames.

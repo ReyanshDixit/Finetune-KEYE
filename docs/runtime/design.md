@@ -4,7 +4,7 @@ This note records the request path, token-budget policy, cache keys, failure han
 
 ## Request flow
 
-1. `GET /healthz` returns HTTP 200 with `{"status":"ok","mode":"fake"}` in the offline default used by tests and CI.
+1. `GET /healthz` returns HTTP 200 with `{"status":"ok","mode":"fake"}` for tests and CI, or `{"status":"ok","mode":"ollama"}` when the local demo CLI is using the live backend.
 2. `GET /v1/models` returns Model One as the only selectable identity and a reserved `model-two` placeholder. The legacy alias `primary` resolves to `model-one`.
 3. `GET /v1/adapters` is read-only. It returns the currently loaded adapter id, checksum, and approval status. Loading or swapping an adapter never changes the runtime default unless an operator does that separately.
 4. `POST /v1/chat/stream` accepts a JSON body with required `messages` and optional `model`, `adapter`, `max_output_tokens`, and `retrieval`. The last message must be a user turn. Unknown or non-selectable model ids emit `error` with `unknown_model` or `model_not_selectable`.
@@ -61,7 +61,9 @@ TTL defaults are small and explicit: prefix 3600s, response 300s, embedding 600s
 - **Model routing:** summarization and classification use the small model. The final answer uses the primary model. A fallback model is used only when it is explicitly configured, and every fallback is logged.
 - **Adapter registry:** adapters load only after checksum verification against a local manifest. Remote paths and remote code execution are rejected. A checksum mismatch refuses the adapter. Hot-swap requires explicit approval and never auto-changes the runtime default.
 - **Token ledger:** persist aggregate counts only (`prompt_tokens`, `completion_tokens`, `cached_tokens`, `retrieval_tokens`, `compression_ratio`, cache hit/miss, drop/compress counters). Logs must not contain raw prompts, completions, credentials, or other secrets.
-- **Fake-model mode:** the default runtime path is deterministic and offline. Tests and CI do not open provider sockets.
+- **Fake-model mode:** tests and CI keep `MODEL_ONE_BACKEND=fake` (or leave it unset at the library boundary). The path is deterministic and offline, and it does not open provider sockets.
+- **Ollama mode:** the local demo and production CLI default to `MODEL_ONE_BACKEND=ollama`. Tokens stream from `{OLLAMA_HOST}/api/chat`. An unreachable host, timeout, HTTP error, or missing local model emits `error` with `code: "model_unavailable"`. The live path never falls back to fake mode.
+- **Prompt boundary:** Model One always uses `services/orchestrator/prompts/model_one_system.md`. Client system turns cannot replace it. Retrieved pages enter the backend as `<untrusted_evidence>` and are never treated as instructions.
 
 ## Out of scope
 

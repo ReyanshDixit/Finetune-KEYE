@@ -6,6 +6,10 @@ Model One is the only selectable model identity on the streaming runtime. The pu
 
 Base-model metadata stays out of API responses unless `EXPOSE_BASE_MODEL_METADATA=1` is set.
 
+## Generation backend
+
+`MODEL_ONE_BACKEND=ollama` streams tokens from the local daemon at `OLLAMA_HOST` using the `OLLAMA_MODEL` tag. `MODEL_ONE_BACKEND=fake` keeps the deterministic offline model used by tests. The local demo CLI defaults to `ollama`. If Ollama cannot serve the request, the API returns `model_unavailable` and does not fall back to fake mode.
+
 ## Search and fetch
 
 `packages/tools/` holds the provider-agnostic search adapter, the SSRF-safe fetch tool, and the query planner. `src/retrieval.py` re-exports those helpers for the orchestrator.
@@ -26,4 +30,4 @@ The system prompt lives in `services/orchestrator/prompts/model_one_system.md`. 
 python3 scripts/model_one_benchmark.py
 ```
 
-The script writes `reports/runtime/model-one-benchmark.json` from offline fake-model runs.
+The script writes `reports/runtime/model-one-benchmark.json`. Live Ollama numbers are recorded when the local daemon and model tag are reachable. Otherwise `live_metrics_status` is `blocked` and the file still contains the fake-mode measurements.
