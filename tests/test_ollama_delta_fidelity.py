@@ -191,11 +191,13 @@ class LiveOllamaDeltaFidelityTests(unittest.TestCase):
             self.assertNotIn(chunks[0], joined)
             self.assertEqual(joined, SEARCH_UNAVAILABLE_COMPLETION)
             self.assertEqual(joined.count("I don't know."), 1)
-            cached = self._cached_text(runtime, payload)
-            self.assertEqual(joined, cached)
+            req, _prefix, context = runtime.assemble(payload)
+            cached = runtime.caches.response.get(
+                req, req["model"], req["adapter"], context.prompt
+            )
+            self.assertIsNone(cached)
 
             replay = sse_deltas(self._post_stream(base, payload))
-            self.assertEqual("".join(replay), cached)
             self.assertEqual("".join(replay), SEARCH_UNAVAILABLE_COMPLETION)
         finally:
             if previous_provider is not None:
