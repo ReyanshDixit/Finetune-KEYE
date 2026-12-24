@@ -1,0 +1,412 @@
+"""Pinned CUDA-only Qwen3-4B QLoRA experiment; never changes runtime selection."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+from collections import Counter, defaultdict, deque
+from pathlib import Path
+
+BASE_ID = "Qwen/Qwen3-4B-Instruct-2507"
+REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"
+# Official repository metadata at this exact immutable revision; LFS SHA-256
+# for large objects and Git blob SHA-1 for Git-managed objects.
+FILES = {
+    "LICENSE": (11343, "6634c8cc3133b3848ec74b9f275acaaa1ea618ab"),
+    "config.json": (727, "6988f134db143052042f2bd6e0c897bc6a605189"),
+    "generation_config.json": (238, "432531a002c181a19de338313d2375e9d7494d7e"),
+    "merges.txt": (1671839, "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"),
+    "model-00001-of-00003.safetensors": (3957900840, "75311d91bb08cf0b882913da464a1e722a31fb44db35208663487efb7a3d8ed6"),
+    "model-00002-of-00003.safetensors": (3987450520, "0b48adbb1f60e901153d91907ba11ce63bd4b8b584482e730f48808d055dfba1"),
+    "model-00003-of-00003.safetensors": (99630640, "7dd39ccca5e4de123c74c14af44c9bf2eb75df33b4614382af0134528e060d5d"),
+    "model.safetensors.index.json": (32819, "4747b0297d3109f14db49886972e3369c9a00b2a"),
+    "tokenizer.json": (11422654, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+    "tokenizer_config.json": (9377, "51c1be0d9192e7f6e6596de71d0f07d58fbc32ac"),
+    "vocab.json": (2776833, "4783fe10ac3adce15ac8f358ef5462739852c569"),
+}
+START, END = "<|im_start|>", "<|im_end|>"
+SPECIAL = re.compile(r"<\|[^\n]*?\|>|</?tool_(?:call|response)>")
+SPLITS = ("train", "validation", "holdout")
+TOKENIZER_FILES = ("config.json", "tokenizer_config.json", "tokenizer.json", "merges.txt", "vocab.json")
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def verify_files(snapshot, names):
+    hashes = {}
+    for name in names:
+        size, fingerprint = FILES[name]
+        path = snapshot / name
+        if path.stat().st_size != size:
+            raise ValueError(f"Model object size mismatch: {name}")
+        actual = sha256(path)
+        if len(fingerprint) == 64:
+            verified = actual
+        else:
+            digest = hashlib.sha1(usedforsecurity=False)
+            digest.update(f"blob {size}\0".encode())
+            digest.update(path.read_bytes())
+            verified = digest.hexdigest()
+        if verified != fingerprint:
+            raise ValueError(f"Model object hash mismatch: {name}")
+        hashes[name] = actual
+    return hashes
+
+
+def normalize(text):
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
+def check_row(row):
+    if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k].strip()
+                                           for k in ("language", "category", "source", "group_id")):
+        raise ValueError("Missing row metadata")
+    messages = row.get("messages")
+    if not isinstance(messages, list) or not messages or len(messages) % 2:
+        raise ValueError("Expected complete user/assistant pairs")
+    for i, msg in enumerate(messages):
+        role = "user" if i % 2 == 0 else "assistant"
+        if not isinstance(msg, dict) or set(msg) != {"role", "content"} or msg["role"] != role:
+            raise ValueError("Disallowed message fields or role")
+        content = msg["content"]
+        if not isinstance(content, str) or not content.strip() or SPECIAL.search(content):
+            raise ValueError("Empty content or reserved role marker")
+    return messages
+
+
+def read_splits(directory):
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    rows, hashes, owners, prompts = {}, {}, {}, {}
+    for split in SPLITS:
+        path = directory / f"{split}.jsonl"
+        hashes[split] = sha256(path)
+        metadata = manifest[split]
+        if hashes[split] != metadata["sha256"]:
+            raise ValueError(f"Dataset checksum mismatch: {split}")
+        rows[split] = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        if type(metadata["records"]) is not int or len(rows[split]) != metadata["records"] or not rows[split]:
+            raise ValueError(f"Dataset count mismatch or empty split: {split}")
+        for row in rows[split]:
+            messages = check_row(row)
+            group = row["group_id"]
+            if owners.setdefault(group, split) != split:
+                raise ValueError("Group leakage between splits")
+            # Entire user history signature; identical generic greetings in
+            # unrelated histories should not alone constitute leakage.
+            signature = tuple(normalize(m["content"]) for m in messages if m["role"] == "user")
+            if signature in prompts:
+                raise ValueError("Duplicate normalized user-history signature")
+            prompts[signature] = split
+    return rows, hashes
+
+
+def encode(tok, row, system, maximum):
+    messages = [{"role": "system", "content": system}, *check_row(row)]
+    rendered = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+    # Validate the exact template instead of assuming arbitrary token offsets.
+    # The pinned Instruct-2507 template has no thinking block or tool messages.
+    expected = "".join(f"{START}{msg['role']}\n{msg['content']}{END}\n" for msg in messages)
+    if rendered != expected or tok.eos_token != END:
+        raise ValueError("Unexpected chat template or EOS token")
+    labels = []
+    # Tokenize the exact full sequence with offsets. Mask role-boundary
+    # crossings; supervise assistant content and its closing EOS only.
+    spans, offset = [], 0
+    for msg in messages:
+        prefix = f"{START}{msg['role']}\n"
+        end = offset + len(prefix) + len(msg["content"]) + len(END)
+        if msg["role"] == "assistant":
+            spans.append((offset + len(prefix), end))
+        offset = end + 1
+    encoded = tok(rendered, add_special_tokens=False, return_offsets_mapping=True)
+    ids = list(encoded.input_ids)
+    if len(ids) > maximum:
+        raise ValueError("Sequence exceeds configured context budget")
+    offsets = list(encoded.offset_mapping)
+    if len(ids) != len(offsets):
+        raise ValueError("Tokenizer did not return aligned offsets")
+    eos_count = [0] * len(spans)
+    content_count = [0] * len(spans)
+    for token, (left, right) in zip(ids, offsets, strict=True):
+        span_idx = next((i for i, (a, b) in enumerate(spans) if a <= left < right <= b), None)
+        labels.append(-100 if span_idx is None else token)
+        if span_idx is not None:
+            if token == tok.eos_token_id:
+                eos_count[span_idx] += 1
+            elif token in tok.all_special_ids:
+                raise ValueError("Unexpected special token in supervised answer")
+            else:
+                content_count[span_idx] += 1
+    if any(n != 1 for n in eos_count) or any(n == 0 for n in content_count):
+        raise ValueError("Incomplete assistant supervision")
+    return ids, labels
+
+
+def select_training(accepted, maximum, seed):
+    """Bound free-GPU compute while retaining curated conversations and all languages."""
+    if not maximum or len(accepted) <= maximum:
+        return accepted
+    curated = [(r, item) for r, item in accepted if r["category"] != "aya_instruction"]
+    buckets = defaultdict(list)
+    for row, item in accepted:
+        if row["category"] == "aya_instruction":
+            buckets[row["language"]].append((row, item))
+    # Retain at least one accepted example of every language represented.
+    represented = {r["language"] for r, _ in curated}
+    missing = set(buckets) - represented
+    if maximum < len(curated) + len(missing):
+        raise ValueError("Training limit cannot retain curated examples and all languages")
+    rng = random.Random(seed)
+    for language in sorted(buckets):
+        rng.shuffle(buckets[language])
+        buckets[language] = deque(buckets[language])
+    selected = list(curated)
+    for language in sorted(missing):
+        selected.append(buckets[language].popleft())
+    # Round-robin without replacement rather than replaying rare examples.
+    while len(selected) < maximum:
+        for language in sorted(buckets):
+            if len(selected) == maximum:
+                break
+            if buckets[language]:
+                selected.append(buckets[language].popleft())
+    return selected
+
+
+def preflight(tok, rows, system, max_length, train_limit=None, seed=42):
+    encoded, stats = {}, {}
+    # Holdout is checked for integrity only; never tokenized or scored by training.
+    for split in ("train", "validation"):
+        accepted, skipped = [], Counter()
+        raw_counts = Counter(r["language"] for r in rows[split])
+        for row in rows[split]:
+            try:
+                accepted.append((row, encode(tok, row, system, max_length)))
+            except ValueError as exc:
+                if str(exc) != "Sequence exceeds configured context budget":
+                    raise
+                skipped[row["language"]] += 1
+        retained = Counter(row["language"] for row, _ in accepted)
+        if not accepted or any(retained[lang] / count < .85 for lang, count in raw_counts.items()):
+            raise ValueError(f"Excessive token-budget exclusions: {split}")
+        selected = select_training(accepted, train_limit, seed) if split == "train" else accepted
+        encoded[split] = [item for _, item in selected]
+        stats[split] = {
+            "accepted": len(accepted), "excluded_by_language": dict(skipped),
+            "retained_by_language": dict(retained), "selected": len(selected),
+            "selected_by_language": dict(Counter(row["language"] for row, _ in selected)),
+            "selected_multi_turn": sum(len(row["messages"]) > 2 for row, _ in selected),
+            "selected_groups_sha256": hashlib.sha256(
+                "\n".join(row["group_id"] for row, _ in selected).encode()
+            ).hexdigest(),
+            "max_tokens": max(len(ids) for ids, _ in encoded[split]),
+            "supervised_tokens": sum(sum(t != -100 for t in labels) for _, labels in encoded[split]),
+        }
+    return encoded, stats
+
+
+def validate_args(args):
+    if not 128 <= args.max_length <= 2048 or not 1 <= args.accumulate <= 64:
+        raise ValueError("Unsafe context length or accumulation")
+    if args.max_train_examples < 0:
+        raise ValueError("Training limit must be nonnegative")
+    if not 1 <= args.epochs <= 3 or not 0 < args.lr <= 3e-4:
+        raise ValueError("Experiment hyperparameters out of range")
+
+
+def check_tokenizer(args):
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+    from huggingface_hub import snapshot_download
+    from transformers import AutoTokenizer
+    from prompt_system import SYSTEM_PROMPT
+
+    rows, hashes = read_splits(args.data)
+    snapshot = Path(snapshot_download(BASE_ID, revision=REVISION, allow_patterns=list(TOKENIZER_FILES),
+                                      cache_dir=args.cache, token=False, local_files_only=args.offline))
+    model_hashes = verify_files(snapshot, TOKENIZER_FILES)
+    tok = AutoTokenizer.from_pretrained(snapshot, trust_remote_code=False, local_files_only=True,
+                                        use_fast=True)
+    _, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed)
+    print(json.dumps({"preflight": stats, "data_sha256": hashes,
+                      "tokenizer_files_sha256": model_hashes}, ensure_ascii=False, indent=2))
+
+
+def train(args):
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+    import torch
+    from accelerate.utils import set_seed
+    from huggingface_hub import snapshot_download
+    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from prompt_system import SYSTEM_PROMPT
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA GPU unavailable; no CPU/paid fallback")
+    gpu = torch.cuda.get_device_properties(0)
+    if gpu.total_memory < 14 * 1024**3:
+        raise RuntimeError("At least 14 GiB GPU memory required for this experiment")
+    bf16 = torch.cuda.is_bf16_supported()
+    dtype = torch.bfloat16 if bf16 else torch.float16
+    set_seed(args.seed)
+    rows, hashes = read_splits(args.data)
+    cache = args.cache.resolve()
+    snapshot = Path(snapshot_download(BASE_ID, revision=REVISION, allow_patterns=list(FILES),
+                                      cache_dir=cache, token=False, local_files_only=args.offline))
+    model_hashes = verify_files(snapshot, FILES)
+    tok = AutoTokenizer.from_pretrained(snapshot, trust_remote_code=False, local_files_only=True,
+                                        use_fast=True)
+    encoded, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed)
+    print(json.dumps({"preflight": stats}, ensure_ascii=False), flush=True)
+    config = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=dtype)
+    base = AutoModelForCausalLM.from_pretrained(
+        snapshot, quantization_config=config, torch_dtype=dtype, device_map={"": 0},
+        local_files_only=True, trust_remote_code=False, use_safetensors=True,
+        attn_implementation="sdpa",
+    )
+    base.config.use_cache = False
+    base = prepare_model_for_kbit_training(base, use_gradient_checkpointing=True,
+                                           gradient_checkpointing_kwargs={"use_reentrant": False})
+    model = get_peft_model(base, LoraConfig(
+        task_type="CAUSAL_LM", r=16, lora_alpha=32, lora_dropout=.05,
+        target_modules=["q_proj", "k_proj", "v_proj", "o_proj"], bias="none",
+    ))
+    params = [p for p in model.parameters() if p.requires_grad]
+    if not params or any("lora_" not in name for name, p in model.named_parameters() if p.requires_grad):
+        raise RuntimeError("Unexpected non-LoRA trainable parameters")
+    optimizer = torch.optim.AdamW(params, lr=args.lr, weight_decay=.01)
+    device = torch.device("cuda:0")
+
+    def tensors(example):
+        ids, labels = example
+        return {"input_ids": torch.tensor([ids], device=device),
+                "labels": torch.tensor([labels], device=device),
+                "attention_mask": torch.ones((1, len(ids)), device=device, dtype=torch.long)}
+
+    def supervised(example):
+        return sum(token != -100 for token in example[1][1:])
+
+    @torch.no_grad()
+    def loss_on_validation():
+        model.eval()
+        total, tokens = 0., 0
+        for example in encoded["validation"]:
+            n = supervised(example)
+            loss = model(**tensors(example), use_cache=False).loss.item()
+            if not math.isfinite(loss):
+                raise RuntimeError("Nonfinite validation loss")
+            total += loss * n
+            tokens += n
+        model.train()
+        return total / tokens
+
+    before = loss_on_validation()
+    print(json.dumps({"validation_loss_before": before}), flush=True)
+    rng = random.Random(args.seed)
+    losses = []
+    start = time.monotonic()
+    # One microbatch, accumulation weighted by actual supervised targets,
+    # including the final partial accumulation window.
+    for epoch in range(args.epochs):
+        sequence = list(encoded["train"])
+        rng.shuffle(sequence)
+        model.train()
+        for i in range(0, len(sequence), args.accumulate):
+            window = sequence[i:i + args.accumulate]
+            targets = sum(map(supervised, window))
+            optimizer.zero_grad(set_to_none=True)
+            average = 0.
+            for example in window:
+                loss = model(**tensors(example), use_cache=False).loss
+                value = loss.item()
+                if not math.isfinite(value):
+                    raise RuntimeError("Nonfinite training loss")
+                weight = supervised(example) / targets
+                (loss * weight).backward()
+                average += value * weight
+            torch.nn.utils.clip_grad_norm_(params, 1., error_if_nonfinite=True)
+            optimizer.step()
+            losses.append(average)
+            if len(losses) == 1 or len(losses) % 10 == 0:
+                print(json.dumps({"step": len(losses), "loss": average}), flush=True)
+    after = loss_on_validation()
+    model.peft_config["default"].base_model_name_or_path = BASE_ID
+    model.peft_config["default"].revision = REVISION
+    adapter = args.output / "adapter"
+    model.save_pretrained(adapter, safe_serialization=True)
+    report = {
+        "base": BASE_ID, "revision": REVISION, "base_license": "Apache-2.0",
+        "base_files_sha256": model_hashes,
+        "data_sha256": hashes, "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+        "code_sha256": sha256(Path(__file__)),
+        "dataset_preflight": stats, "holdout_used_for_training": False,
+        "gpu": gpu.name, "gpu_memory_bytes": gpu.total_memory,
+        "torch": torch.__version__, "cuda": torch.version.cuda,
+        "compute_dtype": str(dtype), "seed": args.seed, "epochs": args.epochs,
+        "max_length": args.max_length, "lr": args.lr, "accumulate": args.accumulate,
+        "max_train_examples": args.max_train_examples,
+        "steps": len(losses), "training_loss": losses,
+        "validation_loss_before": before, "validation_loss_after": after,
+        "seconds": time.monotonic() - start, "trainable_parameters": sum(p.numel() for p in params),
+        "adapter_files_sha256": {p.name: sha256(p) for p in adapter.iterdir() if p.is_file()},
+        "decision": "NOT PROMOTED", "quality_evaluation": "not run",
+    }
+    # Store the complete environment resolution, but never any auth state.
+    result = subprocess.run([sys.executable, "-m", "pip", "list", "--format=json"],
+                            capture_output=True, check=True, text=True)
+    report["installed_packages"] = json.loads(result.stdout)
+    (args.output / "training-report.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps({"steps": len(losses), "validation_loss_after": after, "decision": "NOT PROMOTED"}))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("check-data", "check-tokenizer", "train"))
+    parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--cache", type=Path, default=Path(".cache/qwen3-4b"))
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--max-length", type=int, default=768)
+    parser.add_argument("--accumulate", type=int, default=16)
+    parser.add_argument("--max-train-examples", type=int, default=2048,
+                        help="Balanced pilot cap; 0 uses all accepted training rows")
+    parser.add_argument("--epochs", type=int, default=1)
+    parser.add_argument("--lr", type=float, default=8e-5)
+    args = parser.parse_args()
+    validate_args(args)
+    if args.mode == "check-data":
+        rows, hashes = read_splits(args.data)
+        print(json.dumps({"records": {s: len(r) for s, r in rows.items()}, "sha256": hashes}))
+        return
+    if args.mode == "check-tokenizer":
+        check_tokenizer(args)
+        return
+    if args.output is None:
+        parser.error("--output is required for training")
+    # Never overwrite old runs or deploy into the selected model registry.
+    args.output = args.output.resolve()
+    args.output.mkdir(parents=True, exist_ok=False)
+    try:
+        train(args)
+    except Exception as exc:
+        (args.output / "failed.json").write_text(json.dumps({"status": "FAILED", "error_type": type(exc).__name__,
+                                                           "decision": "NOT PROMOTED"}) + "\n")
+        raise
+
+
+if __name__ == "__main__":
+    main()

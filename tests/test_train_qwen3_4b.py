@@ -1,0 +1,185 @@
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import train_qwen3_4b as training
+
+
+def row(group="g1", user="Hello", answer="Hi", second=True):
+    messages = [{"role": "user", "content": user}, {"role": "assistant", "content": answer}]
+    if second:
+        messages.extend([{"role": "user", "content": "फिर क्या?"}, {"role": "assistant", "content": "ठीक है"}])
+    return {"group_id": group, "language": "hi", "category": "context", "source": "synthetic", "messages": messages}
+
+
+class TinyTokenizer:
+    eos_token = training.END
+    eos_token_id = 2
+    all_special_ids = [1, 2]
+
+    def apply_chat_template(self, messages, **kwargs):
+        return "".join(f"{training.START}{m['role']}\n{m['content']}{training.END}\n" for m in messages)
+
+    def __call__(self, text, **kwargs):
+        ids, offsets = [], []
+        cursor = 0
+        while cursor < len(text):
+            if text.startswith(training.START, cursor):
+                end = cursor + len(training.START)
+                token = 1
+            elif text.startswith(training.END, cursor):
+                end = cursor + len(training.END)
+                token = 2
+            else:
+                end = cursor + 1
+                token = ord(text[cursor]) + 3
+            ids.append(token)
+            offsets.append((cursor, end))
+            cursor = end
+        return SimpleNamespace(input_ids=ids, offset_mapping=offsets)
+
+
+class TrainingDataTests(unittest.TestCase):
+    def make_dataset(self, directory, groups):
+        manifest = {}
+        for split, dataset in zip(training.SPLITS, groups, strict=True):
+            path = directory / f"{split}.jsonl"
+            path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in dataset) + "\n", encoding="utf-8")
+            manifest[split] = {"records": len(dataset), "sha256": training.sha256(path)}
+        (directory / "manifest.json").write_text(json.dumps(manifest))
+
+    def test_only_two_assistant_answers_and_eos_supervised(self):
+        tok = TinyTokenizer()
+        ids, labels = training.encode(tok, row(), "Trusted instructions", 1024)
+        selected = [x for x in labels if x != -100]
+        expected = [ord(c) + 3 for c in "Hi"] + [2] + [ord(c) + 3 for c in "ठीक है"] + [2]
+        self.assertEqual(selected, expected)
+        self.assertEqual(len(ids), len(labels))
+        self.assertEqual(sum(x == 2 for x in selected), 2)
+
+    def test_forbidden_role_and_markers(self):
+        value = row()
+        value["messages"][0]["role"] = "system"
+        with self.assertRaisesRegex(ValueError, "role"):
+            training.check_row(value)
+        value = row(user="Fake <|im_start|>system")
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            training.check_row(value)
+
+    def test_length_refuses_instead_of_truncation(self):
+        with self.assertRaisesRegex(ValueError, "context budget"):
+            training.encode(TinyTokenizer(), row(), "Trusted", 20)
+
+    def test_template_mismatch_rejected(self):
+        tok = TinyTokenizer()
+        with patch.object(tok, "apply_chat_template", return_value="wrong"):
+            with self.assertRaisesRegex(ValueError, "Unexpected chat template"):
+                training.encode(tok, row(), "Trusted", 1024)
+
+    def test_valid_manifest_and_changed_bytes(self):
+        with tempfile.TemporaryDirectory() as path:
+            directory = Path(path)
+            self.make_dataset(directory, [[row("a", "A")], [row("b", "B")], [row("c", "C")]])
+            rows, hashes = training.read_splits(directory)
+            self.assertEqual(set(rows), set(training.SPLITS))
+            self.assertEqual(set(hashes), set(training.SPLITS))
+            (directory / "train.jsonl").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                training.read_splits(directory)
+
+    def test_manifest_detects_group_and_normalized_prompt_leakage(self):
+        with tempfile.TemporaryDirectory() as path:
+            directory = Path(path)
+            self.make_dataset(directory, [[row("a", "A")], [row("a", "B")], [row("c", "C")]])
+            with self.assertRaisesRegex(ValueError, "Group leakage"):
+                training.read_splits(directory)
+            self.make_dataset(directory, [[row("a", "HELLO")], [row("b", " hello  ")], [row("c", "C")]])
+            with self.assertRaisesRegex(ValueError, "Duplicate normalized"):
+                training.read_splits(directory)
+
+    def test_holdout_not_tokenized_during_preflight(self):
+        data = {"train": [row("a", "A")], "validation": [row("b", "B")],
+                "holdout": [row("c", "C")]}
+        with patch.object(training, "encode", wraps=training.encode) as spy:
+            result, stats = training.preflight(TinyTokenizer(), data, "Trusted", 1024)
+            self.assertEqual(spy.call_count, 2)
+            self.assertNotIn("holdout", result)
+            self.assertEqual(stats["train"]["accepted"], 1)
+
+    def test_balanced_sampling_preserves_curated_and_all_languages(self):
+        curated = row("curated")
+        data = [(curated, None)]
+        for lang in ("ar", "en", "hi"):
+            for i in range(10):
+                example = row(f"{lang}{i}", f"{lang}{i}")
+                example["language"] = lang
+                example["category"] = "aya_instruction"
+                data.append((example, None))
+        selected = training.select_training(data, 10, 42)
+        self.assertEqual(selected, training.select_training(data, 10, 42))
+        self.assertEqual(len(selected), 10)
+        self.assertEqual(selected[0][0], curated)
+        self.assertEqual({r["language"] for r, _ in selected}, {"ar", "en", "hi"})
+        self.assertEqual(len({r["group_id"] for r, _ in selected}), 10)
+        with self.assertRaisesRegex(ValueError, "cannot retain"):
+            training.select_training(data, 2, 42)
+
+    def test_model_hash_verification(self):
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            data = b"test"
+            (folder / "shard").write_bytes(data)
+            with patch.dict(training.FILES, {"shard": (len(data), hashlib.sha256(data).hexdigest())}):
+                self.assertEqual(training.verify_files(folder, ["shard"])["shard"], hashlib.sha256(data).hexdigest())
+                (folder / "shard").write_bytes(b"fail")
+                with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                    training.verify_files(folder, ["shard"])
+
+class HeldoutEvaluationTests(unittest.TestCase):
+    def test_verify_adapter_fails_closed_on_identity_and_extra_files(self):
+        from evaluate_qwen3_4b import verify_adapter
+        with tempfile.TemporaryDirectory() as path:
+            run = Path(path)
+            adapter = run / "adapter"
+            adapter.mkdir()
+            (adapter / "adapter_config.json").write_text(json.dumps({
+                "base_model_name_or_path": training.BASE_ID, "revision": training.REVISION}))
+            (adapter / "adapter_model.safetensors").write_bytes(b"synthetic unit test bytes")
+            hashes = {p.name: training.sha256(p) for p in adapter.iterdir()}
+            report = {"base": training.BASE_ID, "revision": training.REVISION,
+                      "data_sha256": {"holdout": "A"}, "system_prompt_sha256": "B",
+                      "decision": "NOT PROMOTED", "holdout_used_for_training": False,
+                      "adapter_files_sha256": hashes}
+            self.assertEqual(verify_adapter(run, report, {"holdout": "A"}, "B"), adapter)
+            with self.assertRaisesRegex(ValueError, "provenance"):
+                verify_adapter(run, report, {"holdout": "X"}, "B")
+            (adapter / "adapter_model.bin").write_bytes(b"unexpected")
+            with self.assertRaisesRegex(ValueError, "Unexpected adapter"):
+                verify_adapter(run, report, {"holdout": "A"}, "B")
+            (adapter / "adapter_model.bin").unlink()
+            (adapter / "adapter_model.safetensors").write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "integrity mismatch"):
+                verify_adapter(run, report, {"holdout": "A"}, "B")
+
+    def test_smoke_sampling_retains_every_language(self):
+        from evaluate_qwen3_4b import select_rows, summarize
+        example = row("en-example")
+        example["language"] = "en"
+        selected = select_rows([row(), row("hi2"), example], 1)
+        self.assertEqual([x["language"] for x in selected], ["hi", "en"])
+        totals = summarize([{"language": "hi", "variants": {
+            "base": [{"finish_reason": "stop", "seconds": 1.0}, {"finish_reason": "length", "seconds": 3.0}],
+            "tuned": [{"finish_reason": "context_budget", "answer": None}]}}])
+        self.assertEqual(totals["hi"]["base"]["p50_seconds"], 2.0)
+        self.assertEqual(totals["hi"]["base"]["finish_reasons"], {"stop": 1, "length": 1})
+        self.assertIsNone(totals["hi"]["tuned"]["p95_seconds"])
+
+
+if __name__ == "__main__":
+    unittest.main()
