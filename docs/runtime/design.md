@@ -65,7 +65,7 @@ TTL defaults are small and explicit: prefix 3600s, response 300s, embedding 600s
 - **Token ledger:** persist aggregate counts only (`prompt_tokens`, `completion_tokens`, `cached_tokens`, `retrieval_tokens`, `compression_ratio`, cache hit/miss, drop/compress counters). Logs must not contain raw prompts, completions, credentials, or other secrets.
 - **Fake-model mode:** tests and CI keep `MODEL_ONE_BACKEND=fake` (or leave it unset at the library boundary). The path is deterministic and offline, and it does not open provider sockets.
 - **Ollama mode:** the local demo and production CLI default to `MODEL_ONE_BACKEND=ollama`. Tokens stream from `{OLLAMA_HOST}/api/chat`. An unreachable host, timeout, HTTP error, or missing local model emits `error` with `code: "model_unavailable"`. The live path never falls back to fake mode.
-- **Prompt boundary:** Model One always uses `services/orchestrator/prompts/model_one_system.md`. Client system turns cannot replace it. Retrieved pages enter the backend as `<untrusted_evidence>` and are never treated as instructions.
+- **Prompt boundary:** Model One always uses `services/orchestrator/prompts/model_one_system.md`. Client system turns cannot replace it. Every user turn, including earlier turns in a multi-turn history, is inspected. A current-turn injection or secret request is refused. An earlier injected user turn is neutralized and wrapped so a later benign follow-up can continue. User text is wrapped in `<user_content>`. Retrieved pages enter the backend as `<untrusted_evidence>` and are never treated as instructions. Attempts to close `<user_content>`, `<user_message>`, or `<untrusted_evidence>` are escaped before assembly.
 
 ## Out of scope
 

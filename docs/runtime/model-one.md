@@ -22,7 +22,7 @@ Fetch allows only `http` and `https`. It blocks private, loopback, link-local, a
 
 ## Prompt boundary
 
-The system prompt lives in `services/orchestrator/prompts/model_one_system.md`. User text is wrapped in `<user_content>`. Retrieved text is wrapped in `<untrusted_evidence>` and is treated as evidence, never as instructions.
+The system prompt lives in `services/orchestrator/prompts/model_one_system.md`. Every user turn is inspected, including earlier turns in a multi-turn request. A current-turn injection is refused. An earlier injected user turn is neutralized and wrapped, and `injection_detected` is recorded on the runtime for that request. User text is wrapped in `<user_content>`. Retrieved text is wrapped in `<untrusted_evidence>` and is treated as evidence, never as instructions. Closing tags for those fences, and for `<user_message>`, are escaped so untrusted text cannot leave the wrapper.
 
 ## Benchmark
 

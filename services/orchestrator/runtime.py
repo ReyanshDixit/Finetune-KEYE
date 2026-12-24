@@ -14,11 +14,16 @@ from .fake_model import FakeModel, TransientModelError
 from .ledger import TokenLedger
 from .injection_guard import (
     REFUSAL,
+    contains_fence_escape,
     delimit_evidence,
     delimit_user_content,
     inspect_user_text,
+    is_delimited_evidence,
+    is_delimited_user_content,
     load_system_prompt,
     neutralize_untrusted,
+    prepare_snippet,
+    sanitize_history_messages,
 )
 from .ollama_backend import ModelUnavailableError, OllamaBackend
 from .models import ModelSelectionError, load_catalog, resolve_model_id
@@ -123,6 +128,7 @@ class Runtime:
         self.last_tool_events = []
         self.last_sources = []
         self.last_search_status = None
+        self.last_injection_detected = False
         self.request_count = 0
         self.error_count = 0
         self.cache_hit_count = 0
@@ -234,6 +240,20 @@ class Runtime:
         self.last_search_status = search_status
         user_prompt = prompt
         if self.model_one_mode:
+            messages, history_flagged = sanitize_history_messages(messages)
+            wrapped_history = []
+            for item in messages:
+                if item.get("role") == "user":
+                    content = item.get("content") or ""
+                    if not is_delimited_user_content(content):
+                        content = delimit_user_content(content)
+                    wrapped_history.append({"role": "user", "content": content})
+                else:
+                    wrapped_history.append(item)
+            messages = wrapped_history
+            snippets = [prepare_snippet(snippet) for snippet in snippets]
+            current_flagged = bool(inspect_user_text(prompt) or contains_fence_escape(prompt))
+            self.last_injection_detected = bool(history_flagged or current_flagged)
             user_prompt = delimit_user_content(prompt)
         return {
             "prompt": user_prompt,
@@ -346,6 +366,8 @@ class Runtime:
                 continue
             if role not in {"system", "user", "assistant"}:
                 role = "user"
+            if self.model_one_mode and role == "user" and not is_delimited_user_content(content):
+                content = delimit_user_content(content)
             messages.append({"role": role, "content": content})
         if not messages or messages[0].get("role") != "system":
             messages.insert(0, {"role": "system", "content": req["system_prompt"]})
@@ -354,7 +376,7 @@ class Runtime:
         evidence = []
         for snippet in context.snippets:
             text = snippet.get("text") or ""
-            if "<untrusted_evidence" not in text:
+            if not is_delimited_evidence(text):
                 text = delimit_evidence(
                     snippet.get("url") or snippet.get("id"),
                     snippet.get("retrieved_at"),
@@ -388,8 +410,12 @@ class Runtime:
 
     def complete(self, request):
         if self.model_one_mode and isinstance(request, dict):
-            prompt, _history = self._history_and_prompt(request)
+            prompt, history = self._history_and_prompt(request)
+            _sanitized, history_flagged = sanitize_history_messages(history)
             refusal = inspect_user_text(prompt)
+            self.last_injection_detected = bool(
+                refusal or history_flagged or contains_fence_escape(prompt)
+            )
             if refusal:
                 usage = {
                     "prompt_tokens": count_tokens(prompt),
@@ -565,8 +591,12 @@ class Runtime:
 
         try:
             if self.model_one_mode and isinstance(request, dict):
-                prompt, _history = self._history_and_prompt(request)
+                prompt, history = self._history_and_prompt(request)
+                _sanitized, history_flagged = sanitize_history_messages(history)
                 refusal = inspect_user_text(prompt)
+                self.last_injection_detected = bool(
+                    refusal or history_flagged or contains_fence_escape(prompt)
+                )
                 if refusal:
                     if search_on:
                         self.last_tool_events.append({"name": "web_fetch", "state": "completed"})

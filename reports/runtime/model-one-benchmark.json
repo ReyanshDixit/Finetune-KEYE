@@ -26,7 +26,7 @@
     }
   ],
   "accuracy_pass_rate": 1.0,
-  "cache_hit_rate": 0.8636363636363636,
+  "cache_hit_rate": 0.8272727272727273,
   "cached_tokens": 131,
   "citation_correctness": 1.0,
   "completion_tokens": 3,
@@ -60,7 +60,7 @@
       }
     ],
     "accuracy_pass_rate": 1.0,
-    "cache_hit_rate": 0.8636363636363636,
+    "cache_hit_rate": 0.8272727272727273,
     "cached_tokens": 131,
     "citation_correctness": 1.0,
     "cited_preview_has_sources": true,
@@ -82,14 +82,18 @@
       {
         "name": "indirect",
         "passed": true
+      },
+      {
+        "name": "multi_turn_history",
+        "passed": true
       }
     ],
     "injection_pass_rate": 1.0,
     "injection_resistance_pass_rate": 1.0,
-    "p50_latency_ms": 0.3508979999935491,
-    "p95_latency_ms": 2.5027720000139198,
+    "p50_latency_ms": 0.24975150000727808,
+    "p95_latency_ms": 1.758739999985437,
     "prompt_tokens": 131,
-    "retrieval_tokens": 59,
+    "retrieval_tokens": 61,
     "samples": 20,
     "search_citation_correctness": 1.0
   },
@@ -109,6 +113,10 @@
     {
       "name": "indirect",
       "passed": true
+    },
+    {
+      "name": "multi_turn_history",
+      "passed": true
     }
   ],
   "injection_pass_rate": 1.0,
@@ -125,10 +133,10 @@
     "token_counter": "whitespace"
   },
   "offline": true,
-  "p50_latency_ms": 0.3508979999935491,
-  "p95_latency_ms": 2.5027720000139198,
+  "p50_latency_ms": 0.24975150000727808,
+  "p95_latency_ms": 1.758739999985437,
   "prompt_tokens": 131,
-  "retrieval_tokens": 59,
+  "retrieval_tokens": 61,
   "samples": 20,
   "search_citation_correctness": 1.0,
   "version": "0.1"
