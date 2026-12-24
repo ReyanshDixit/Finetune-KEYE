@@ -37,7 +37,16 @@ class FakeModel:
             raise TypeError("prompt must be a string")
         if type(max_output_tokens) is not int or max_output_tokens < 0:
             raise ValueError("max_output_tokens must be a non-negative integer")
-        self.calls.append({"task": task, "prompt_tokens": count_tokens(prompt), "model_id": self.model_id})
+        # Keep the prompt in-process so tests can inspect what the model received.
+        # Runtime logs must still omit prompt text.
+        self.calls.append(
+            {
+                "task": task,
+                "prompt": prompt,
+                "prompt_tokens": count_tokens(prompt),
+                "model_id": self.model_id,
+            }
+        )
         if self.delay_seconds:
             self.clock(self.delay_seconds)
         if self.fail_times > 0:
