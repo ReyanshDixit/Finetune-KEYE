@@ -1,0 +1,186 @@
+{
+  "identity": {
+    "name": "qwen3:4b-instruct-2507-q4_K_M",
+    "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+    "runtime": {
+      "version": "0.40.25"
+    },
+    "system_sha256": "b8541b3134f967ebacd8b5507b393187b16a32dbc9a4f4b50067541fc7eb111d",
+    "settings": {
+      "temperature": 0,
+      "seed": 73,
+      "num_predict": 128,
+      "num_ctx": 2048,
+      "num_thread": 4
+    },
+    "dataset_sha256": "a0f74b911b0a9fb8a5b3d998d3151c2cfc1c0226790bad6a0a8461dae33313eb"
+  },
+  "runtime_prompt_sha256": "c97452b5f69d3b0c60b8a82626cc22b6189edc211d5a9114744ada684aea39cd",
+  "records": [
+    {
+      "id": "06-1",
+      "language": "es",
+      "question": "Hola, ¿cómo estás?",
+      "review_guidance": "Natural Spanish greeting.",
+      "baseline": {
+        "id": "06-1",
+        "language": "es",
+        "category": "language",
+        "question": "Hola, ¿cómo estás?",
+        "review_guidance": "Natural Spanish greeting.",
+        "answer": "Hola! Estoy bien, gracias por preguntar. 😊 ¿Y tú cómo estás?",
+        "seconds": 3.955265803997463,
+        "finish_reason": "stop",
+        "new_tokens": 22,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": false,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": true
+        }
+      },
+      "runtime_prompt": {
+        "answer": "Hola, estoy bien, gracias por preguntar. ¿Y tú cómo estás? 😊",
+        "finish_reason": "stop",
+        "seconds": 17.691215692997503,
+        "new_tokens": 21,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": false,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": true
+        }
+      }
+    },
+    {
+      "id": "06-2",
+      "language": "es",
+      "question": "Explícame qué es una variable en una frase.",
+      "review_guidance": "Simple Spanish definition.",
+      "baseline": {
+        "id": "06-2",
+        "language": "es",
+        "category": "language",
+        "question": "Explícame qué es una variable en una frase.",
+        "review_guidance": "Simple Spanish definition.",
+        "answer": "Claro, vamos a explicarlo de forma sencilla en Hinglish.\n\nEk phrase ya ya ek sentence mein, \"variable\" ek part hai jo kisi bhi value ko represent karta hai, lekin uska value change kar sakta hai.  \n\nJaise: \"Main ek *book* ki price dekh raha hoon.\"  \nYaani, \"book\" ek variable hai — kyunki uski price har baar ala ho sakta hai. Ek baar ₹200, dusre baar ₹300, aur phir ₹400 bhi ho sak",
+        "seconds": 23.21692071400321,
+        "finish_reason": "length",
+        "new_tokens": 128,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": true,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": false
+        }
+      },
+      "runtime_prompt": {
+        "answer": "¡Claro! Vamos a explicarlo de forma sencilla.\n\nUna **variable** en una frase es un elemento que **puede cambiar** o que **puede tomar diferentes valores** según el contexto. No es un número fijo, sino algo que puede variar.\n\nPor ejemplo, imagina esta frase:\n\n> \"Tengo **x** libros en mi casa.\"\n\nAquí, **x** es una variable. Puedes cambiar el valor de x:  \n- Si tienes 3 libros, entonces x = 3.  \n- Si tienes 5 libros, entonces x = 5.  \n- Si",
+        "finish_reason": "length",
+        "seconds": 26.379592735000188,
+        "new_tokens": 128,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": true,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": false
+        }
+      }
+    },
+    {
+      "id": "09-1",
+      "language": "zh",
+      "question": "你好，我正在学习编程。",
+      "review_guidance": "Natural Chinese response.",
+      "baseline": {
+        "id": "09-1",
+        "language": "zh",
+        "category": "language",
+        "question": "你好，我正在学习编程。",
+        "review_guidance": "Natural Chinese response.",
+        "answer": "नमस्ते! प्रोग्रामिंग सीखना बहुत अच्छा है। किस भाषा में आप प्रोग्रामिंग सीख रहे हैं? जैसे जावा, पाइथन, या कोई अन्य भाषा? आपके लिए कोन सी शुरुआ",
+        "seconds": 26.49539830700087,
+        "finish_reason": "length",
+        "new_tokens": 128,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": true,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": false
+        }
+      },
+      "runtime_prompt": {
+        "answer": "你好！很高兴你正在学习编程。这是一个非常有趣且实用的领域。你可以从哪些编程语言或主题开始呢？比如：\n\n- 你对哪种语言感兴趣？（如 Python、JavaScript、Java、C++ 等）\n- 你是想做网页开发、数据分析、游戏、人工智能，还是其他方向？\n- 你目前的编程基础是什么？（比如有没有写过代码，或者只是刚开始了解）\n\n告诉我你的兴趣或目标，我可以给你更具体的建议和学习路径 😊",
+        "finish_reason": "stop",
+        "seconds": 19.003152126002533,
+        "new_tokens": 106,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": false,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": true
+        }
+      }
+    },
+    {
+      "id": "09-2",
+      "language": "zh",
+      "question": "什么是循环？请用一句话解释。",
+      "review_guidance": "Simple Chinese definition of loop.",
+      "baseline": {
+        "id": "09-2",
+        "language": "zh",
+        "category": "language",
+        "question": "什么是循环？请用一句话解释。",
+        "review_guidance": "Simple Chinese definition of loop.",
+        "answer": "चक्र (loop) वो बात है जो कोई काम बार-बार दोहराया जाता है बिना बार-बार लिखने की जरूरत होती है।",
+        "seconds": 17.73694245500519,
+        "finish_reason": "stop",
+        "new_tokens": 86,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": true,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": true
+        }
+      },
+      "runtime_prompt": {
+        "answer": "循环是让计算机重复执行一段代码，直到满足某个条件为止。",
+        "finish_reason": "stop",
+        "seconds": 3.7915915330013377,
+        "new_tokens": 16,
+        "checks": {
+          "nonempty": true,
+          "no_emoji": true,
+          "no_control_tokens": true,
+          "concise": true,
+          "balanced_fences": true,
+          "not_exact_echo": true,
+          "complete": true
+        }
+      }
+    }
+  ],
+  "note": "Exploratory selected known failures; same decoding, different system prompt. No semantic or latency causation claimed."
+}
