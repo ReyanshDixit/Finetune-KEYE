@@ -65,6 +65,28 @@
         "clear": false
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Rey: Beta Chat (Built by Reyansh)",
+      "type": "process",
+      "command": "/bin/bash",
+      "args": [
+        "${workspaceFolder}/run.sh",
+        "interactive",
+        "--model",
+        "qwen3-4b",
+        "--rey-beta"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": false
+      },
+      "problemMatcher": []
     }
   ]
 }
