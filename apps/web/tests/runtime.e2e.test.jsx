@@ -12,7 +12,7 @@ const wire = (frame) => `event: ${frame.event}\ndata: ${JSON.stringify(frame.dat
 const requests = [];
 let reply;
 let server;
-async function setup(handler) {
+async function setup(handler, idleMs) {
   requests.length = 0; reply = handler;
   server = createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/chat/stream') { res.writeHead(404).end(); return; }
@@ -21,7 +21,7 @@ async function setup(handler) {
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const address = server.address(); if (!address || typeof address === 'string') throw new Error('Missing test server address');
-  render(<App transport={createRuntimeTransport(`http://127.0.0.1:${address.port}/v1/chat/stream`)} />);
+  render(<App transport={createRuntimeTransport(`http://127.0.0.1:${address.port}/v1/chat/stream`, undefined, idleMs)} />);
 }
 afterEach(async () => {
   cleanup(); if (server) { const closing = new Promise(resolve => server.close(() => resolve())); server.closeAllConnections(); await closing; server = undefined; } vi.restoreAllMocks();
@@ -167,4 +167,39 @@ it('preserves independent unsent and edit-mode drafts across conversation switch
   fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
   expect(box.value).toBe('Another draft');
   expect(screen.queryByText('Editing last message')).toBeNull();
+});
+
+it('times out a silent response before headers, enabling retry', async () => {
+  let closed = false;
+  await setup(res => { res.on('close', () => { closed = true; }); }, 120);
+  send('No response headers');
+  await response().findByText('Response failed');
+  expect(screen.getByRole('alert').textContent).toContain('stopped sending data');
+  expect(screen.getByRole('button', { name: 'Retry' }).disabled).toBe(false);
+  await waitFor(() => expect(closed).toBe(true));
+});
+
+it('preserves a stalled response prefix, releases the reader and retries without duplication', async () => {
+  let closed = false;
+  await setup(res => { res.on('close', () => { closed = true; }); res.write(wire(start) + wire(delta)); }, 180);
+  send('Stalled response'); await response().findByText('Hello 世界');
+  await response().findByText('Response cut off');
+  expect(response().getByText('Hello 世界')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('stopped sending data');
+  await waitFor(() => expect(closed).toBe(true));
+  reply = complete; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await response().findByText('Complete');
+  expect(screen.getAllByRole('article', { name: 'Rey message' })).toHaveLength(1);
+  expect(response().getAllByText('Hello 世界')).toHaveLength(1);
+});
+
+it('resets the inactivity clock when successive chunks arrive', async () => {
+  await setup(res => {
+    res.write(wire(start));
+    setTimeout(() => { if (!res.destroyed) res.write(wire(delta)); }, 100);
+    setTimeout(() => { if (!res.destroyed) res.end(wire(usage) + wire(completed)); }, 200);
+  }, 160);
+  send('Slow but progressing'); await response().findByText('Complete');
+  expect(response().getByText('Hello 世界')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
