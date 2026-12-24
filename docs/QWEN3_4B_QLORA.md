@@ -74,12 +74,31 @@ python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 1024
 ```
 
 Run a bounded GPU pilot under a unique local ignored run directory. The default
-2,048-row training cap keeps every accepted curated row, at least one row per
-remaining language and an evenly round-robin seeded sample from licensed
-imports without replacement. If the optional real OASST1 dialogue extension
-is present, reserve up to half of the pilot for its multi-turn paths, then
-fill from Aya instructions (or remaining dialogue paths if Aya is exhausted). The full dataset is validated and tokenized before selection.
-**Dataset size and actual training sample size are reported separately.**
+2,048-row cap keeps every retained authored row and all represented language
+labels. The sampler recognizes Aya instructions and OASST1/OASST2 dialogue
+imports by their matching source/category pair. Unknown categories remain
+authored; a known source/category mismatch or repeated group fails closed.
+Group IDs and complete normalized user-history signatures must be unique.
+
+Match missing languages to import families first to maximize mandatory
+coverage without consuming unnecessary slots, preferring genuine multi-turn
+rows within the matched source. Then retain at least one eligible row from
+every remaining available imported family. An infeasible cap refuses to run
+instead of silently omitting a language, curated row, or approved import. The remaining slots aim for at least half
+actual multi-turn paths (including authored conversations), **not** rows
+whose category merely says dialogue. For OASST1/OASST2 and other imported
+paths, source and language balancing favors the currently least represented
+eligible family and language; seeded queues are sampled without replacement.
+If there are too few multi-turn paths, retain all available paths possible
+after mandatory coverage and fill the remaining pilot with single turns. If
+single-turn supply runs out, fill from remaining multi-turn rows. This is a
+target, not a promise to manufacture or replay data to hit 50%.
+
+The full dataset is validated and tokenized before selection. **Dataset size,
+actual sample size, available and selected multi-turn counts and their sources,
+50% target/shortfall, selected category counts, language counts and ordered
+group digest are reported separately.** A changed sampling policy changes the
+pilot identity; older experiment outputs are not evidence for the new pilot.
 Use `--max-train-examples 0` only after measuring pilot compute and quality and
 confirming enough free-session capacity. The
 runner downloads only public model files with implicit tokens disabled;

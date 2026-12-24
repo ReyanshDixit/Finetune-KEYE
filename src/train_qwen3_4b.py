@@ -36,6 +36,13 @@ START, END = "<|im_start|>", "<|im_end|>"
 SPECIAL = re.compile(r"<\|[^\n]*?\|>|</?tool_(?:call|response)>")
 SPLITS = ("train", "validation", "holdout")
 TOKENIZER_FILES = ("config.json", "tokenizer_config.json", "tokenizer.json", "merges.txt", "vocab.json")
+IMPORT_SOURCES = {
+    "aya_instruction": "CohereLabs/aya_dataset train",
+    "oasst1_dialogue": "OpenAssistant/oasst1 train",
+    "oasst2_dialogue": "OpenAssistant/oasst2 train",
+}
+SOURCE_CATEGORIES = {source: category for category, source in IMPORT_SOURCES.items()}
+PILOT_POLICY = "authored-language-source-balanced-multi-turn-v2"
 
 
 def sha256(path):
@@ -99,9 +106,13 @@ def read_splits(directory):
             raise ValueError(f"Dataset count mismatch or empty split: {split}")
         for row in rows[split]:
             messages = check_row(row)
+            imported_family(row)
             group = row["group_id"]
-            if owners.setdefault(group, split) != split:
-                raise ValueError("Group leakage between splits")
+            if group in owners:
+                if owners[group] != split:
+                    raise ValueError("Group leakage between splits")
+                raise ValueError("Repeated group within split")
+            owners[group] = split
             # Entire user history signature; identical generic greetings in
             # unrelated histories should not alone constitute leakage.
             signature = tuple(normalize(m["content"]) for m in messages if m["role"] == "user")
@@ -153,51 +164,138 @@ def encode(tok, row, system, maximum):
     return ids, labels
 
 
+def imported_family(row):
+    """Identify approved import families consistently from source and category."""
+    category = row["category"] if row["category"] in IMPORT_SOURCES else None
+    source_category = SOURCE_CATEGORIES.get(row["source"])
+    if category != source_category:
+        raise ValueError("Imported source/category mismatch")
+    return category
+
+
+def multi_turn(row):
+    """An actual complete conversation with more than one user/assistant pair."""
+    return len(row["messages"]) > 2
+
+
 def select_training(accepted, maximum, seed):
-    """Bound free-GPU compute while retaining authored conversations and all languages."""
+    """Bound a pilot without losing authored rows, languages or import families."""
+    if maximum is not None and (type(maximum) is not int or maximum < 0):
+        raise ValueError("Training limit must be a nonnegative integer")
+    groups = set()
+    curated = []
+    pools = {True: defaultdict(lambda: defaultdict(list)),
+             False: defaultdict(lambda: defaultdict(list))}
+    families = set()
+    languages = set()
+    for row, item in accepted:
+        group = row["group_id"]
+        if group in groups:
+            raise ValueError("Repeated training group")
+        groups.add(group)
+        languages.add(row["language"])
+        family = imported_family(row)
+        if family is None:
+            curated.append((row, item))
+        else:
+            families.add(family)
+            pools[multi_turn(row)][family][row["language"]].append((row, item))
     if not maximum or len(accepted) <= maximum:
         return accepted
-    imported_categories = {"aya_instruction", "oasst1_dialogue"}
-    curated = [(r, item) for r, item in accepted if r["category"] not in imported_categories]
-    buckets = {category: defaultdict(list) for category in sorted(imported_categories)}
-    for row, item in accepted:
-        if row["category"] in imported_categories:
-            buckets[row["category"]][row["language"]].append((row, item))
+
     represented = {r["language"] for r, _ in curated}
-    languages = set().union(*(set(by_language) for by_language in buckets.values()))
     missing = languages - represented
     if maximum < len(curated) + len(missing):
         raise ValueError("Training limit cannot retain curated examples and all languages")
+
+    # Maximum matching covers as many imported families as possible while
+    # reserving exactly one row for each missing language. A greedy choice
+    # can falsely reject a feasible cap (e.g. one source supports two
+    # languages but another supports only the first).
+    options = {
+        lang: sorted(
+            (family for family in families if any(
+                pools[turns].get(family, {}).get(lang) for turns in (True, False))),
+            key=lambda family: (not pools[True].get(family, {}).get(lang), family))
+        for lang in missing
+    }
+    family_match = {}
+
+    def match(language, visited):
+        for family in options[language]:
+            if family in visited:
+                continue
+            visited.add(family)
+            if family not in family_match or match(family_match[family], visited):
+                family_match[family] = language
+                return True
+        return False
+
+    for language in sorted(missing, key=lambda lang: (len(options[lang]), lang)):
+        match(language, set())
+    matched_language = {lang: family for family, lang in family_match.items()}
+    minimum = len(curated) + len(missing) + len(families) - len(family_match)
+    if maximum < minimum:
+        raise ValueError("Training limit cannot retain curated examples, all languages and import families")
+
     rng = random.Random(seed)
-    for category, by_language in sorted(buckets.items()):
-        for language in sorted(by_language):
-            rng.shuffle(by_language[language])
-            by_language[language] = deque(by_language[language])
-    selected = list(curated)
-    dialogues = buckets["oasst1_dialogue"]
-    instructions = buckets["aya_instruction"]
-    # Retain at least one example of every remaining language. Prefer an
-    # available real dialogue for this minimum, then balance across languages.
-    for language in sorted(missing):
-        bucket = dialogues.get(language) or instructions.get(language)
-        selected.append(bucket.popleft())
-
-    def fill(by_language, target):
-        while len(selected) < target and any(by_language.values()):
+    for pool in pools.values():
+        for family, by_language in sorted(pool.items()):
             for language in sorted(by_language):
-                if len(selected) == target:
-                    break
-                if by_language[language]:
-                    selected.append(by_language[language].popleft())
+                rng.shuffle(by_language[language])
+                by_language[language] = deque(by_language[language])
 
-    # Dedicate up to half of the entire pilot to imported conversation
-    # paths, counting the initial language minimum. No duplicate replay.
-    already_dialogue = sum(r["category"] == "oasst1_dialogue" for r, _ in selected)
-    dialogue_target = min(maximum, len(selected) + max(0, maximum // 2 - already_dialogue))
-    fill(dialogues, dialogue_target)
-    fill(instructions, maximum)
-    # If the instruction pool was exhausted, use remaining dialogue paths.
-    fill(dialogues, maximum)
+    selected = list(curated)
+    language_counts = Counter(row["language"] for row, _ in selected)
+    family_counts = Counter()
+    selected_multi = sum(multi_turn(row) for row, _ in selected)
+
+    def take(turns, *, language=None, family=None):
+        """Prefer least-represented available source, then actual language."""
+        nonlocal selected_multi
+        candidates = [
+            (source, lang)
+            for source, by_language in pools[turns].items()
+            if family is None or source == family
+            for lang, queue in by_language.items()
+            if queue and (language is None or lang == language)
+        ]
+        if not candidates:
+            return False
+        source, lang = min(candidates, key=lambda x: (
+            family_counts[x[0]], language_counts[x[1]], x[0], x[1]))
+        row, item = pools[turns][source][lang].popleft()
+        selected.append((row, item))
+        family_counts[source] += 1
+        language_counts[lang] += 1
+        selected_multi += multi_turn(row)
+        return True
+
+    # Coverage first: prefer a genuine multi-turn row, not a source name.
+    for language in sorted(missing):
+        family = matched_language.get(language)
+        if not (take(True, language=language, family=family)
+                or take(False, language=language, family=family)):
+            raise RuntimeError("Unable to retain a represented language")
+
+    # All available approved import families must appear in a bounded pilot.
+    # Refuse a too-small cap instead of silently omitting an entire corpus.
+    for family in sorted(families - set(family_counts)):
+        if len(selected) >= maximum:
+            raise ValueError("Training limit cannot retain curated examples, all languages and import families")
+        if not (take(True, family=family) or take(False, family=family)):
+            raise RuntimeError("Unable to retain an available import family")
+
+    # Aim for at least half actual multi-turn conversations, including authored
+    # paths and prior coverage rows. When supply runs out, fill with single turns.
+    target_multi = (maximum + 1) // 2
+    while len(selected) < maximum and selected_multi < target_multi and take(True):
+        pass
+    while len(selected) < maximum and take(False):
+        pass
+    # If single-turn supply was exhausted, use remaining multi-turn paths.
+    while len(selected) < maximum and take(True):
+        pass
     if len(selected) != maximum:
         raise RuntimeError("Unable to fill the requested training pilot")
     return selected
@@ -221,11 +319,28 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42):
             raise ValueError(f"Excessive token-budget exclusions: {split}")
         selected = select_training(accepted, train_limit, seed) if split == "train" else accepted
         encoded[split] = [item for _, item in selected]
+        selected_multi = sum(multi_turn(row) for row, _ in selected)
+        target_multi = ((len(selected) + 1) // 2
+                        if split == "train" and len(selected) < len(accepted) else None)
         stats[split] = {
             "accepted": len(accepted), "excluded_by_language": dict(skipped),
             "retained_by_language": dict(retained), "selected": len(selected),
             "selected_by_language": dict(Counter(row["language"] for row, _ in selected)),
-            "selected_multi_turn": sum(len(row["messages"]) > 2 for row, _ in selected),
+            "selection_policy": PILOT_POLICY if split == "train" else "all-retained",
+            "available_multi_turn": sum(multi_turn(row) for row, _ in accepted),
+            "available_by_source": dict(Counter(row["source"] for row, _ in accepted)),
+            "available_multi_turn_by_source": dict(Counter(
+                row["source"] for row, _ in accepted if multi_turn(row))),
+            "selected_multi_turn": selected_multi,
+            "selected_multi_turn_fraction": selected_multi / len(selected),
+            "selected_multi_turn_target": target_multi,
+            "selected_multi_turn_shortfall": (max(0, target_multi - selected_multi)
+                                              if target_multi is not None else None),
+            "selected_by_category": dict(Counter(row["category"] for row, _ in selected)),
+            "selected_by_source": dict(Counter(row["source"] for row, _ in selected)),
+            "selected_multi_turn_by_source": dict(Counter(
+                row["source"] for row, _ in selected if multi_turn(row))),
+
             "selected_groups_sha256": hashlib.sha256(
                 "\n".join(row["group_id"] for row, _ in selected).encode()
             ).hexdigest(),
