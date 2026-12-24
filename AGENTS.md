@@ -10,12 +10,11 @@ path is not permission to edit it.
 | --- | --- |
 | Dots | `apps/web/**`, `packages/ui/**`, `contracts/chat-stream.schema.json`, `docs/ui/**`; UI, Storybook, snapshot and e2e tests within owned paths. |
 | Ray | `services/orchestrator/**`, `api/**`, `packages/context/**`, `packages/cache/**`, `contracts/usage.schema.json`, `docs/runtime/**`; runtime/fake-model tests and benchmark scripts only when the issue explicitly assigns their paths (#37, #40). |
-| Bro | `contracts/eval-report.schema.json`, `eval/**`, `docs/eval/**` (#38); `datasets/curate.py` (#42); `.github/workflows/eval-gate.yml` only for explicitly assigned work (#46); `training/qwen3_4b_qlora.json`, `training/train_qwen3_4b_qlora.py`, `training/test_qwen3_4b_qlora.py` (#47). |
+| Bro | `training/**`, `eval/**`, `datasets/**`, `reports/**`, `contracts/eval-report.schema.json`, `.github/workflows/eval-gate.yml`; `docs/eval/**` as explicitly assigned in #38. |
 
 Dots has the explicit one-time exception to create this file. Subsequent
-changes to shared rules require repository-owner review. UNKNOWN: additional
-Bro paths and Ray's benchmark report path exception are not established by
-the confirmed assignments; ask the owner before any edit there. Never
+changes to shared rules require repository-owner review. The owner explicitly confirmed Bro’s scopes. UNKNOWN: Ray's benchmark report
+path exception remains unverified; do not write to Bro-owned reports. Never
 modify another agent's files, shared lockfiles, or workflows without an
 explicit assignment. In particular, Dots and Ray do not own Bro's workflows,
 and no agent may silently override a forbidden path. Open an issue or PR
@@ -39,6 +38,7 @@ comment for a cross-owner requirement instead.
   commands, exit codes and evidence. Typecheck/build commands are required
   when the relevant project has an approved toolchain; do not present syntax
   checks as typechecking or invent a frontend command.
+- Write commits, PRs and comments in Reyansh's first person, without production attribution or signatures from tools or helpers.
 - Push the branch and open a draft PR. Include `Closes #<issue>`, owner,
   paths touched, contract version or none, tests, evidence artifacts, token
   impact, risk/rollback, and open questions. Use the repository's required
@@ -76,7 +76,17 @@ python3 apps/web/e2e/mock_sse.py --port 8080
 ```
 
 The mock server is loopback-only and has no model calls. Stop it after
-verification. UNKNOWN: frontend build/typecheck command until the owner
-approves the web toolchain and the UI issue introduces it. Never invent a
-pass for an unavailable command. Phase 1 mock UI requires merged stream and
+verification. The scoped web package in Phase 1 PR #53 defines the following exact commands;
+run from `apps/web/` once that package is merged:
+
+```sh
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+The lint script uses compiler unused-variable/parameter checks, not ESLint.
+Never invent a pass for an unavailable command. Phase 1 mock UI requires merged stream and
 usage contracts; Phase 2 integration also requires Ray's merged runtime.
