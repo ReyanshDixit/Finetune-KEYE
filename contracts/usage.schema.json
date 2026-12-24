@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ReyanshDixit/assistant-finetune/contracts/usage.schema.json",
+  "title": "Usage",
+  "description": "Version 1 token-usage object owned by Ray (issue #37). Consumers, including Dots chat-stream (#36), must reference this shape and must not add fields. All five properties are required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "prompt_tokens",
+    "completion_tokens",
+    "cached_tokens",
+    "retrieval_tokens",
+    "compression_ratio"
+  ],
+  "properties": {
+    "prompt_tokens": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Prompt tokens consumed for this request after context assembly, including system prompt, history, summary, and retrieved snippets. Integer >= 0."
+    },
+    "completion_tokens": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Tokens generated in the completion. Integer >= 0."
+    },
+    "cached_tokens": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Prompt tokens served from prefix or response cache rather than recomputed. Integer >= 0."
+    },
+    "retrieval_tokens": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Tokens from retrieved snippets included in the assembled prompt after extractive compression. Integer >= 0. Zero when retrieval is unused."
+    },
+    "compression_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Exact definition: compression_ratio = compressed_retrieval_tokens / raw_retrieval_tokens. The value is 1.0 when retrieval is uncompressed. When raw_retrieval_tokens is 0 (no retrieval), compression_ratio is 1.0. Inclusive range [0, 1]."
+    }
+  }
+}
