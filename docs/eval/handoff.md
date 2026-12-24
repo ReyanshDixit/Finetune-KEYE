@@ -34,7 +34,7 @@ Verified from `git log --merges` on current `main` (`4fdcb49`):
 - `reports/rc-eval-status.json` — live scoring blocked
 - `docs/eval/release-summary.md` — measured, passed, blocked, and pending items
 
-The runtime registry on `main` reads `adapter_id`, `path`, `checksums`, and `approval_status` (`services/orchestrator/adapters.py`). The gate writes those fields to `reports/promotion-manifest.json` only after a passing adapter evaluation. `approval_status` stays `"verified"`. Promotion remains a manual step, and a rejected run leaves the previous manifest in place.
+The runtime registry on `main` reads `adapter_id`, `path`, `checksums`, and `approval_status` (`services/orchestrator/adapters.py`). The gate writes those fields to `reports/eval/promotion-manifest.json` only after a passing adapter evaluation. `approval_status` stays `"verified"`. Promotion remains a manual step, and a rejected run leaves the previous manifest in place. I do not change the runtime default from this path.
 
 ## Follow-up
 
