@@ -137,7 +137,46 @@ labels and contains 287 real multi-turn records (14.0%); all available
 eligible multi-turn paths are used, but supply is below the 50% target.
 No duplicate replay or model training was used. Selected group digest:
 `395a36597da24e6eb5667c8ee9866608158667bc06cd49983e0f94695f8a9f00`.
-The final cleaned data version requires its own exact preflight.
+The reviewed version passed its own exact offline preflight using the same
+pinned tokenizer, prompt, 1,024-token context, seed 42 and 2,048-row cap.
+
+| Metric | Earlier expanded baseline | Reviewed candidate |
+| --- | ---: | ---: |
+| Train retained | 25,002 / 25,216 | 25,034 / 25,248 |
+| Validation retained | 734 / 736 | 751 / 753 |
+| Pilot records | 2,048 | 2,048 |
+| Pilot multi-turn | 287 (14.01%) | 319 (15.58%) |
+| Pilot languages | 71 | 71 |
+| Pilot supervised tokens | 231,298 | 232,953 |
+
+All 71 labels exceeded the 85% retention gate in training and validation;
+all 319 available multi-turn paths were selected without repetition. The
+50% target remains unmet (705 paths short), so the report makes clear the
+supply limitation. Maximum pilot sequence length was 993. Exact mask
+preflight ran for 109.068 seconds in an offline container without model
+weights. Holdout integrity only, no tokenization of holdout. The selected
+group digest is
+`4372bca6dbdf94e9aaba5514cd25cba90762b38ff15ed3be407d6b824d478e21`.
+The [full preflight JSON](../reports/qwen3-4b-reviewed-oasst2-pilot-preflight.json)
+retains the split, manifest, tokenizer, system prompt and sampler hashes.
+The isolated source sampler commit was cherry-picked; its exact code hash
+matches the integrated runner. GPU memory fit and model behavior remain
+unverified.
+
+### Independent integration and comparison
+
+All four reviewed output files (train, validation, holdout, manifest) were
+rebuilt into a new directory and matched byte-for-byte. The read-only
+[dataset comparison CLI and VS Code task](DATASET_COMPARISON.md) passed
+against the actual baseline and final candidate: old 25,216 training rows,
+736 validation and 737 holdout are exact prefixes. All 149 integrated
+software tests passed. The updated minimal local GPU bundle contains only
+reviewed/licensed data, the four required Python scripts, pinned direct
+requirements, license and manifest instructions. Its 12 entries verified;
+6,254,764 bytes, SHA-256
+`a0724551a56ce402024fd601304e6f97f4383aac2f80045fd98c52fcd77bd0ac`.
+It remains local; the old bundle is obsolete. No upload, GPU session,
+optimization, model promotion or deployment occurred.
 
 ### Source selection
 
