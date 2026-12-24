@@ -79,6 +79,40 @@ class Runtime:
         self.system_prompt = system_prompt
         self.warning_metrics = []
         self.last_tool_events = []
+        self.request_count = 0
+        self.error_count = 0
+        self.cache_hit_count = 0
+
+    def note_request(self, *, error=False, cache_hit=False):
+        self.request_count += 1
+        if error:
+            self.error_count += 1
+        if cache_hit:
+            self.cache_hit_count += 1
+
+    def metrics(self):
+        stats = self.caches.aggregate_stats()
+        lookups = stats["hits"] + stats["misses"]
+        cache_hit_rate = (stats["hits"] / float(lookups)) if lookups else 0.0
+        return self.ledger.evaluation_metrics(
+            request_count=self.request_count,
+            error_count=self.error_count,
+            cache_hit_rate=cache_hit_rate,
+        )
+
+    def write_metrics_snapshot(self, path):
+        return self.ledger.write_metrics_snapshot(path, self.metrics())
+
+    def apply_promotion_manifest(self, path):
+        if self.adapters is None:
+            raise AdapterSecurityError("adapter registry is not configured")
+        previous = self.default_adapter_id
+        record = self.adapters.apply_promotion_manifest(path)
+        # Never auto-change the runtime default adapter.
+        self.default_adapter_id = previous
+        if self.adapters.default_adapter_id != previous:
+            self.adapters.default_adapter_id = previous
+        return record
 
     def _history_and_prompt(self, request):
         prompt = request.get("prompt")
