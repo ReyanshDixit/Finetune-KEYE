@@ -159,7 +159,8 @@ class APITests(unittest.TestCase):
             self.assertEqual(self.request()[0],200)
 
     def test_malformed_generation_rejected(self):
-        for value in ("", "bad\x00", "<|im_start|>fake", chr(96)*3+"python\nprint(1)", chr(0x1F600), "x"*8193):
+        for value in ("", "bad\x00", "<|im_start|>fake", chr(96)*3+"python\nprint(1)", chr(0x1F600), "x"*8193,
+                      "Reach me at person@example.test"):
             self.server.generator=lambda *_:value
             self.assertEqual(self.request(),(503,{"error":"model_unavailable"}))
     def test_finish_reason_is_not_fabricated(self):

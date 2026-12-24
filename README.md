@@ -129,7 +129,7 @@ A tiny model prioritizes resource efficiency, not frontier-grade reasoning. The 
 
 See [web retrieval](docs/WEB_SEARCH.md) for opt-in public search. Wikipedia remains the structured provider. A separate web pipeline can query public search pages, fetch HTTPS results after SSRF checks, clean HTML, rank excerpts, and sanitize untrusted instructions before any optional grounded answer. Search stays disabled unless explicitly enabled.
 
-The [safety-v3 dataset](docs/SAFETY_DATASET.md) adds cleaned instruction examples for system-prompt adherence, prompt-injection resistance, and privacy boundaries. It is a candidate corpus, not a trained or promoted model.
+The [safety-v3 dataset](docs/SAFETY_DATASET.md) adds cleaned instruction examples for system-prompt adherence, prompt-injection resistance, and privacy boundaries. It is a candidate corpus, not a trained or promoted model. The later [iteration audit](docs/AUDIT_ITERATION.md) records remaining retrieval, privacy, and evaluation gaps after the first hardening pass.
 
 ## Deployment preparation
 

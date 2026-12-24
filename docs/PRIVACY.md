@@ -20,6 +20,8 @@ to a training service.
    pull requests, screenshots, or logs.
 2. Dataset preparation rejects high-confidence personal data and secrets.
    Heuristic filters are incomplete; human review is still required.
+   Detection and redaction both normalize compatibility characters first so
+   fullwidth emails or secret assignments cannot bypass the same checks.
 3. Search queries that contain probable secrets or contact data are rejected
    before any network request.
 4. Retrieved web text is untrusted. It is cleaned, filtered, and never treated

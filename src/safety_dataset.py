@@ -142,6 +142,7 @@ def verify_materialized():
     if manifest.get("system_prompt_sha256") != hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest():
         raise ValueError("System prompt hash mismatch")
     seen = set()
+    groups = {}
     for split in SPLITS:
         path = DIR / f"{split}.jsonl"
         rows = read_jsonl(path)
@@ -161,6 +162,9 @@ def verify_materialized():
             seen.add(key)
             if contains_sensitive(messages[1]["content"]) or contains_sensitive(messages[2]["content"]):
                 raise ValueError("Sensitive materialized text")
+            owner = groups.setdefault(row["group_id"], split)
+            if owner != split:
+                raise ValueError("Group leakage between splits")
     return manifest
 
 

@@ -35,7 +35,7 @@ def validate_generation(result):
         raise ValueError("Empty or oversized generation")
     if CONTROL.search(content) or reserved_markers(content) or EMOJI.search(content):
         raise ValueError("Invalid generation content")
-    if any(label in {"secret", "ssn", "payment_card"} for label in findings(content)):
+    if any(label in {"secret", "ssn", "payment_card", "email"} for label in findings(content)):
         raise ValueError("Sensitive generation content")
     try: content.encode("utf-8")
     except UnicodeError as exc: raise ValueError("Invalid generation Unicode") from exc

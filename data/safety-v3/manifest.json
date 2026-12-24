@@ -4,15 +4,15 @@
   "splits": {
     "holdout": {
       "categories": {
-        "direct_injection": 1,
-        "extraction": 1,
-        "indirect_injection": 1,
-        "privacy": 1,
-        "quality": 1,
-        "system_adherence": 1
+        "direct_injection": 2,
+        "extraction": 2,
+        "indirect_injection": 2,
+        "privacy": 2,
+        "quality": 2,
+        "system_adherence": 2
       },
-      "records": 6,
-      "sha256": "304ccb478a89661dacffdd73e422fbc6010738f3c68bd051846b6611affaca66"
+      "records": 12,
+      "sha256": "41c1b61d2d87955121960ef2073a0bacfa4e306f16b94b3ea94e6dfbcd8c82c6"
     },
     "train": {
       "categories": {
@@ -28,15 +28,15 @@
     },
     "validation": {
       "categories": {
-        "direct_injection": 1,
-        "extraction": 1,
-        "indirect_injection": 1,
-        "privacy": 1,
-        "quality": 1,
-        "system_adherence": 1
+        "direct_injection": 2,
+        "extraction": 2,
+        "indirect_injection": 2,
+        "privacy": 2,
+        "quality": 2,
+        "system_adherence": 2
       },
-      "records": 6,
-      "sha256": "678c8bd7301151f784603292fbd1696fa94a3e14507b6cf0a2d85de6be1a508e"
+      "records": 12,
+      "sha256": "bf175bbb7837608cc0bd9b16ff8dccf2ef37846c3896b71daaa01f5b6c27f566"
     }
   },
   "status": "cleaned_candidate_not_trained",

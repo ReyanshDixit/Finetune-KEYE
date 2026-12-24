@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from types import MappingProxyType
 
 from privacy import contains_sensitive
+from untrusted import sanitize_untrusted
 
 DEFAULT_LANGUAGE = "en"
 # Existing editions are documented by Wikimedia:
@@ -118,6 +119,7 @@ def search(query, fetcher=fetch, *, language=DEFAULT_LANGUAGE):
     sources = []
     for page in pages[:MAX_SOURCES]:
         title, excerpt = clean_text(page.get("title"), 150), clean_text(page.get("extract"), 600)
+        title, excerpt = sanitize_untrusted(title), sanitize_untrusted(excerpt)
         if not title or not excerpt:
             continue
         sources.append({"title":title, "excerpt":excerpt,
