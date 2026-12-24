@@ -1,0 +1,21 @@
+{
+  "candidate": "qwen3-4b-qlora-rc",
+  "eval_report": "reports/rc-eval-report.json",
+  "schema": "contracts/eval-report.schema.json",
+  "live_model_scoring": false,
+  "live_judge": false,
+  "adapter_trained": false,
+  "promotion_authorized": false,
+  "judge_model_revision": "offline-rubric-v1@2026-12-24",
+  "dataset_hash": "a828a8b7d17fcc54660d8c4d297e9191073fcb14fdd521dd84b4e3f41d52c0bd",
+  "holdout_scored": 187,
+  "scoring_source": "frozen holdout reference answers used as pipeline fixtures",
+  "blockers": [
+    "no HF_TOKEN or OPENAI_API_KEY for a live judge",
+    "PyTorch is not installed",
+    "base model weights are not present under artifacts/multilingual-base",
+    "CUDA GPU is not available",
+    "live Qwen3-4B QLoRA training was not executed"
+  ],
+  "note": "Schema-valid offline fixture scores only. These numbers are not live GPU or LLM-judge results and do not authorize adapter promotion."
+}

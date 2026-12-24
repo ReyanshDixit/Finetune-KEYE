@@ -69,5 +69,6 @@ jobs:
           python -m eval.release_gate \
             --report reports/phase1-eval-report.json \
             --thresholds eval/thresholds.yaml \
+            --dataset-manifest datasets/multilingual-v1/manifest.json \
             --out-json reports/release-gate-decision.json \
             --out-md reports/release-gate-decision.md
