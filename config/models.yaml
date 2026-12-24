@@ -1,0 +1,29 @@
+# Model catalog for the streaming runtime.
+# Public API responses omit base_model and adapter unless a developer flag is set.
+
+models:
+  - id: model-one
+    display_name: "Model One"
+    version: "0.1"
+    backend: local
+    base_model: Qwen3-4B-Instruct-2507
+    adapter: multilingual
+    supports_tools: true
+    supports_web_search: true
+    context_window: 8192
+    max_output_tokens: 1024
+    selectable: true
+    status: available
+  - id: model-two
+    display_name: "Model Two"
+    version: "0.0"
+    backend: local
+    supports_tools: false
+    supports_web_search: false
+    context_window: 8192
+    max_output_tokens: 1024
+    selectable: false
+    status: reserved
+
+aliases:
+  primary: model-one
