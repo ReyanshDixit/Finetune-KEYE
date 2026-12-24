@@ -63,7 +63,7 @@ A tiny model prioritizes resource efficiency, not frontier-grade reasoning. The 
 
 ## Optional free web retrieval
 
-See [web retrieval](docs/WEB_SEARCH.md) for opt-in public Wikipedia search with cited extracts, no API key, and no automatic chat upload. It is not general web search.
+See [web retrieval](docs/WEB_SEARCH.md) for opt-in public Wikipedia search across 36 explicitly selected editions, cited extracts, no API key, and no automatic chat upload. It is not general web search.
 
 ## Deployment preparation
 

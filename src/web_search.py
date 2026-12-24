@@ -7,8 +7,30 @@ import ssl
 import time
 import unicodedata
 from urllib.parse import urlencode
+from types import MappingProxyType
 
-HOST = "en.wikipedia.org"
+DEFAULT_LANGUAGE = "en"
+# Existing editions are documented by Wikimedia:
+# https://meta.wikimedia.org/wiki/List_of_Wikipedias
+# Never interpret caller input as a URL, hostname, or suffix.
+WIKI_HOSTS = MappingProxyType({
+    "ar": "ar.wikipedia.org", "as": "as.wikipedia.org", "bn": "bn.wikipedia.org",
+    "de": "de.wikipedia.org", "en": "en.wikipedia.org", "es": "es.wikipedia.org",
+    "fa": "fa.wikipedia.org", "fr": "fr.wikipedia.org", "gu": "gu.wikipedia.org",
+    "hi": "hi.wikipedia.org", "id": "id.wikipedia.org", "it": "it.wikipedia.org",
+    "ja": "ja.wikipedia.org", "kn": "kn.wikipedia.org", "ko": "ko.wikipedia.org",
+    "ml": "ml.wikipedia.org", "mr": "mr.wikipedia.org", "nl": "nl.wikipedia.org",
+    "or": "or.wikipedia.org", "pa": "pa.wikipedia.org", "pl": "pl.wikipedia.org",
+    "ps": "ps.wikipedia.org", "pt": "pt.wikipedia.org", "ru": "ru.wikipedia.org",
+    "sd": "sd.wikipedia.org", "si": "si.wikipedia.org", "sw": "sw.wikipedia.org",
+    "ta": "ta.wikipedia.org", "te": "te.wikipedia.org", "th": "th.wikipedia.org",
+    "tl": "tl.wikipedia.org", "tr": "tr.wikipedia.org", "uk": "uk.wikipedia.org",
+    "ur": "ur.wikipedia.org", "vi": "vi.wikipedia.org", "zh": "zh.wikipedia.org",
+})
+HOST = WIKI_HOSTS[DEFAULT_LANGUAGE]
+# Preserve linguistic joiners in Indic/Persian words, while checking a normalized
+# joiner-free view for probable secrets. Other category-C characters stay blocked.
+JOINERS = frozenset(("\u200c", "\u200d"))
 MAX_BYTES = 128 * 1024
 MAX_QUERY = 200
 MAX_SOURCES = 3
@@ -19,22 +41,32 @@ SECRET = re.compile(r"(?i)(?:bearer\s+\S+|(?:api[_ -]?key|password|secret|token)
 class SearchError(RuntimeError):
     pass
 
+def validate_language(language):
+    if not isinstance(language,str) or language not in WIKI_HOSTS:
+        raise ValueError("Unsupported Wikipedia edition; choose an explicit supported language code")
+    return language
+
+
 def validate_query(query):
     if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY:
         raise ValueError("Search query must contain 1-200 characters")
-    if any(unicodedata.category(c).startswith("C") for c in query) or SECRET.search(query) or "<|" in query:
+    check = "".join(c for c in unicodedata.normalize("NFKC",query) if c not in JOINERS)
+    if (not check.strip()
+            or any(unicodedata.category(c).startswith("C") and c not in JOINERS for c in query)
+            or SECRET.search(check) or "<|" in check):
         raise ValueError("Search query contains control characters or probable sensitive information")
     return " ".join(query.split())
 
 def clean_text(value, maximum):
     if not isinstance(value, str):
         return ""
-    value = "".join(c for c in value if not unicodedata.category(c).startswith("C") or c in "\n\t")
+    value = "".join(c for c in value if not unicodedata.category(c).startswith("C") or c in "\n\t" or c in JOINERS)
     return " ".join(value.split())[:maximum].strip()
 
-def fetch(params):
+def fetch(params, *, language=DEFAULT_LANGUAGE):
+    host = WIKI_HOSTS[validate_language(language)]
     deadline = time.monotonic() + TIMEOUT
-    conn = http.client.HTTPSConnection(HOST, timeout=TIMEOUT, context=ssl.create_default_context())
+    conn = http.client.HTTPSConnection(host, timeout=TIMEOUT, context=ssl.create_default_context())
     try:
         conn.request("GET", "/w/api.php?" + urlencode(params), headers={
             "User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
@@ -62,13 +94,15 @@ def fetch(params):
     finally:
         conn.close()
 
-def search(query, fetcher=fetch):
+def search(query, fetcher=fetch, *, language=DEFAULT_LANGUAGE):
+    language = validate_language(language)
+    host = WIKI_HOSTS[language]
     query = validate_query(query)
     params = {"action":"query", "generator":"search", "gsrsearch":query,
               "gsrnamespace":0,"gsrlimit":MAX_SOURCES, "prop":"extracts",
               "exintro":1, "explaintext":1, "exchars":600, "exlimit":MAX_SOURCES,
               "format":"json", "formatversion":2, "maxlag":5}
-    payload = fetcher(params)
+    payload = fetcher(params) if language == DEFAULT_LANGUAGE else fetcher(params, language=language)
     if not isinstance(payload, dict) or "error" in payload:
         raise SearchError("Search provider returned an error")
     query_result = payload.get("query", {})
@@ -85,20 +119,22 @@ def search(query, fetcher=fetch):
         if not title or not excerpt:
             continue
         sources.append({"title":title, "excerpt":excerpt,
-                        "url":f"https://{HOST}/?curid={page['pageid']}"})
+                        "url":f"https://{host}/?curid={page['pageid']}"})
     if sources:
         text = "Retrieved Wikipedia excerpts (not independently verified):\n\n" + "\n\n".join(
             f"[{i}] {s['title']}: {s['excerpt']}\nSource: {s['url']}" for i,s in enumerate(sources,1))
     else:
         text = "No relevant source extracts were returned. No factual answer was generated."
-    return {"provider":"Wikipedia", "status":"ok" if sources else "no_results",
+    return {"provider":"Wikipedia", "language":language, "status":"ok" if sources else "no_results",
             "text":text, "sources":sources, "retrieval_only":True}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("query")
+    parser.add_argument("--language", choices=tuple(WIKI_HOSTS), default=DEFAULT_LANGUAGE,
+                        help="Explicit Wikipedia edition; no language detection or translation")
     args = parser.parse_args()
     try:
-        print(json.dumps(search(args.query),ensure_ascii=False,indent=2))
+        print(json.dumps(search(args.query,language=args.language),ensure_ascii=False,indent=2))
     except (ValueError, SearchError) as exc:
         parser.exit(1,f"{exc}\n")
