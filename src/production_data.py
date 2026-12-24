@@ -49,6 +49,8 @@ RESERVED = re.compile(r"(?i)zephyr[\s-]*81|rook[\s-]*47|kestrel[\s-]*29")
 LANGUAGES = frozenset(CODES.values()) | {"hinglish"}
 AYA_SOURCE = "CohereLabs/aya_dataset train"
 ORIGINAL_SOURCE = "original synthetic dialogues v1"
+OASST_SOURCE = "OpenAssistant/oasst1 train"
+OASST_REVISION = "ce64ff01fbdce79f3e2113de946700d16c591d32"
 
 
 def canonical(value):
@@ -159,6 +161,16 @@ def normalized_row(row):
                 or CODES[row["source_language_code"]] != row["language"]
                 or not re.fullmatch(r"[0-9a-f]{64}", row.get("source_record_sha256", ""))):
             raise ValueError("Missing or invalid Aya provenance")
+    elif row["source"] == OASST_SOURCE:
+        ids = row.get("source_message_ids")
+        if set(row) != required | {"source_license", "source_revision", "source_message_ids"}:
+            raise ValueError("Unexpected OpenAssistant metadata")
+        if (row.get("source_license") != "Apache-2.0" or row.get("source_revision") != OASST_REVISION
+            or row["language"] != "en" or not isinstance(ids, list)
+            or len(ids) != len(row["messages"])
+            or not all(isinstance(i, str) and re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", i) for i in ids)
+            or len(set(ids)) != len(ids)):
+            raise ValueError("Invalid OpenAssistant provenance")
     elif row["source"] != ORIGINAL_SOURCE or set(row) != required:
         raise ValueError("Unknown source or unexpected curated metadata")
     messages = []
@@ -215,7 +227,7 @@ def curated_splits(path=CURATED):
     for record in load_jsonl(path):
         row = dict(record)
         split = row.pop("split")
-        if split not in splits or row.get("source") != ORIGINAL_SOURCE:
+        if split not in splits or row.get("source") not in {ORIGINAL_SOURCE, OASST_SOURCE} or (row.get("source") == OASST_SOURCE and split != "train"):
             raise ValueError("Invalid curated split or source")
         row = normalized_row(row)
         if len(row["messages"]) < 4:
@@ -288,7 +300,7 @@ def write_dataset(splits, output, reserved):
         "curated_sha256":hashfile(CURATED,"sha256"), "eligible_language_codes":CODES},
         "previous_evaluation_prompt_count":len(reserved),
         "limitations":["Heuristic filters only; source responses are not semantically verified.",
-                       "Aya records are single-turn only; curated conversations are original synthetic data.",
+                       "Aya records are single-turn only; curated conversations include synthetic data and one manually reviewed OASST1 dialogue.",
                        "Aya validation and holdout are disjoint subsets of the official train file; no official test data was accessed.",
                        "Exact normalized leakage checks cannot exclude every paraphrase or latent overlap."]}
     with TemporaryDirectory(dir=output.parent) as tmp:

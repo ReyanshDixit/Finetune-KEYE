@@ -17,6 +17,10 @@ The published files are canonical JSONL with `messages` alternating user/assista
 
 Six additional train-only synthetic dialogues in English and Hinglish cover everyday guidance, correction, and context. The checked-in build report and earlier generated artifacts predate these additions; rebuild the dataset to include them.
 
+One manually reviewed English, four-message conversation from [OpenAssistant/oasst1](https://huggingface.co/datasets/OpenAssistant/oasst1) is included in the curated training split. The source train file is pinned at revision `ce64ff01fbdce79f3e2113de946700d16c591d32`; the dataset is distributed under Apache-2.0. The conversation text is retained as published, with its message IDs and source metadata recorded in the row. It was selected from 19 reviewed candidates for a task-list clarification exchange; other candidates were excluded for safety, accuracy, or relevance concerns. This narrow manual review is not a guarantee of quality or safety, and adding the row is not a model evaluation.
+
+The source thread was flattened into alternating role/content messages and assigned local group, category, and split fields. A copy of the license is included at `data/production/OASST1_LICENSE.txt`.
+
 ## Metrics and verification
 
 Pinned source: [CohereLabs/aya_dataset](https://huggingface.co/datasets/CohereLabs/aya_dataset/tree/f9ea04583f02a8f86404ff6c58bf75fe637df8a2), revision `f9ea04583f02a8f86404ff6c58bf75fe637df8a2`, Apache-2.0. Only original-annotation rows from its official train parquet are eligible; the train file SHA-256 is `51baa85043b569ba117f41516b32d1b0e4e2647fb203a08933f98a556fb1fb06`. The official test file is not fetched or used. Maximum 600 Aya examples per source language in the training partition; up to 10 unique validation and 10 unique held-out records are separately reserved from the official train file for each language. Low-resource languages preserve training samples before reserving smaller evaluation sets. Chinese simplified/traditional records share the source code zho, and Arabic dialect labels keep separate source codes.
