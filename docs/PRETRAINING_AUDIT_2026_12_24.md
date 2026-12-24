@@ -87,9 +87,10 @@ prefixes. The exploratory expansion covers 13 already represented
 multi-turn languages; it does not add a 35th multi-turn language.
 
 One candidate training path per new-source language was inspected. Several
-still have defects despite review labels: invalid inline CSS, misleading
-planet classification, time-sensitive population and budget figures, and
-unsupported restaurant recommendations. These are examples of why label
+still have defects despite review labels: invalid inline CSS, time-sensitive
+population and budget figures, and unsupported restaurant recommendations.
+An apparent planet-classification problem was inspected in full and was not
+a confirmed error (the answer explicitly excludes Pluto). These are examples of why label
 thresholds alone cannot certify the dataset. Do not train the exploratory
 snapshot as if it were a gold dataset. Review and exclude poor paths while
 preserving the existing evaluation splits; evaluate any later model
