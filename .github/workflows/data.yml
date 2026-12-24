@@ -16,6 +16,8 @@ jobs:
         env:
           PR_REPORT_BODY: ${{ github.event.pull_request.body }}
         run: python src/pr_report_check.py
+      - run: python -m pip install -r scripts/tech-research-requirements.txt
+      - run: python src/collect_tech_research.py verify --output data/raw/tech_research
       - run: python src/prepare.py
       - run: python src/coding_data.py
       - run: python src/quality_v2.py
