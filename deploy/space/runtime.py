@@ -2,14 +2,12 @@
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 from prompt_guard import reserved_markers, suspicious_request, REFUSAL
+from prompt_system import CONTROL, validate_text, tokenize_runtime, decode_generated
 
 ROOT = Path(__file__).resolve().parent
-CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|<\|[^|>]{1,100}\|>")
-MODES = {"general": "Be concise, candid, and accurate. Correct false premises. State uncertainty; do not invent facts or sources.",
-         "coding": "Write complete secure code. Never claim you executed or tested code. State uncertainty and preserve requirements."}
+MODES = {"general", "coding"}
 
 def sha(path):
     h=hashlib.sha256()
@@ -25,11 +23,7 @@ def verify_files(directory, files):
             raise RuntimeError(f"Integrity check failed: {filename}")
 
 def validate_prompt(prompt):
-    if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>2000 or CONTROL.search(prompt) or reserved_markers(prompt):
-        raise ValueError("Enter a valid prompt of at most 2000 characters.")
-    try: prompt.encode("utf-8")
-    except UnicodeError as exc: raise ValueError("Invalid Unicode") from exc
-    return prompt.strip()
+    return validate_text(prompt,2000).strip()
 
 def load_models(device, *, local_bases=None):
     import torch
@@ -65,16 +59,12 @@ def generate(models,mode,prompt,maximum=64):
     if mode not in MODES or type(maximum) is not int or not 1<=maximum<=128:
         raise ValueError("Invalid generation mode or token limit")
     tok,model=models[mode]
-    rendered=tok.apply_chat_template([{"role":"system","content":MODES[mode]},
-        {"role":"user","content":prompt}],tokenize=False,add_generation_prompt=True)
-    inputs=tok(rendered,return_tensors="pt",add_special_tokens=False)
-    if inputs.input_ids.shape[1]>512:
-        raise ValueError("Prompt exceeds 512-token context budget")
+    inputs=tokenize_runtime(tok,prompt,budget=512,coding=mode=="coding").inputs
     inputs={k:v.to(model.device) for k,v in inputs.items()}
     with torch.inference_mode():
         output=model.generate(**inputs,do_sample=False,max_new_tokens=maximum,
                              max_time=25,pad_token_id=tok.pad_token_id,use_cache=True)
-    text=tok.decode(output[0,inputs["input_ids"].shape[1]:],skip_special_tokens=True).strip()
+    text,_reason=decode_generated(tok,output[0,inputs["input_ids"].shape[1]:],model.generation_config.eos_token_id)
     if not text or CONTROL.search(text) or reserved_markers(text):
         raise RuntimeError("No usable response")
     return text
