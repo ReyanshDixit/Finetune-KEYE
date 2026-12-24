@@ -1,0 +1,552 @@
+{
+  "production-editorial-oasst2-v1": {
+    "extension": {
+      "additions": {
+        "holdout": {
+          "assistant_turns": 2,
+          "categories": {
+            "oasst2_dialogue": 1
+          },
+          "groups": 1,
+          "groups_by_language": {
+            "ru": 1
+          },
+          "languages": {
+            "ru": 1
+          },
+          "multi_turn": 1,
+          "multi_turn_by_language": {
+            "ru": 1
+          },
+          "records": 1,
+          "sha256": null,
+          "source_language_codes": {
+            "ru": 1
+          }
+        },
+        "train": {
+          "assistant_turns": 10,
+          "categories": {
+            "oasst2_dialogue": 5
+          },
+          "groups": 5,
+          "groups_by_language": {
+            "ru": 5
+          },
+          "languages": {
+            "ru": 5
+          },
+          "multi_turn": 5,
+          "multi_turn_by_language": {
+            "ru": 5
+          },
+          "records": 5,
+          "sha256": null,
+          "source_language_codes": {
+            "ru": 5
+          }
+        },
+        "validation": {
+          "assistant_turns": 2,
+          "categories": {
+            "oasst2_dialogue": 1
+          },
+          "groups": 1,
+          "groups_by_language": {
+            "ru": 1
+          },
+          "languages": {
+            "ru": 1
+          },
+          "multi_turn": 1,
+          "multi_turn_by_language": {
+            "ru": 1
+          },
+          "records": 1,
+          "sha256": null,
+          "source_language_codes": {
+            "ru": 1
+          }
+        }
+      },
+      "blocked_prompt_keys": 58435,
+      "dataset": "OpenAssistant/oasst2 train",
+      "license": "Apache-2.0",
+      "minimum_tree_timestamp_utc": "2023-04-13T00:00:00+00:00",
+      "overlap_filter_counts": {
+        "excluded_overlap_or_date_trees": 12935,
+        "raw_messages": 128575,
+        "raw_trees": 13162,
+        "remaining_messages": 3460,
+        "remaining_trees": 227,
+        "shared_message_ids": 80203,
+        "shared_tree_ids": 9344,
+        "trees_with_pre_snapshot_or_invalid_date": 12935,
+        "trees_with_shared_message_or_parent": 9344,
+        "trees_with_shared_tree_id": 9344
+      },
+      "parent_split_sha256": {
+        "holdout": "36e68d3e71e9933143786d8aa88ceda415c1fd852489243be5c340ebb35c5181",
+        "train": "62912ebdade33da9b6377947cd0e27563d1d614a3004b9356aa6331efbead319",
+        "validation": "647cd9a5f96971800efdbbdc63b90b8c3fff2212f0656d2cefe1b3ff702e7378"
+      },
+      "path_filter_counts": {
+        "accepted_trees": 7,
+        "no_eligible_multiturn_path": 220,
+        "source_messages": 3460,
+        "source_trees": 227
+      },
+      "per_language_tree_cap": 250,
+      "prior_dataset_manifests": [
+        "eb7225e104b10158d825c690cd7b6d87666b21cb93080a47f00313d4ec57f04d",
+        "1c2685b17c111ef12b9c6f3b7a1f4c8ae89b21c8af258d2f00a403a075402acf",
+        "837731cddb8fa2c24b3fbe7054e126e2383f9c39b2225d18c38981e871cc3824",
+        "1002e5b7688dbeee64583db06bacafa0d1b7e0ddd86286402cb1a88895422e61",
+        "1c5829933eda897ca1ad65f0f8630d64995723943f2a12323c0ec4ba82d96bda"
+      ],
+      "prior_train_messages": 84437,
+      "prior_train_sha256": "bbfadf5ed1278ba2208c837fdcad865adf65f5df55d80abadab2745db13fcb5e",
+      "prior_train_trees": 9846,
+      "revision": "179dd21fc55192153d94adb0e0ce8f69e222bf75",
+      "train_file_sha256": "9638227b41b0a4fb69afa5d5c4b52e3fb6abfd56c9870d81bae32c9981e769b1"
+    },
+    "manifest_sha256": "289f0088f4dd82f8e43e9fb51b6e5f79e310c4406d45b5ac400ad1a33b27cc89",
+    "splits": {
+      "holdout": {
+        "multi_turn": 59,
+        "multi_turn_by_language": {
+          "ar": 1,
+          "de": 6,
+          "en": 11,
+          "es": 11,
+          "fr": 5,
+          "hi": 1,
+          "hinglish": 1,
+          "it": 1,
+          "ja": 2,
+          "ko": 1,
+          "pt": 2,
+          "ru": 9,
+          "ta": 1,
+          "th": 1,
+          "tr": 1,
+          "uk": 4,
+          "zh": 1
+        },
+        "records": 738,
+        "sha256": "d5adadc94afe8adbacf80b5c5b09f58a55dcd9209c8aa12acc4e3c0979da8093"
+      },
+      "train": {
+        "multi_turn": 305,
+        "multi_turn_by_language": {
+          "ar": 2,
+          "bn": 2,
+          "da": 1,
+          "de": 16,
+          "el": 1,
+          "en": 113,
+          "es": 43,
+          "fi": 2,
+          "fr": 16,
+          "gu": 1,
+          "hi": 8,
+          "hinglish": 15,
+          "id": 1,
+          "it": 2,
+          "ja": 3,
+          "kn": 1,
+          "ko": 1,
+          "ml": 1,
+          "mr": 1,
+          "ne": 1,
+          "nl": 1,
+          "pa": 1,
+          "pl": 2,
+          "pt": 6,
+          "ru": 32,
+          "sv": 1,
+          "ta": 2,
+          "te": 1,
+          "th": 8,
+          "tr": 1,
+          "uk": 14,
+          "ur": 1,
+          "vi": 1,
+          "zh": 3
+        },
+        "records": 25234,
+        "sha256": "8908d6f7a109bfcead36623a87ac7c8edadc0df53eb7b9918cc3e6732a63a16a"
+      },
+      "validation": {
+        "multi_turn": 58,
+        "multi_turn_by_language": {
+          "ar": 1,
+          "bn": 1,
+          "de": 6,
+          "en": 11,
+          "es": 11,
+          "fr": 5,
+          "hi": 1,
+          "hinglish": 1,
+          "ja": 1,
+          "ko": 1,
+          "pt": 2,
+          "ru": 9,
+          "ta": 1,
+          "te": 1,
+          "th": 1,
+          "uk": 4,
+          "zh": 1
+        },
+        "records": 737,
+        "sha256": "3471461b26174a1d6e77ed632f25f4f635c07efaf245eca6cc664bb4df512c53"
+      }
+    }
+  },
+  "production-editorial-oasst2-v2": {
+    "extension": {
+      "additions": {
+        "holdout": {
+          "assistant_turns": 38,
+          "categories": {
+            "oasst2_dialogue": 19
+          },
+          "groups": 19,
+          "groups_by_language": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "it": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt": 1,
+            "ru": 3,
+            "uk": 1,
+            "zh": 1
+          },
+          "languages": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "it": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt": 1,
+            "ru": 3,
+            "uk": 1,
+            "zh": 1
+          },
+          "multi_turn": 19,
+          "multi_turn_by_language": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "it": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt": 1,
+            "ru": 3,
+            "uk": 1,
+            "zh": 1
+          },
+          "records": 19,
+          "sha256": null,
+          "source_language_codes": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "it": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt-BR": 1,
+            "ru": 3,
+            "uk-UA": 1,
+            "zh": 1
+          }
+        },
+        "train": {
+          "assistant_turns": 125,
+          "categories": {
+            "oasst2_dialogue": 60
+          },
+          "groups": 60,
+          "groups_by_language": {
+            "ar": 1,
+            "de": 3,
+            "en": 18,
+            "es": 5,
+            "fi": 2,
+            "fr": 4,
+            "it": 1,
+            "ja": 2,
+            "nl": 1,
+            "pt": 6,
+            "ru": 10,
+            "uk": 6,
+            "zh": 1
+          },
+          "languages": {
+            "ar": 1,
+            "de": 3,
+            "en": 18,
+            "es": 5,
+            "fi": 2,
+            "fr": 4,
+            "it": 1,
+            "ja": 2,
+            "nl": 1,
+            "pt": 6,
+            "ru": 10,
+            "uk": 6,
+            "zh": 1
+          },
+          "multi_turn": 60,
+          "multi_turn_by_language": {
+            "ar": 1,
+            "de": 3,
+            "en": 18,
+            "es": 5,
+            "fi": 2,
+            "fr": 4,
+            "it": 1,
+            "ja": 2,
+            "nl": 1,
+            "pt": 6,
+            "ru": 10,
+            "uk": 6,
+            "zh": 1
+          },
+          "records": 60,
+          "sha256": null,
+          "source_language_codes": {
+            "ar": 1,
+            "de": 3,
+            "en": 18,
+            "es": 5,
+            "fi": 2,
+            "fr": 4,
+            "it": 1,
+            "ja": 2,
+            "nl": 1,
+            "pt-BR": 6,
+            "ru": 10,
+            "uk-UA": 6,
+            "zh": 1
+          }
+        },
+        "validation": {
+          "assistant_turns": 35,
+          "categories": {
+            "oasst2_dialogue": 17
+          },
+          "groups": 17,
+          "groups_by_language": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt": 1,
+            "ru": 3,
+            "uk": 1
+          },
+          "languages": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt": 1,
+            "ru": 3,
+            "uk": 1
+          },
+          "multi_turn": 17,
+          "multi_turn_by_language": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt": 1,
+            "ru": 3,
+            "uk": 1
+          },
+          "records": 17,
+          "sha256": null,
+          "source_language_codes": {
+            "de": 1,
+            "en": 6,
+            "es": 1,
+            "fi": 1,
+            "fr": 1,
+            "ja": 1,
+            "nl": 1,
+            "pt-BR": 1,
+            "ru": 3,
+            "uk-UA": 1
+          }
+        }
+      },
+      "blocked_prompt_keys": 58449,
+      "dataset": "OpenAssistant/oasst2 train",
+      "license": "Apache-2.0",
+      "minimum_tree_timestamp_utc": null,
+      "overlap_filter_counts": {
+        "excluded_overlap_or_date_trees": 9831,
+        "raw_messages": 128575,
+        "raw_trees": 13162,
+        "remaining_messages": 44252,
+        "remaining_trees": 3331,
+        "shared_message_ids": 84323,
+        "shared_tree_ids": 9831,
+        "trees_with_pre_snapshot_or_invalid_date": 12935,
+        "trees_with_shared_message_or_parent": 9831,
+        "trees_with_shared_tree_id": 9831
+      },
+      "overlap_policy": "all_release1_ids",
+      "parent_split_sha256": {
+        "holdout": "36e68d3e71e9933143786d8aa88ceda415c1fd852489243be5c340ebb35c5181",
+        "train": "62912ebdade33da9b6377947cd0e27563d1d614a3004b9356aa6331efbead319",
+        "validation": "647cd9a5f96971800efdbbdc63b90b8c3fff2212f0656d2cefe1b3ff702e7378"
+      },
+      "path_filter_counts": {
+        "accepted_trees": 96,
+        "no_eligible_multiturn_path": 3206,
+        "source_messages": 44252,
+        "source_trees": 3331,
+        "unrepresented_language": 29
+      },
+      "per_language_tree_cap": 250,
+      "prior_dataset_manifests": [
+        "eb7225e104b10158d825c690cd7b6d87666b21cb93080a47f00313d4ec57f04d",
+        "1c2685b17c111ef12b9c6f3b7a1f4c8ae89b21c8af258d2f00a403a075402acf",
+        "837731cddb8fa2c24b3fbe7054e126e2383f9c39b2225d18c38981e871cc3824",
+        "1002e5b7688dbeee64583db06bacafa0d1b7e0ddd86286402cb1a88895422e61",
+        "1c5829933eda897ca1ad65f0f8630d64995723943f2a12323c0ec4ba82d96bda",
+        "289f0088f4dd82f8e43e9fb51b6e5f79e310c4406d45b5ac400ad1a33b27cc89"
+      ],
+      "prior_train_messages": 84437,
+      "prior_train_sha256": "bbfadf5ed1278ba2208c837fdcad865adf65f5df55d80abadab2745db13fcb5e",
+      "prior_train_trees": 9846,
+      "prior_validation_columns_read": [
+        "message_id",
+        "message_tree_id"
+      ],
+      "prior_validation_exclusion_messages": 4401,
+      "prior_validation_exclusion_sha256": "24002597bb13a7edd42d92f773762f25e285f72c31a70449393d0ded1dc7b416",
+      "prior_validation_exclusion_trees": 518,
+      "revision": "179dd21fc55192153d94adb0e0ce8f69e222bf75",
+      "train_file_sha256": "9638227b41b0a4fb69afa5d5c4b52e3fb6abfd56c9870d81bae32c9981e769b1"
+    },
+    "manifest_sha256": "6c2c48ee4010a326dfaeb3825eec2b2073872a23ff6e30ed3381200564be2650",
+    "splits": {
+      "holdout": {
+        "multi_turn": 77,
+        "multi_turn_by_language": {
+          "ar": 1,
+          "de": 7,
+          "en": 17,
+          "es": 12,
+          "fi": 1,
+          "fr": 6,
+          "hi": 1,
+          "hinglish": 1,
+          "it": 2,
+          "ja": 3,
+          "ko": 1,
+          "nl": 1,
+          "pt": 3,
+          "ru": 11,
+          "ta": 1,
+          "th": 1,
+          "tr": 1,
+          "uk": 5,
+          "zh": 2
+        },
+        "records": 756,
+        "sha256": "f407d251346be4978070fcbc8b04f9cffd6719ab3507412be29da9ff4431b9ce"
+      },
+      "train": {
+        "multi_turn": 360,
+        "multi_turn_by_language": {
+          "ar": 3,
+          "bn": 2,
+          "da": 1,
+          "de": 19,
+          "el": 1,
+          "en": 131,
+          "es": 48,
+          "fi": 4,
+          "fr": 20,
+          "gu": 1,
+          "hi": 8,
+          "hinglish": 15,
+          "id": 1,
+          "it": 3,
+          "ja": 5,
+          "kn": 1,
+          "ko": 1,
+          "ml": 1,
+          "mr": 1,
+          "ne": 1,
+          "nl": 2,
+          "pa": 1,
+          "pl": 2,
+          "pt": 12,
+          "ru": 37,
+          "sv": 1,
+          "ta": 2,
+          "te": 1,
+          "th": 8,
+          "tr": 1,
+          "uk": 20,
+          "ur": 1,
+          "vi": 1,
+          "zh": 4
+        },
+        "records": 25289,
+        "sha256": "13206a6b01d5b944ba165020c7aadce04f64e57b6f4098013bf61ef438c38ae1"
+      },
+      "validation": {
+        "multi_turn": 74,
+        "multi_turn_by_language": {
+          "ar": 1,
+          "bn": 1,
+          "de": 7,
+          "en": 17,
+          "es": 12,
+          "fi": 1,
+          "fr": 6,
+          "hi": 1,
+          "hinglish": 1,
+          "ja": 2,
+          "ko": 1,
+          "nl": 1,
+          "pt": 3,
+          "ru": 11,
+          "ta": 1,
+          "te": 1,
+          "th": 1,
+          "uk": 5,
+          "zh": 1
+        },
+        "records": 753,
+        "sha256": "20004f65d76b984f9303c1d6c62768f9087d5bd6ab0d0f7547eeef39a06ca037"
+      }
+    }
+  }
+}
