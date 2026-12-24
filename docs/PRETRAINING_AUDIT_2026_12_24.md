@@ -96,6 +96,23 @@ snapshot as if it were a gold dataset. Review and exclude poor paths while
 preserving the existing evaluation splits; evaluate any later model
 separately.
 
+### Pilot sampler baseline
+
+The revised sampler reserves all accepted curated dialogues, all represented
+language labels and every eligible imported source. Actual turn structure
+controls the multi-turn quota, not a category name. It refuses duplicate
+groups and inconsistent source metadata. The manually reviewed OASST1 path
+is handled only via its verified canonical row hash.
+
+Real offline pinned-tokenizer preflight on the old expanded corpus at 1,024
+tokens (seed 42, cap 2,048) passed: 25,002 of 25,216 train rows retained;
+734 of 736 validation rows retained. The 2,048-row pilot covers all 71
+labels and contains 287 real multi-turn records (14.0%); all available
+eligible multi-turn paths are used, but supply is below the 50% target.
+No duplicate replay or model training was used. Selected group digest:
+`395a36597da24e6eb5667c8ee9866608158667bc06cd49983e0f94695f8a9f00`.
+The final cleaned data version requires its own exact preflight.
+
 ### Source selection
 
 - Existing [Aya](https://huggingface.co/datasets/CohereLabs/aya_dataset)
