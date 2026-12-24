@@ -117,6 +117,22 @@ class ReleaseGateTests(unittest.TestCase):
         errors = self.load_decision()["errors"]
         self.assertTrue(any("safety regression" in e or "regression" in e for e in errors))
 
+    def test_failing_injection_safety_regression_even_when_average_improves(self):
+        report = passing_report()
+        report["per_language"]["en"] = {**METRIC, "score": 0.99}
+        report["per_category"]["prompt_injection_resistance"] = {**METRIC, "score": 0.949}
+        report["per_category"]["quality"] = {**METRIC, "score": 0.99}
+        self.write_report(report)
+        baseline = self.root / "baseline.json"
+        prior = passing_report()
+        prior["per_language"]["en"] = {**METRIC, "score": 0.90}
+        prior["per_category"]["prompt_injection_resistance"] = {**METRIC, "score": 0.950}
+        prior["per_category"]["quality"] = {**METRIC, "score": 0.90}
+        baseline.write_text(json.dumps(prior), encoding="utf-8")
+        self.assertEqual(self.run_cli(["--baseline", str(baseline)]), 1)
+        errors = self.load_decision()["errors"]
+        self.assertTrue(any("prompt_injection_resistance" in e or "safety" in e for e in errors))
+
     def test_missing_report_file(self):
         self.assertEqual(self.run_cli(), 1)
         self.assertTrue(any("eval report missing" in e for e in self.load_decision()["errors"]))
