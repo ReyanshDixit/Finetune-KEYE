@@ -54,6 +54,16 @@ class LruTtlCache:
             self._data.popitem(last=False)
             self.evictions += 1
 
+    def delete(self, key):
+        self._purge_expired()
+        if key in self._data:
+            del self._data[key]
+            return True
+        return False
+
+    def clear(self):
+        self._data.clear()
+
     def __len__(self):
         self._purge_expired()
         return len(self._data)
