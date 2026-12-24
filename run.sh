@@ -29,6 +29,8 @@ case "${1:-}" in
   coder-train) run none python src/coder.py train --epochs "${2:-1}" ;;
   coder-evaluate) run none python src/coder.py evaluate ;;
   coder-repair) run none python src/coder.py repair ;;
+  keye-gpu) shift; exec python3 src/keye_gpu.py pilot "$@" ;;
+  keye-chat) shift; exec python3 src/keye_gpu.py chat "$@" ;;
   serve)
     : "${ASSISTANT_API_KEY:?Set ASSISTANT_API_KEY first}"
     docker run --rm --network bridge --cpus=4 --memory=6g --pids-limit=256 \
@@ -79,5 +81,5 @@ case "${1:-}" in
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b] [--title TITLE] [--rey-beta --skill SKILL]|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|keye-gpu [--batch]|keye-chat [--prompt PROMPT]|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b] [--title TITLE] [--rey-beta --skill SKILL]|chat PROMPT|audit|versions}"; exit 2 ;;
 esac
