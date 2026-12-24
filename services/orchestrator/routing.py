@@ -44,6 +44,7 @@ class ModelRouter:
                 "to_route": "fallback",
                 "task": task,
                 "error_type": type(exc).__name__,
+                "reason": "primary_model_failed",
             }
             self.fallback_events.append(event)
             self.logger.warning("routing_fallback %s", json.dumps(event, sort_keys=True))

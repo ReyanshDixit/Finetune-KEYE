@@ -1,0 +1,77 @@
+{
+  "cache": {
+    "embedding_hits": 64,
+    "embedding_misses": 26,
+    "hits": 122,
+    "misses": 48,
+    "prefix_hits": 39,
+    "prefix_misses": 1,
+    "response_hits": 19,
+    "response_misses": 21
+  },
+  "cached_tokens": 0,
+  "completion_tokens": 3,
+  "compression_ratio": 0.03125,
+  "error_rate": 0.0,
+  "hard_budget_formula": "model_context_window - max_output_tokens - safety_margin",
+  "long_conversation_budget": {
+    "budget_never_exceeded": true,
+    "final_token_breakdown": {
+      "cached_tokens": 9,
+      "completion_tokens": 3,
+      "compressed_turns": 0,
+      "compression_ratio": 1.0,
+      "dropped_turns": 1,
+      "hard_budget": 66,
+      "prompt_tokens": 64,
+      "retrieval_tokens": 0
+    },
+    "hard_budget": 66,
+    "max_output_tokens": 16,
+    "max_prompt_tokens_observed": 64,
+    "mid_sentence_truncations": 0,
+    "model_context_window": 90,
+    "safety_margin": 8,
+    "turns": 55
+  },
+  "mode": "fake",
+  "notes": {
+    "gpu_kv_cache_measured": false,
+    "provider": "fake-model",
+    "token_counter": "whitespace"
+  },
+  "offline": true,
+  "p50_latency_ms": 0.22893899999587575,
+  "p95_latency_ms": 0.783888000000843,
+  "prompt_tokens": 35,
+  "retrieval_heavy_chat": {
+    "cached_tokens": 0,
+    "completion_tokens": 3,
+    "compression_ratio": 0.03125,
+    "hard_budget": 232,
+    "latency_ms": 1.25973300001192,
+    "max_output_tokens": 16,
+    "model_context_window": 256,
+    "prompt_tokens": 35,
+    "raw_retrieval_tokens": 416,
+    "retrieval_token_cap": 24,
+    "retrieval_tokens": 13,
+    "safety_margin": 8,
+    "uncompressed_snippets_in_prompt": false
+  },
+  "retrieval_tokens": 13,
+  "samples": 40,
+  "short_chat": {
+    "assembled_prompt_tokens": 18,
+    "cached_tokens": 0,
+    "completion_tokens": 3,
+    "compression_ratio": 1.0,
+    "hard_budget": 464,
+    "latency_ms": 0.6910679999805325,
+    "max_output_tokens": 32,
+    "model_context_window": 512,
+    "prompt_tokens": 18,
+    "retrieval_tokens": 0,
+    "safety_margin": 16
+  }
+}
