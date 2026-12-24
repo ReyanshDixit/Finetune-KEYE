@@ -119,3 +119,17 @@ it('clears tool status on abort and a cut-off stream; retry replaces the same tu
   expect(screen.getAllByRole('article', { name: 'Rey message' })).toHaveLength(1);
   expect(response().getAllByText('Hello 世界')).toHaveLength(1);
 });
+
+it('does not mark text complete when a known delta is malformed before completion', async () => {
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await setup(res => res.end(wire(start) + wire(delta) +
+    wire({ event: 'message.delta', data: { message_id: 'm', delta: 9 } }) +
+    wire({ event: 'message.delta', data: { message_id: 'm', delta: 'untrusted tail' } }) + wire(completed)));
+  send('Validate response');
+  await response().findByText('Response cut off');
+  expect(response().getByText('Hello 世界')).toBeTruthy();
+  expect(response().queryByText(/untrusted tail/)).toBeNull();
+  expect(response().queryByText('Complete')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Retry' }).disabled).toBe(false);
+  expect(warning).toHaveBeenCalledTimes(1);
+});
