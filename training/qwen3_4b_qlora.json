@@ -1,0 +1,27 @@
+{
+  "base_model": "Qwen/Qwen3-4B-Instruct-2507",
+  "base_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "quantization": {
+    "load_in_4bit": true,
+    "quant_type": "nf4",
+    "compute_dtype": "bf16",
+    "double_quant": true
+  },
+  "lora": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05,
+    "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"]
+  },
+  "seed": 42,
+  "resume_from_checkpoint": "auto",
+  "min_vram_gb": 16.0,
+  "assistant_only_loss": true,
+  "include_closing_tokens": true,
+  "promotion_mode": "manual",
+  "output_dir": "runs/qwen3-4b-qlora",
+  "dataset_path": "data/phase1/train.jsonl",
+  "max_length": 2048,
+  "learning_rate": 0.0002,
+  "epochs": 1
+}
