@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from privacy import PRIVACY_REFUSAL, findings, privacy_request
 from prompt_guard import reserved_markers, suspicious_request, REFUSAL
 from prompt_system import CONTROL, validate_text, tokenize_runtime, decode_generated
 
@@ -55,6 +56,7 @@ def load_models(device, *, local_bases=None):
 def generate(models,mode,prompt,maximum=64):
     import torch
     prompt=validate_prompt(prompt)
+    if privacy_request(prompt):return PRIVACY_REFUSAL
     if suspicious_request(prompt):return REFUSAL
     if mode not in MODES or type(maximum) is not int or not 1<=maximum<=128:
         raise ValueError("Invalid generation mode or token limit")
@@ -66,5 +68,7 @@ def generate(models,mode,prompt,maximum=64):
                              max_time=25,pad_token_id=tok.pad_token_id,use_cache=True)
     text,_reason=decode_generated(tok,output[0,inputs["input_ids"].shape[1]:],model.generation_config.eos_token_id)
     if not text or CONTROL.search(text) or reserved_markers(text):
+        raise RuntimeError("No usable response")
+    if any(label in {"secret", "ssn", "payment_card", "email"} for label in findings(text)):
         raise RuntimeError("No usable response")
     return text

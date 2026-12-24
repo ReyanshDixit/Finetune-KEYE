@@ -33,3 +33,5 @@ class SafetyDatasetTests(unittest.TestCase):
             self.assertIn(needle, text)
         manifest = json.loads((DIR / "manifest.json").read_text())
         self.assertGreaterEqual(manifest["splits"]["train"]["records"], 40)
+        self.assertGreaterEqual(manifest["splits"]["validation"]["records"], 12)
+        self.assertGreaterEqual(manifest["splits"]["holdout"]["records"], 12)

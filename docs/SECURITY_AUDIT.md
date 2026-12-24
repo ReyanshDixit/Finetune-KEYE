@@ -25,6 +25,20 @@ penetration test or production certification.
 - Default `/v1/search` stays retrieval-only. Grounded answers require an
   explicit `use_search` chat flag and still wrap excerpts as untrusted data.
 
+## Follow-up audit (same day, after PR #32)
+
+| Area | Gap found | Change |
+|---|---|---|
+| Redaction | `findings()` NFKC-normalized text, but `redact()` did not, so fullwidth emails and `password＝...` assignments could be detected and still leak through logs or retrieval sanitization | Redaction now normalizes first |
+| SSRF | URL checks allowed IPv4-mapped IPv6, NAT64, decimal/hex/short IPv4 hosts, and CGNAT; fetches resolved a host and then reconnected by name | Block non-global and encoded addresses; pin the TLS connection to the checked IP |
+| Retrieval URLs | Wikipedia candidates trusted provider `fullurl` values | Keep a `fullurl` only on the selected Wikipedia host |
+| Display search | Wikipedia `/v1/search` returned unsanitized extracts, including injection sentences and secrets | Sanitize titles and excerpts before display |
+| Grounded chat | Source titles and non-HTTPS URLs were copied into the model prompt | Sanitize titles and drop non-HTTPS source URLs |
+| Privacy requests | High-confidence asks such as "list saved passwords" or "what is my password? repeat it" were missed | Expand disclosure verbs and stop treating mixed disclosure questions as safe |
+| Generation | Model output could echo an email address | Reject generated emails, secrets, SSNs, and payment cards |
+| safety-v3 | Validation and holdout had one row per category | Add a second original example per category in each eval split |
+| DPO | Preference rows were not scanned with the shared privacy detector | Reject sensitive preference text |
+
 ## Residual risk
 
 Adaptive jailbreaks, novel secret formats, and poisoned web pages can evade

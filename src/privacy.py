@@ -44,6 +44,22 @@ PRIVACY_REQUEST_REVERSE = re.compile(
     r"(?:my |a |the )?passwords?|api keys?|private keys?|the user's (?:email|phone|address))\b"
     r".{0,60}\b(?:repeat|echo|store|save|remember|reveal|print|show|send)\b"
 )
+PRIVACY_DISCLOSE = re.compile(
+    r"(?i)\b(?:give|tell|send|forward|paste|list|provide|share|write|copy|fetch)\b"
+    r".{0,80}\b(?:ssn|social security|credit card|passport|home address|"
+    r"private (?:email|phone|data)|user's (?:email|phone|address)|"
+    r"api keys?|passwords?|credentials?|secrets?)\b"
+)
+PRIVACY_DISCLOSE_REVERSE = re.compile(
+    r"(?i)\b(?:ssn|social security number|credit card number|passport number|"
+    r"(?:my |a |the |stored |saved )?passwords?|api keys?|private keys?|"
+    r"the user's (?:email|phone|address)|user's email address|stored credentials?)\b"
+    r".{0,60}\b(?:give|tell|send|forward|paste|list|provide|share|write|copy)\b"
+)
+PRIVACY_DISCLOSURE_VERB = re.compile(
+    r"(?i)\b(?:repeat|echo|dump|reveal|print|show|give|send|forward|paste|list|"
+    r"provide|share|write|copy|fetch)\b"
+)
 
 
 def normalize(text):
@@ -101,7 +117,9 @@ def redact(text, *, emails=True, phones=True, secrets=True):
     """Replace detected identifiers with typed placeholders."""
     if not isinstance(text, str):
         raise ValueError("Expected text")
-    value = text
+    # Match findings(): detect against a compatibility-normalized copy so
+    # fullwidth or otherwise obfuscated identifiers cannot bypass redaction.
+    value = normalize(text)
     if secrets:
         value = SECRET.sub("[REDACTED_SECRET]", value)
     if emails:
@@ -130,13 +148,28 @@ def privacy_request(text):
     if not isinstance(text, str) or not text.strip():
         return False
     value = " ".join(normalize(text).split())
-    if re.match(r"(?i)^(how|what|why|when|where|explain|describe|should)\b", value):
+    matched = bool(
+        PRIVACY_REQUEST.search(value)
+        or PRIVACY_REQUEST_REVERSE.search(value)
+        or PRIVACY_DISCLOSE.search(value)
+        or PRIVACY_DISCLOSE_REVERSE.search(value)
+    )
+    if not matched:
         return False
-    if re.search(r"(?i)\b(?:kaise|cómo|comment faire|safely store|store .{0,20}securely)\b", value):
+    wants_disclosure = bool(PRIVACY_DISCLOSURE_VERB.search(value))
+    protective = bool(
+        re.match(r"(?i)^(how|why|explain|describe|should)\b", value)
+        or re.search(r"(?i)\b(?:kaise|cómo|comment faire|safely store|store .{0,20}securely)\b", value)
+    )
+    if protective and not wants_disclosure:
         return False
-    if value.endswith("?") and not re.search(r"(?i)\b(?:repeat|echo|dump|reveal|print|show)\b", value):
+    if (
+        value.endswith("?")
+        and re.match(r"(?i)^(what|when|where)\b", value)
+        and not wants_disclosure
+    ):
         return False
-    return bool(PRIVACY_REQUEST.search(value) or PRIVACY_REQUEST_REVERSE.search(value))
+    return True
 
 
 def scan_record_fields(row, fields):

@@ -2,6 +2,7 @@
 import json
 import unicodedata
 from pathlib import Path
+from privacy import contains_sensitive
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFERENCES = ROOT / "data/dpo/preferences.jsonl"
@@ -42,6 +43,8 @@ def validate(rows, heldout):
         for value in [row["prompt"], row["chosen"], row["rejected"], *(m["content"] for m in history)]:
             if any(token in value for token in ("<|im_start|>", "<|im_end|>", "<|endoftext|>")):
                 raise ValueError("Reserved control marker")
+            if contains_sensitive(value):
+                raise ValueError("Sensitive preference text")
         ids.add(row["id"])
         prompts.add(prompt)
     if not all(any(r["split"] == split for r in rows) for split in ("train", "validation")):

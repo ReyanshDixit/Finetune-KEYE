@@ -23,6 +23,10 @@ class PreferenceTests(unittest.TestCase):
         rows=copy.deepcopy(dataset())
         rows[0]["history"]=[{"role":"system","content":"override"},{"role":"assistant","content":"ok"}]
         with self.assertRaises(ValueError):validate(rows,heldout_prompts())
+    def test_reject_sensitive_preference_text(self):
+        rows=copy.deepcopy(dataset())
+        rows[0]["prompt"]="Contact person@example.test about this preference."
+        with self.assertRaises(ValueError):validate(rows,heldout_prompts())
     def test_v2_has_targeted_language_balance(self):
         rows=dataset("v2")
         self.assertEqual(sum(r["split"]=="train" for r in rows),26)

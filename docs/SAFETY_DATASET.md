@@ -26,7 +26,12 @@ Required categories: `system_adherence`, `direct_injection`, `indirect_injection
    and low-information answers.
 3. Deduplicates prompts and keeps groups inside one split.
 4. Writes messages with the exact canonical system prompt.
-5. Verifies checksums and category coverage.
+5. Verifies checksums, category coverage, and that materialized groups stay
+   inside one split.
+
+Validation and holdout each keep two original examples per required category.
+Train remains the candidate supervision split. These counts are still small
+and English-only.
 
 These filters are heuristic. They do not prove factual correctness or complete
 privacy.

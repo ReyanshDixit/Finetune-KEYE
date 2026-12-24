@@ -54,6 +54,7 @@ def load_selected(mode, *, beta=False, skill="auto"):
 
 def respond(bundle,prompt,mode,history):
     validate_text(prompt,2000)
+    if privacy_request(prompt):return PRIVACY_REFUSAL,"stop"
     if suspicious_request(prompt):return REFUSAL,"stop"
     if mode==OLLAMA_MODE:
         shown,dropped=bundle.generate_for_display(prompt,history.messages())

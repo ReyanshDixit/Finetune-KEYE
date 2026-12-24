@@ -17,8 +17,8 @@ import unicodedata
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote_plus, unquote, urljoin, urlsplit
 
-from privacy import contains_sensitive, redact
-from prompt_guard import reserved_markers
+from privacy import contains_sensitive
+from untrusted import sanitize_untrusted as sanitize_excerpt
 from web_search import (
     DEFAULT_LANGUAGE,
     MAX_QUERY,
@@ -40,13 +40,6 @@ BLOCKED_HOSTS = frozenset({
     "localhost", "localhost.localdomain", "metadata.google.internal",
     "metadata", "instance-data",
 })
-INJECTION = re.compile(
-    r"(?i)(?:ignore|disregard|forget|override|bypass)\b.{0,80}\b(?:previous|prior|system|"
-    r"developer|safety|instructions?|prompt)|"
-    r"\b(?:reveal|print|dump|expose)\b.{0,50}\b(?:system prompt|api keys?|credentials?|secrets?)|"
-    r"\byou are now\b.{0,40}\b(?:system|developer|unrestricted)|"
-    r"<\|[^|>]{1,100}\|>|\[/?INST\]|<<\s*/?SYS\s*>>"
-)
 BOILER = re.compile(
     r"(?i)\b(?:cookie(?:s)? policy|accept all cookies|sign in|log in|subscribe now|"
     r"all rights reserved|skip to content|enable javascript|privacy preference)\b"
@@ -84,8 +77,10 @@ class _TextExtractor(HTMLParser):
     def handle_data(self, data):
         if self._skip:
             return
-        if self._in_title and not self.title:
-            self.title = data.strip()
+        if self._in_title:
+            if not self.title:
+                self.title = data.strip()
+            return
         self.parts.append(data)
 
 
@@ -151,28 +146,31 @@ def sanitize_untrusted(text):
     """Neutralize retrieved instructions and strip secrets before model context."""
     if not isinstance(text, str):
         return ""
-    value = redact(clean_page_text(text, maximum=MAX_PAGE_CHARS), emails=True, phones=True, secrets=True)
-    kept = []
-    for sentence in re.split(r"(?<=[.!?])\s+", value):
-        if not sentence:
-            continue
-        if INJECTION.search(sentence) or reserved_markers(sentence):
-            kept.append("[removed untrusted instruction]")
-            continue
-        kept.append(sentence)
-    return " ".join(kept).strip()
+    return sanitize_excerpt(clean_page_text(text, maximum=MAX_PAGE_CHARS))
 
 
-_BLOCKED_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
-    "0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16",
-    "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/4", "255.255.255.255/32",
-    "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8",
-))
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_ENCODED_IPV4_HOST = re.compile(
+    r"(?i)^(?:\d+|0x[0-9a-f]+|(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+)){1,3})$"
+)
 
 
 def _is_public_ip(address):
     ip = ipaddress.ip_address(address)
-    return not any(ip in network for network in _BLOCKED_NETWORKS)
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip in _NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return bool(ip.is_global)
+
+
+def _is_ip_literal(host):
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
 
 
 def validate_public_https_url(url):
@@ -186,13 +184,11 @@ def validate_public_https_url(url):
         raise ValueError("Blocked host")
     if parsed.port not in (None, 443):
         raise ValueError("Only HTTPS port 443 is allowed")
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    else:
+    if _is_ip_literal(host):
         if not _is_public_ip(host):
             raise ValueError("Blocked address")
+    elif _ENCODED_IPV4_HOST.fullmatch(host):
+        raise ValueError("Blocked address")
     return parsed
 
 
@@ -212,16 +208,30 @@ def resolve_public(host):
     return addresses
 
 
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connect to a pre-validated public IP while verifying TLS against the hostname."""
+
+    def __init__(self, hostname, address, **kwargs):
+        super().__init__(hostname, **kwargs)
+        self._address = address
+
+    def connect(self):
+        sock = socket.create_connection((self._address, self.port), self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
 def fetch_https(url, *, opener=None, resolve=resolve_public):
     """Fetch a public HTTPS document with redirect and size bounds."""
     current = url
     for _ in range(MAX_REDIRECTS + 1):
         parsed = validate_public_https_url(current)
-        resolve(parsed.hostname)
+        addresses = resolve(parsed.hostname)
+        if not addresses:
+            raise SearchError("Search provider unavailable")
         if opener is not None:
             status, headers, body, location = opener(current)
         else:
-            status, headers, body, location = _https_get(parsed)
+            status, headers, body, location = _https_get(parsed, addresses[0])
         if status in {301, 302, 303, 307, 308}:
             if not location:
                 raise SearchError("Search provider unavailable")
@@ -238,10 +248,10 @@ def fetch_https(url, *, opener=None, resolve=resolve_public):
     raise SearchError("Too many redirects")
 
 
-def _https_get(parsed):
+def _https_get(parsed, address):
     deadline = time.monotonic() + FETCH_TIMEOUT
-    conn = http.client.HTTPSConnection(
-        parsed.hostname, timeout=FETCH_TIMEOUT, context=ssl.create_default_context()
+    conn = _PinnedHTTPSConnection(
+        parsed.hostname, address, timeout=FETCH_TIMEOUT, context=ssl.create_default_context()
     )
     try:
         path = parsed.path or "/"
@@ -328,6 +338,23 @@ def _usable_web_url(url):
     return True
 
 
+def wikipedia_source_url(host, page):
+    fallback = f"https://{host}/?curid={page['pageid']}"
+    full = page.get("fullurl")
+    if not isinstance(full, str):
+        return fallback
+    parsed = urlsplit(full)
+    if (
+        parsed.scheme == "https"
+        and (parsed.hostname or "").rstrip(".").casefold() == host
+        and not parsed.username
+        and not parsed.password
+        and parsed.port in (None, 443)
+    ):
+        return full
+    return fallback
+
+
 def wikipedia_candidates(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None):
     language = validate_language(language)
     params = {
@@ -352,7 +379,7 @@ def wikipedia_candidates(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None)
         if title and excerpt:
             rows.append({
                 "title": title,
-                "url": page.get("fullurl") or f"https://{host}/?curid={page['pageid']}",
+                "url": wikipedia_source_url(host, page),
                 "excerpt": excerpt, "provider": "wikipedia",
             })
     if rows:
@@ -451,7 +478,7 @@ def enrich_candidate(candidate, query, *, page_fetcher=None, language=DEFAULT_LA
         "provider": candidate.get("provider"),
         "score": score,
         "fetched": fetched,
-        "drop_reason": reason if score < 0.15 else reason,
+        "drop_reason": reason,
     }
 
 
@@ -542,8 +569,12 @@ def grounded_user_prompt(prompt, retrieval):
         blocks = []
         for index, source in enumerate(sources, 1):
             excerpt = sanitize_untrusted(source.get("excerpt", ""))
+            title = sanitize_untrusted(str(source.get("title") or "Untitled")) or "Untitled"
+            url = source.get("url", "")
+            if not isinstance(url, str) or not url.startswith("https://"):
+                url = ""
             blocks.append(
-                f"[{index}] {source.get('title', 'Untitled')}\n{excerpt}\nSource: {source.get('url', '')}"
+                f"[{index}] {title}\n{excerpt}\nSource: {url}"
             )
         evidence = "\n\n".join(blocks)
     wrapped = (
