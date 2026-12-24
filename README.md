@@ -16,22 +16,32 @@ The current candidate plan uses Qwen3-4B-Instruct-2507 with a shared
 [language-neutral prompt and bounded conversation history](docs/RUNTIME_PROMPT_SYSTEM.md),
 a [71-label multilingual dataset](docs/PRODUCTION_DATA.md), and an
 [optional reviewed OASST1 multi-turn extension](docs/OASST1_MULTITURN_EXTENSION.md).
-The expanded frozen dataset has 25,216 training records (287 multi-turn
-dialogues), 736 validation and 737 holdout records. These are data counts,
-not verified model fluency in those languages. The exact
-[1,024-token preflight](docs/QWEN3_4B_PREFLIGHT.md) retains 25,002 training
-and 734 validation records. The 4B QLoRA run requires a compatible free
-CUDA GPU; it has **not** been run. See the
+The latest [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md)
+reconciles the editorial pass with the frozen OASST1 expansion and filters
+new [OASST2 paths](docs/OASST2_MULTITURN_EXTENSION.md). The reviewed local
+candidate has 25,248 training records (319 multi-turn dialogues), 753
+validation and 756 holdout records. Only 34 of the 71 language labels have
+multi-turn training coverage. Previous evaluation rows are preserved;
+new appended evaluation data is exploratory, not gold. These are data
+counts, not verified model fluency. The latest exact [1,024-token preflight](docs/PRETRAINING_AUDIT_2026_12_24.md)
+retains 25,034 training and 751 validation records and selects a 2,048-row
+pilot with all 319 available multi-turn dialogues across all 71 overall
+language labels. The older [preflight](docs/QWEN3_4B_PREFLIGHT.md) remains
+recorded for comparison. The 4B QLoRA
+run requires a compatible free CUDA GPU and explicit authorization; it has
+**not** been run. See the
 [training and independent evaluation instructions](docs/QWEN3_4B_QLORA.md).
 
 Test the existing quantized 4B package locally without changing the default:
 
 ```bash
 ./run.sh interactive --model qwen3-4b
-python3 src/train_qwen3_4b.py check-data --data .cache/datasets/production-multilingual-oasst
+python3 src/train_qwen3_4b.py check-data --data .cache/datasets/production-editorial-oasst2-reviewed-v1
 ```
 
 The second command requires the generated, checksum-verified local data.
+Use the [read-only VS Code comparison task](docs/DATASET_COMPARISON.md)
+to compare the frozen baseline and reviewed candidate without loading a model.
 The [baseline dialogue report](docs/PRODUCTION_DIALOGUE_BASELINE_RESULTS.md)
 records incorrect language matching, truncation and formatting failures.
 There is no production model promotion or public deployment. Per-language
