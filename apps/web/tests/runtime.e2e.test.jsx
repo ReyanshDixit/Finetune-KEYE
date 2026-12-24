@@ -73,3 +73,49 @@ it('does not present empty or non-stop completion as a successful blank bubble',
   reply = res => res.end(wire(start) + wire(delta) + wire({ event: 'message.completed', data: { message_id: 'm', finish_reason: 'interrupted' } }));
   fireEvent.click(screen.getByRole('button', { name: 'Retry' })); await response().findByText('Response cut off'); expect(response().getByText('Hello 世界')).toBeTruthy();
 });
+
+const tool = (name, state) => ({ event: 'tool.status', data: { name, state } });
+
+it('shows active contracted tool states, renders named and URL-only citations, and releases a terminal stream', async () => {
+  let pending, closed = false;
+  await setup(res => {
+    pending = res; res.on('close', () => { closed = true; });
+    res.write(wire(start) + wire(tool('retrieval', 'started')) + wire(tool('web_search', 'started')));
+  });
+  send('Search for sources');
+  await response().findByText('Searching the web…');
+  expect(screen.getByRole('status', { name: 'Chat announcements' }).textContent).toContain('Searching the web');
+  pending.write(wire(tool('web_fetch', 'started')));
+  await response().findByText('Reading source…');
+  pending.write(wire(tool('web_fetch', 'completed')) + wire(tool('web_search', 'completed')));
+  await response().findByText('Reading sources…');
+  pending.write(wire(tool('retrieval', 'completed')) + wire(tool('unknown_tool', 'started')) +
+    wire({ event: 'message.delta', data: { message_id: 'm', delta: 'A result [Source: Python](https://docs.python.org/). Sources:' } }));
+  await response().findByText(/A result/);
+  expect(response().queryByText(/Reading source|Searching the web/)).toBeNull();
+  pending.write(wire({ event: 'message.delta', data: { message_id: 'm', delta: 'https://example.com/reference(retrieved2026-12-24T00:00:00Z).' } }) +
+    wire(usage) + wire(completed));
+  await response().findByRole('link', { name: /Source: Python https:\/\/docs.python.org\// });
+  const sources = response().getByRole('region', { name: 'Response sources' });
+  expect(within(sources).getByRole('link', { name: /example.com https:\/\/example.com\/reference/ }).getAttribute('href')).toBe('https://example.com/reference');
+  expect(response().getByText('10 input · 3 output')).toBeTruthy();
+  await waitFor(() => expect(closed).toBe(true));
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Retry' }).disabled).toBe(false);
+});
+
+it('clears tool status on abort and a cut-off stream; retry replaces the same turn', async () => {
+  let pending;
+  await setup(res => { pending = res; res.write(wire(start) + wire(tool('web_search', 'started')) + wire(delta)); });
+  send('Search'); await response().findByText('Searching the web…');
+  await response().findByText('Hello 世界');
+  pending.end(); await response().findByText('Response cut off');
+  expect(response().queryByText('Searching the web…')).toBeNull();
+  reply = res => { pending = res; res.write(wire(start) + wire(tool('web_fetch', 'started')) + wire(delta)); };
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await response().findByText('Reading source…'); await response().findByText('Hello 世界');
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' })); await response().findByText('Stopped');
+  expect(response().queryByText('Reading source…')).toBeNull();
+  expect(screen.getAllByRole('article', { name: 'Rey message' })).toHaveLength(1);
+  expect(response().getAllByText('Hello 世界')).toHaveLength(1);
+});

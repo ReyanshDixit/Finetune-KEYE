@@ -24,8 +24,25 @@ it('keeps code fences and ragged table-like text intact', () => {
 
 it('styles only explicit safe source links and never fabricates a citation', () => {
   render(<MarkdownMessage text={'[Source: Python](https://docs.python.org/) [1](https://example.com/) [ordinary](https://example.org/) [2](javascript:alert%281%29)'} />);
-  expect(screen.getByRole('link', { name: 'Source: Python' }).className).toBe('citation');
-  expect(screen.getByRole('link', { name: '1' }).className).toBe('citation');
+  expect(screen.getByRole('link', { name: 'Source: Python https://docs.python.org/' }).className).toBe('citation');
+  expect(screen.getByRole('link', { name: '1 https://example.com/' }).className).toBe('citation');
   expect(screen.getByRole('link', { name: 'ordinary' }).className).not.toContain('citation');
   expect(screen.getByText('2').getAttribute('href')).toBeNull();
+});
+
+it('renders actual runtime source suffixes, including missing boundary whitespace, without inventing titles', () => {
+  render(<MarkdownMessage text={'Answer. Sources:https://example.com/one (retrieved 2026-12-24T00:00:00Z); https://example.com/two(retrieved2026-12-24T00:00:00Z).'} />);
+  expect(screen.getByText('Answer.')).toBeTruthy();
+  const sources = screen.getByRole('region', { name: 'Response sources' });
+  const links = within(sources).getAllByRole('link');
+  expect(links.map(link => link.getAttribute('href'))).toEqual(['https://example.com/one', 'https://example.com/two']);
+  expect(links[0]?.textContent).toContain('example.com');
+  expect(links[0]?.getAttribute('title')).toBe('Retrieved 2026-12-24T00:00:00Z');
+  expect(links[0]?.getAttribute('rel')).toBe('noopener noreferrer');
+});
+
+it('does not strip ambiguous, malformed, or unsafe source text', () => {
+  render(<MarkdownMessage text={'Answer. Sources: https://user:secret@example.com/one (retrieved 2026-12-24T00:00:00Z).'} />);
+  expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
+  expect(screen.getByText(/Answer.*Sources:/)).toBeTruthy();
 });

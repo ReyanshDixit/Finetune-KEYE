@@ -56,8 +56,13 @@ h1{font-size:16px;margin:0;font-weight:600;overflow:hidden;text-overflow:ellipsi
 .message-content blockquote{margin:10px 0;padding:0 12px;border-left:1px solid #b8b8b8;color:var(--muted)}
 .message-content hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .message-content a{color:#245f50;text-decoration:underline;text-underline-offset:2px}
-.message-content a.citation{display:inline-block;max-width:100%;border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:12px;background:var(--subtle);text-decoration:none}
+.message-content a.citation{display:inline-flex;flex-direction:column;max-width:100%;min-width:0;vertical-align:middle;border:1px solid var(--line);border-radius:4px;padding:4px 7px;font-size:12px;line-height:1.4;background:var(--subtle);text-decoration:none;overflow-wrap:anywhere}
 .message-content a.citation:hover{text-decoration:underline}
+.citation-title{font-weight:500}
+.citation-url{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.source-list{display:flex;flex-wrap:wrap;gap:6px}
+.message-content .sources h3{font-size:12px;margin:10px 0 6px;color:var(--muted)}
+.tool-status{color:var(--muted);font-size:12px;line-height:1.5}
 .message-content code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:#f1f1f0;border-radius:3px;padding:2px 4px}
 .table-scroll{max-width:100%;overflow-x:auto;margin:12px 0}
 .table-scroll:focus-visible{outline-offset:-3px}

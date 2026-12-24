@@ -10,8 +10,8 @@ export class TransportError extends Error {
 }
 
 // Use a same-origin path; the development server proxies only this route to loopback.
-export function createRuntimeTransport(endpoint = '/v1/chat/stream'): ChatTransport {
-  return { label: 'Runtime · local endpoint', async *stream(messages, signal) {
+export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint'): ChatTransport {
+  return { label, async *stream(messages, signal) {
     let response: Response;
     try {
       response = await fetch(endpoint, {
@@ -53,4 +53,5 @@ export function createMockTransport(scenario: Scenario | (() => Scenario) = 'suc
     return mockFrames(typeof scenario === 'function' ? scenario() : scenario, signal, interval);
   } };
 }
-export const runtimeTransport = createRuntimeTransport();
+export const runtimeTransport = createRuntimeTransport('/v1/chat/stream',
+  import.meta.env.DEV && import.meta.env.MODE === 'fixture' ? 'Fixture preview · no model calls' : 'Runtime · local endpoint');
