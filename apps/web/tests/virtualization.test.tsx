@@ -36,7 +36,7 @@ it('keeps an accessible full transcript available and restores an older reading 
   }
   expect(container.querySelector('.virtual-list')).toBeTruthy();
   transcript.scrollTop = 120; fireEvent.scroll(transcript);
-  fireEvent.click(screen.getByRole('button', { name: '+ New chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
   fireEvent.click(screen.getByRole('button', { name: 'History turn 0' }));
   expect(transcript.scrollTop).toBe(120);
   const toggle = screen.getByRole('button', { name: 'Show all messages' });

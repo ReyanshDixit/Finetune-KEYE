@@ -219,3 +219,50 @@ button:disabled{box-shadow:none}
   .empty button{background:transparent;box-shadow:none;padding:3px 10px;color:var(--muted)}
   .empty button:hover{color:#111;background:var(--subtle)}
 }
+
+/* Session rail, fitted messages, and model-aware composer. */
+.sidebar .nav-action{display:flex;align-items:center;gap:8px;border:0;border-radius:28px;background:transparent;box-shadow:none;color:#555;text-align:left;font-size:14px;font-weight:400;padding:8px 12px}
+.sidebar .nav-action svg{flex:none}
+.sidebar .new-chat,.sidebar nav button{font-weight:400}
+.sidebar nav .selected{font-weight:500}
+.sidebar .nav-action:hover,.sidebar .nav-action[aria-expanded="true"]{color:#111;background:var(--box)}
+.session-search{font:inherit;color:#333;border:0;border-radius:28px;background:#fff;padding:9px 12px;width:100%;min-width:0;font-size:13px;outline-offset:2px}
+.session-search:focus-visible{outline:2px solid var(--focus)}
+.search-empty{font-size:13px;color:var(--muted);padding:0 12px;margin:4px 0}
+.message.user{width:fit-content;max-width:min(82%,550px);padding:9px 12px;border-radius:28px;box-shadow:none}
+.message.user .user-text{margin:0;line-height:1.55}
+.message.assistant{padding:0;width:100%}
+.message.assistant .message-meta{margin:0 0 6px}
+.message-content p{line-height:1.6}
+.message.assistant .usage{font-size:11px;background:transparent;box-shadow:none;padding:3px 0}
+.composer-model{font-size:13px;font-weight:500;color:#303030;white-space:nowrap}
+@media(min-width:701px){
+  .shell{padding:8px;gap:8px;grid-template-columns:clamp(200px,17.3vw,232px) minmax(0,1fr)}
+  .sidebar{padding:22px 4px;gap:24px}
+  .sidebar-profile{gap:4px}
+  .sidebar-profile .brand{padding:0 12px 16px}
+  .sidebar .new-chat,.sidebar .nav-action,.sidebar nav button{min-height:31px;padding:6px 12px;font-size:14px;line-height:19px}
+  .sidebar h2{font-size:14px;font-weight:400;margin:0 12px 6px}
+  .sidebar-conversations{gap:5px}
+  header{padding:12px 16px}
+  .transcript{padding:22px clamp(14px,5vw,60px)}
+  .message-list,.virtual-list{max-width:696px}
+  .message-row,.virtual-row{padding:5px 0 21px}
+  .message{font-size:14px;line-height:1.6}
+  .compose-area{max-width:760px;padding:0 20px 12px}
+  .compose-area form{height:90px;min-height:90px;max-height:90px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto;gap:2px 10px;padding:8px 10px 8px 15px}
+  .compose-area textarea{grid-column:1/-1;width:100%;height:40px;padding:6px 0;line-height:20px}
+  .composer-model{grid-row:2;grid-column:1;align-self:center}
+  .composer-actions{grid-row:2;grid-column:2}
+  .composer-actions .primary{height:32px;width:32px;min-width:32px}
+}
+@media(max-width:700px){
+  .sidebar-profile{gap:5px;padding:6px 8px}
+  .sidebar-profile .brand{padding:0 3px}
+  .sidebar-profile .new-chat,.sidebar .nav-action{padding:7px;gap:0;min-width:30px;justify-content:center}
+  .sidebar-profile button span{display:none}
+  .sidebar[data-search-open="true"]{flex-wrap:wrap}
+  .sidebar[data-search-open="true"] .sidebar-conversations{flex-basis:100%}
+  .session-search{max-width:45%;padding:6px 8px}
+  .composer-model{font-size:11px}
+}

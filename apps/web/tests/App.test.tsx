@@ -32,3 +32,20 @@ it('stops via Escape, shows errors, and creates a new conversation by keyboard',
   scenario('error'); fireEvent.click(screen.getByRole('button', { name: 'Retry' })); await screen.findByRole('alert', {}, { timeout: 2500 }); expect(screen.getByRole('alert').textContent).toContain('Mock stream interrupted');
   fireEvent.keyDown(composer(), { key: 'n', ctrlKey: true, altKey: true }); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy(); expect(document.activeElement).toBe(composer());
 });
+
+
+it('shows KEYE V1 and searches local sessions without changing the active contract', async () => {
+  renderMock(); expect(screen.getByText('KEYE V1')).toBeTruthy();
+  send('Searchable weather topic'); await screen.findByText('Complete');
+  expect(within(screen.getByRole('article', { name: 'You message' })).queryByText('You', { exact: true })).toBeNull();
+  expect(within(screen.getByRole('article', { name: 'Rey message' })).queryByText('Rey', { exact: true })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }));
+  const search = screen.getByRole('textbox', { name: 'Search sessions' });
+  expect(document.activeElement).toBe(search);
+  fireEvent.change(search, { target: { value: 'weather' } });
+  const list = screen.getByRole('navigation', { name: 'Conversation list' });
+  expect(within(list).queryByRole('button', { name: 'New conversation' })).toBeNull();
+  fireEvent.click(within(list).getByRole('button', { name: 'Searchable weather topic' }));
+  expect(screen.getByRole('article', { name: 'You message' })).toBeTruthy();
+});

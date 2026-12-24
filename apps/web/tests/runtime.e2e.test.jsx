@@ -138,7 +138,7 @@ it('keeps an active response in its own conversation when creating another chat'
   let pending, closed = false;
   await setup(res => { pending = res; res.on('close', () => { closed = true; }); res.write(wire(start) + wire(delta)); });
   send('Original conversation'); await response().findByText('Hello 世界');
-  fireEvent.click(screen.getByRole('button', { name: '+ New chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
   expect(screen.getByRole('button', { name: 'Stop other response' })).toBeTruthy();
   const box = screen.getByRole('textbox', { name: 'Message' });
   fireEvent.change(box, { target: { value: 'Unsent draft in new chat' } });
@@ -159,7 +159,7 @@ it('preserves independent unsent and edit-mode drafts across conversation switch
   fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
   const box = screen.getByRole('textbox', { name: 'Message' });
   fireEvent.change(box, { target: { value: 'Revised prompt' } });
-  fireEvent.click(screen.getByRole('button', { name: '+ New chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
   fireEvent.change(box, { target: { value: 'Another draft' } });
   fireEvent.click(screen.getByRole('button', { name: 'Original prompt' }));
   expect(box.value).toBe('Revised prompt');

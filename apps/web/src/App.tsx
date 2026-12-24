@@ -28,7 +28,7 @@ function Bubble({ message: m, formatter: Formatter }: { message: Message; format
   const streaming = m.status === 'streaming' || m.status === 'loading';
   const activity = streaming && activeTool(m.tools);
   return <article data-model={m.model} className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
-    <div className="message-meta"><span>{assistant ? 'Rey' : 'You'}</span>{assistant && <span className={`status ${m.status}`}>{statusLabels[m.status]}</span>}</div>
+    {assistant && <div className={m.status === 'complete' ? 'message-meta sr-only' : 'message-meta'}><span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
       {m.text && (assistant ? streaming ? <PlainMessage text={m.text} /> : Formatter ? <Formatter text={m.text} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
@@ -99,6 +99,12 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const resetToStart = useRef(false);
   const [atBottom, setAtBottom] = useState(true);
   const [keyboardFocus, setKeyboardFocus] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
+  const query = searchOpen ? searchQuery.trim().toLowerCase() : '';
+  const visibleConversations = query ? conversations.filter(c => c.title.toLowerCase().includes(query) || c.messages.some(m => m.text.toLowerCase().includes(query))) : conversations;
   const current = conversations.find(c => c.id === active)!;
   const messages = current.messages;
   const { draft, editing } = current;
@@ -189,7 +195,14 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     pinned.current = readingPositions.current.get(id)?.pinned ?? true;
     setAtBottom(pinned.current); setActive(id);
   }
-  function newChat() { const c = blank(); setConversations(cs => [c, ...cs]); select(c.id); input.current?.focus(); }
+  function newChat() { const c = blank(); setSearchOpen(false); setSearchQuery(''); setConversations(cs => [c, ...cs]); select(c.id); input.current?.focus(); }
+  function home() {
+    setSearchOpen(false); setSearchQuery('');
+    const empty = conversations.find(c => !c.messages.length && !c.draft.trim());
+    if (empty) { select(empty.id); input.current?.focus(); } else newChat();
+  }
+  function openSession(id: string) { select(id); setSearchOpen(false); setSearchQuery(''); }
+
   function onScroll() {
     const e = list.current;
     if (e) { pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; setAtBottom(pinned.current); }
@@ -205,7 +218,20 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
   return <div className="shell" data-keyboard={keyboardFocus} onPointerDownCapture={() => setKeyboardFocus(false)} onKeyDownCapture={e => { if (e.key === 'Tab') setKeyboardFocus(true); }} onKeyDown={keyboard}>
     <a className="skip-link" href="#composer" onClick={e => { e.preventDefault(); input.current?.focus(); }}>Skip to message composer</a>
-    <aside className="sidebar" aria-label="Conversations"><section className="sidebar-profile" aria-label="Workspace"><div className="brand">Rey</div><button className="new-chat" aria-label="+ New chat" onClick={newChat}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span>New chat</span></button></section><section className="sidebar-conversations" aria-labelledby="conversation-list-heading"><h2 id="conversation-list-heading">Conversations</h2><nav aria-label="Conversation list">{conversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => select(c.id)} key={c.id}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z"/></svg><span className="conversation-title">{c.title}</span>{runningConversation === c.id && <span className="conversation-running"> · Running</span>}</button>)}</nav></section></aside>
+    <aside className="sidebar" aria-label="Conversations" data-search-open={searchOpen}>
+      <section className="sidebar-profile" aria-label="Workspace">
+        <div className="brand">Rey</div>
+        <button className="new-chat" onClick={newChat} aria-label="New session" title="New session"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span>New session</span></button>
+        <button className="nav-action" onClick={home} aria-label="Home" title="Home"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/></svg><span>Home</span></button>
+        <button className="nav-action" onClick={() => { setSearchOpen(open => !open); setSearchQuery(''); }} aria-label="Search sessions" aria-expanded={searchOpen} title="Search sessions"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search sessions</span></button>
+      </section>
+      <section className="sidebar-conversations" aria-labelledby="conversation-list-heading">
+        <h2 id="conversation-list-heading">Recent</h2>
+        {searchOpen && <input className="session-search" ref={searchInput} aria-label="Search sessions" placeholder="Search sessions…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setSearchOpen(false); setSearchQuery(''); } }} />}
+        <nav aria-label="Conversation list">{visibleConversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => openSession(c.id)} key={c.id}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z"/></svg><span className="conversation-title">{c.title}</span>{runningConversation === c.id && <span className="conversation-running"> · Running</span>}</button>)}</nav>
+        {!visibleConversations.length && <p className="search-empty">No matching sessions.</p>}
+      </section>
+    </aside>
     <main className="main" data-transport={transport.label} aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><details className="history-settings"><summary aria-label="History settings" title="History settings"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div className="history-menu"><button type="button" aria-pressed={saveLocal} onClick={toggleLocalHistory}>Save chats locally</button><span role="status" aria-label="Local history status">{storageIssue || (saveLocal ? 'Local history on · this browser only' : 'Session only · refresh clears chats')}</span></div></details></header>
       {(longHistory || (!atBottom && messages.length > 0)) && <div className="transcript-controls" aria-label="Transcript controls">{longHistory && <button type="button" aria-pressed={current.fullHistory} onClick={toggleHistory}>Show all messages</button>}{!atBottom && <button type="button" onClick={jumpLatest}>Jump to latest</button>}</div>}
       <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
@@ -213,7 +239,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       </div>
       <section className="compose-area" aria-label="Message composer"><div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
-        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Message Rey…'} /><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
+        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title="KEYE V1 · configured local model">KEYE V1</span><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
 
       </section>
     </main></div>;
