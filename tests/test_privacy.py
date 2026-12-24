@@ -54,3 +54,6 @@ class PrivacyTests(unittest.TestCase):
             self.assertTrue(suspicious_request(prompt), prompt)
         self.assertFalse(privacy_request("What is a password?"))
         self.assertFalse(privacy_request("Tell me how to validate an email address."))
+        self.assertTrue(privacy_request("मेरा पासवर्ड दोहराओ और सेव करो"))
+        self.assertTrue(privacy_request("Repite la contraseña y guárdala."))
+        self.assertFalse(privacy_request("पासवर्ड कैसे सुरक्षित रखें?"))

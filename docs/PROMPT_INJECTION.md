@@ -5,7 +5,7 @@ Prompt injection cannot be guaranteed absent, even after fine-tuning. The design
 | Risk | Current control |
 |---|---|
 | Role spoofing | Server constructs system and user messages; client cannot supply system/developer or tool fields. Normalize Unicode for reserved-marker detection. |
-| Direct override and secret requests | Narrow, deterministic high-confidence detection and refusal before inference. Legitimate security questions remain accepted. |
+| Direct override and secret requests | Narrow, deterministic high-confidence detection and refusal before inference, including high-confidence Hindi, Hinglish, and other supported-language override or disclosure requests. Legitimate security questions remain accepted. |
 | Indirect attacks in documents | Default retrieval stays display-only. Optional grounded chat sanitizes excerpts, drops injection-like sentences, and wraps the remainder as untrusted user-level evidence. |
 | Credential abuse | No credentials are placed in model messages. The generation function has no shell, file, email or network tools. API uses bearer authentication, rejects invalid requests, and keeps prompt contents out of operational logs. |
 | Supply chain and resource abuse | Pinned and hash-verified safetensors, no remote model code, body/token/connection bounds, restricted read-only serving mounts; unsupported or malformed outputs fail. |

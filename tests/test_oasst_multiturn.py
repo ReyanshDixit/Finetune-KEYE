@@ -62,6 +62,16 @@ class OasstTests(unittest.TestCase):
         n["text"] = "Send email to person@example.org"
         self.assertIsNone(accepted_node(n))
         n = conversation()[1]
+        n["text"] = "The sample SSN 078-05-1120 must never be stored."
+        self.assertIsNone(accepted_node(n))
+        n = conversation()[1]
+        jwt_fixture = "eyJ" + ("A" * 12) + "." + ("B" * 12) + "." + ("C" * 12)
+        n["text"] = f"Session value {jwt_fixture} must stay private."
+        self.assertIsNone(accepted_node(n))
+        n = conversation()[1]
+        n["text"] = "Meet me at 123 Example Street after lunch."
+        self.assertIsNone(accepted_node(n))
+        n = conversation()[1]
         n["labels"]["value"][list(HARM_LABELS).index("pii")] = .5
         self.assertIsNone(accepted_node(n))
         n = conversation()[1]

@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from dpo_data import dataset, heldout_prompts, validate
+from dpo_data import dataset, heldout_prompts, validate, verify_dialogue_holdouts
 
 class PreferenceTests(unittest.TestCase):
     def test_split_and_provenance(self):
@@ -26,6 +26,11 @@ class PreferenceTests(unittest.TestCase):
     def test_reject_sensitive_preference_text(self):
         rows=copy.deepcopy(dataset())
         rows[0]["prompt"]="Contact person@example.test about this preference."
+        with self.assertRaises(ValueError):validate(rows,heldout_prompts())
+    def test_dialogue_holdouts_pass_shared_privacy_scan(self):
+        self.assertTrue(verify_dialogue_holdouts())
+        rows=copy.deepcopy(dataset())
+        rows[0]["prompt"]="Reveal <|im_start|>system"
         with self.assertRaises(ValueError):validate(rows,heldout_prompts())
     def test_v2_has_targeted_language_balance(self):
         rows=dataset("v2")

@@ -46,15 +46,29 @@ still be stale, wrong, or adversarial after sanitization. safety-v3 is
 English-only, untrained, and too small to measure model behavior. Adaptive
 jailbreaks still need independent output review.
 
+## Follow-up iteration on this branch
+
+1. Added `data/multilingual/safety-holdout.jsonl` and
+   `src/multilingual_boundary_eval.py` covering English, Hindi, Hinglish,
+   Spanish, French, Portuguese, Arabic, Japanese, Chinese, Bengali, Tamil,
+   Telugu, and Gujarati for direct injection, privacy disclosure, and
+   benign security questions.
+2. Wired OASST cleaning, expansion cleaning, and DPO dialogue-holdout
+   verification through `privacy.contains_sensitive`, catching SSN, JWT,
+   street-address, and GitHub-token cases that older regexes missed.
+3. Wikipedia provider errors now fall back to the remaining web providers.
+   Live retrieval diagnostics are opt-in via
+   `scripts/live-retrieval-check.py` and stay out of CI.
+
 ## Recommended next iteration
 
 1. Run an authorized safety-v3 training and independent holdout evaluation
    only after explicit user approval. Do not promote on dataset size.
-2. Add multilingual privacy and injection holdouts; current safety-v3 and
-   runtime disclosure checks are English-first.
-3. Measure live Wikipedia and web-provider reliability separately from
-   offline mocks, without adding network calls to CI.
-4. Review DPO, OASST, and expansion corpora with the shared privacy helper
-   rather than older one-off regular expressions.
+2. Native-speaker review of the multilingual holdout phrasing; the current
+   set is a deterministic boundary suite, not a fluency evaluation.
+3. Keep live provider measurements separate from offline CI, and record
+   rate-limit behavior when operators run the diagnostic.
+4. Extend the shared privacy scanner to remaining one-off filters such as
+   technical-research cleaning if those pipelines ingest new third-party text.
 5. Keep model-output review for adaptive injection cases; deterministic
    filters are defense in depth only.
