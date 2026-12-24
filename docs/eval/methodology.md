@@ -150,3 +150,12 @@ After an automated comparison or cycle:
 
 Spot-check notes stay with the evaluation report. They do not replace the
 fail-closed regression rule.
+
+## Integration history
+
+I reconciled the earlier transcript and token-budget implementation in PR #62
+with the current implementation in PR #72 and its later integrity and safety
+checks in PRs #77, #79, and #82. The current evaluation paths, thresholds,
+frozen data, fixtures, and workflow remain unchanged. The earlier alternate
+implementation and its historical fixture reports are retained in the original
+branch history, not added as a second evaluation path.
