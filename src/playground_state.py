@@ -25,4 +25,7 @@ class History:
             self.turns.pop(0)
     def messages(self):
         return [message for u,a in self.turns for message in ({"role":"user","content":u},{"role":"assistant","content":a})]
+    def drop_oldest(self,count):
+        if type(count) is not int or not 0<=count<=len(self.turns):raise ValueError("Invalid history trim")
+        del self.turns[:count]
     def clear(self):self.turns.clear()

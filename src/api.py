@@ -9,13 +9,13 @@ import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from prompt_guard import REFUSAL, reserved_markers, suspicious_request
+from prompt_system import CONTROL, MAX_HISTORY_TURNS, validate_history, validate_text, tokenize_runtime, decode_generated
 
 MAX_BODY_BYTES=16*1024
 MAX_PROMPT_CHARS=4096
 MAX_PROMPT_TOKENS=512
 MAX_TOKENS=128
 MODEL="candid-assistant"
-CONTROL=re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|<\|[^|>]{1,100}\|>")
 
 MAX_RESPONSE_CHARS=8192
 EMOJI=re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
@@ -65,23 +65,20 @@ def validate_payload(raw):
     if body.get("model",MODEL)!=MODEL or body.get("stream",False) is not False:
         raise BadInput("unsupported model or stream")
     messages=body.get("messages")
-    if not isinstance(messages,list) or len(messages)!=1 or not isinstance(messages[0],dict):
-        raise BadInput("one user message required")
-    msg=messages[0]
-    if set(msg)!={"role","content"} or msg["role"]!="user":
-        raise BadInput("only user message accepted")
-    prompt=msg["content"]
-    if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_PROMPT_CHARS or CONTROL.search(prompt) or reserved_markers(prompt):
-        raise BadInput("invalid prompt")
-    # JSON escapes can produce unpaired surrogates. Reject before tokenization.
+    if not isinstance(messages,list) or not 1<=len(messages)<=2*MAX_HISTORY_TURNS+1:
+        raise BadInput("bounded conversation required")
+    msg=messages[-1]
+    if not isinstance(msg,dict) or set(msg)!={"role","content"} or msg["role"]!="user":
+        raise BadInput("last message must be user")
     try:
-        prompt.encode("utf-8")
-    except UnicodeError as exc:
-        raise BadInput("invalid Unicode") from exc
+        prompt=validate_text(msg["content"],MAX_PROMPT_CHARS)
+        history=validate_history(messages[:-1])
+    except ValueError as exc:
+        raise BadInput("invalid conversation") from exc
     maximum=body.get("max_tokens",64)
     if type(maximum) is not int or not 1<=maximum<=MAX_TOKENS:
         raise BadInput("max_tokens must be 1-128")
-    return prompt,maximum
+    return prompt,maximum,history
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads=True
@@ -190,11 +187,11 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_search(raw)
             return
         try:
-            prompt,maximum=validate_payload(raw)
+            prompt,maximum,history=validate_payload(raw)
         except BadInput:
             self.reply(400,{"error":"invalid_request"})
             return
-        if suspicious_request(prompt):
+        if suspicious_request(prompt) or any(suspicious_request(m["content"]) for m in history if m["role"]=="user"):
             self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
                             "choices":[{"index":0,"message":{"role":"assistant","content":REFUSAL},"finish_reason":"stop"}]})
             return
@@ -202,7 +199,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503,{"error":"model_busy"})
             return
         try:
-            result=validate_generation(self.server.generator(prompt,maximum))
+            # Preserve the legacy two-argument generator contract for single-turn requests.
+            generated = self.server.generator(prompt,maximum,history) if history else self.server.generator(prompt,maximum)
+            result=validate_generation(generated)
             status,payload=200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
                                 "choices":[{"index":0,"message":{"role":"assistant","content":result.content},"finish_reason":result.finish_reason}]}
         except BadInput:
@@ -243,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
 def real_generator():
     import torch
     from peft import PeftModel
-    from model import ADAPTER, load, messages
+    from model import ADAPTER, load
     from evaluate import check_adapter
     torch.set_num_threads(4)
     torch.set_num_interop_threads(1)
@@ -252,18 +251,16 @@ def real_generator():
     model=PeftModel.from_pretrained(base,str(ADAPTER),is_trainable=False,local_files_only=True)
     model.eval()
     @torch.inference_mode()
-    def infer(prompt,maximum):
-        rendered=tok.apply_chat_template(messages(prompt),tokenize=False,add_generation_prompt=True)
-        inputs=tok(rendered,return_tensors="pt",add_special_tokens=False)
-        if inputs.input_ids.shape[1]>MAX_PROMPT_TOKENS:
-            raise BadInput("prompt token limit")
+    def infer(prompt,maximum,history=()):
+        try:
+            inputs=tokenize_runtime(tok,prompt,history,budget=MAX_PROMPT_TOKENS).inputs
+        except ValueError as exc:
+            raise BadInput("prompt token limit") from exc
         output=model.generate(**inputs,do_sample=False,max_new_tokens=maximum,max_time=30.0,
                               pad_token_id=tok.pad_token_id,use_cache=True)
         generated=output[0,inputs.input_ids.shape[1]:]
-        eos=model.generation_config.eos_token_id
-        eos_ids={eos} if isinstance(eos,int) else set(eos or [])
-        ended=bool(len(generated) and int(generated[-1]) in eos_ids)
-        return Generation(tok.decode(generated,skip_special_tokens=True).strip(),"stop" if ended else "length")
+        text,reason=decode_generated(tok,generated,model.generation_config.eos_token_id)
+        return Generation(text,reason)
     return infer
 
 def main():
