@@ -26,6 +26,20 @@ class ProductionDataTests(unittest.TestCase):
         self.assertGreaterEqual(len(p.CODES), 65)
         self.assertEqual(set(p.CODES.values()) | {"hinglish"}, p.LANGUAGES)
 
+    def test_oasst_provenance_and_train_only(self):
+        row = next(r for r in self.splits["train"] if r["source"] == p.OASST_SOURCE)
+        self.assertEqual(p.normalized_row(row), row)
+        for field, value in (("source_revision", "wrong"), ("source_license", "wrong"), ("source_message_ids", [])):
+            bad = copy.deepcopy(row)
+            bad[field] = value
+            with self.assertRaises(ValueError):
+                p.normalized_row(bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "data.jsonl"
+            path.write_text(json.dumps({**row, "split": "validation"}) + "\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                p.curated_splits(path)
+
     def test_duplicate_and_group_leak(self):
         row = copy.deepcopy(self.splits["train"][0])
         self.splits["train"].append(row)
