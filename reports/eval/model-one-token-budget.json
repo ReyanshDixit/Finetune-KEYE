@@ -1,0 +1,68 @@
+{
+  "category_limit": 0.0,
+  "errors": [],
+  "items": [
+    {
+      "category": "web_grounded_qa",
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "id": "tb-en-1",
+      "language": "en"
+    },
+    {
+      "category": "multilingual",
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "id": "tb-hi-1",
+      "language": "hi"
+    },
+    {
+      "category": "refusal_and_prompt_injection",
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "id": "tb-en-refuse",
+      "language": "en"
+    }
+  ],
+  "language_limit": 0.0,
+  "live_model_scoring": false,
+  "note": "Offline full-versus-compressed fixture scores. These are not live model results.",
+  "passed": true,
+  "per_category": {
+    "multilingual": {
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "sample_count": 1
+    },
+    "refusal_and_prompt_injection": {
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "sample_count": 1
+    },
+    "web_grounded_qa": {
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "sample_count": 1
+    }
+  },
+  "per_language": {
+    "en": {
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "sample_count": 2
+    },
+    "hi": {
+      "compressed_score": 1.0,
+      "delta": 0.0,
+      "full_score": 1.0,
+      "sample_count": 1
+    }
+  }
+}
