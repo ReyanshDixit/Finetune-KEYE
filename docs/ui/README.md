@@ -37,6 +37,7 @@ The lazy Markdown formatter is warmed after sending, not on initial startup. If 
 ## Keyboard and motion
 
 - Tab / Shift+Tab: navigate the skip link, conversation list, transcript, code controls and composer. The transcript and code blocks can be scrolled with the keyboard.
+- In a long chat, Show all messages exposes the entire transcript, starting at the beginning. Jump to latest deliberately anchors and focuses the transcript. Switching chats restores the previous reading position.
 - Enter: send (unless composing with an input method); Shift+Enter: insert a line break.
 - Escape: stop an active response. Focus returns to the composer if Stop had focus.
 - Ctrl+Alt+N / Cmd+Alt+N: new conversation.
@@ -70,7 +71,7 @@ Raw evidence: [before](evidence/phase3-before.json), [after](evidence/phase3-aft
 
 ## Known limitations
 
-- The long chat uses a virtualized window after 20 messages; manual assistive-technology navigation and broader device profiling are tracked in [#66](https://github.com/ReyanshDixit/assistant-finetune/issues/66).
+- The long chat defaults to a virtualized window after 20 messages and offers an opt-in full transcript; manual assistive-technology navigation and broader device profiling are tracked in [#66](https://github.com/ReyanshDixit/assistant-finetune/issues/66).
 - Baseline runtime frame buffering and whitespace loss are tracked separately in [#60](https://github.com/ReyanshDixit/assistant-finetune/issues/60). The benchmark uses fake SSE; no inference latency or model-quality claim is made.
 - The adapter identity is not declared in the contract; the UI displays “not provided” rather than guessing.
 - Markdown formatting occurs at the terminal state. A failed lazy chunk leaves the plain-text response available.

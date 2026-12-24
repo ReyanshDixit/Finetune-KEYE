@@ -11,9 +11,9 @@ function activeTool(tools: readonly Tool[] = []) {
 }
 type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
 type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[] };
-type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean };
+type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
 const uid = () => crypto.randomUUID();
-const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false });
+const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
 const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
 
 type MarkdownRenderer = ComponentType<{ text: string }>;
@@ -52,6 +52,9 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const stopControl = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null), list = useRef<HTMLDivElement>(null), pinned = useRef(true);
   const run = useRef<AbortController | null>(null);
+  const readingPositions = useRef(new Map<string, { top: number; pinned: boolean }>());
+  const resetToStart = useRef(false);
+  const [atBottom, setAtBottom] = useState(true);
   const current = conversations.find(c => c.id === active)!;
   const messages = current.messages;
   const { draft, editing } = current;
@@ -59,11 +62,20 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const setDraft = (text: string, edit = editing) => setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: text, editing: edit } : c));
   const lastAssistant = messages.findLast(m => m.role === 'assistant');
   const lastUser = messages.findLast(m => m.role === 'user');
-  const virtualized = messages.length > 20;
+  const longHistory = messages.length > 20;
+  const virtualized = longHistory && !current.fullHistory;
   const virtual = useVirtualizer({ enabled: virtualized, count: messages.length, getScrollElement: () => list.current, estimateSize: () => 110, overscan: 5, getItemKey: index => messages[index]!.id, initialRect: { width: 700, height: 500 } });
   const update = (conversation: string, id: string, apply: (m: Message) => Message) => setConversations(cs => cs.map(c => c.id === conversation ? { ...c, messages: c.messages.map(m => m.id === id ? apply(m) : m) } : c));
   const scrollEnd = useCallback(() => { const e = list.current; if (pinned.current && e) e.scrollTop = e.scrollHeight; }, []);
-  useLayoutEffect(() => { scrollEnd(); }, [messages, scrollEnd]);
+  useLayoutEffect(() => {
+    if (resetToStart.current && list.current) { list.current.scrollTop = 0; resetToStart.current = false; }
+    else scrollEnd();
+  }, [messages, virtualized, scrollEnd]);
+  useLayoutEffect(() => {
+    const e = list.current; const previous = readingPositions.current.get(active);
+    if (e && previous && !previous.pinned) e.scrollTop = previous.top;
+    else scrollEnd();
+  }, [active, scrollEnd]);
   useEffect(() => { const element = list.current; if (!element || typeof ResizeObserver === 'undefined') return; const observer = new ResizeObserver(scrollEnd); observer.observe(element); if (element.firstElementChild) observer.observe(element.firstElementChild); return () => observer.disconnect(); }, [active, messages.length, scrollEnd]);
   useEffect(() => () => run.current?.abort(), []);
 
@@ -85,7 +97,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       }
     }
     request.push({ role: 'user', content: prompt });
-    const controller = new AbortController(); run.current = controller; setRunningConversation(conversation); pinned.current = true; input.current?.focus();
+    const controller = new AbortController(); run.current = controller; setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
     setConversations(cs => cs.map(c => {
       if (c.id !== conversation) return c;
       const prefix = kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)));
@@ -129,8 +141,24 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     } }
   }
   const stop = () => run.current?.abort();
-  function newChat() { const c = blank(); setConversations(cs => [c, ...cs]); setActive(c.id); pinned.current = true; input.current?.focus(); }
-  function select(id: string) { setActive(id); pinned.current = true; }
+  function select(id: string) {
+    if (id === active) return;
+    const e = list.current;
+    if (e) readingPositions.current.set(active, { top: e.scrollTop, pinned: pinned.current });
+    pinned.current = readingPositions.current.get(id)?.pinned ?? true;
+    setAtBottom(pinned.current); setActive(id);
+  }
+  function newChat() { const c = blank(); setConversations(cs => [c, ...cs]); select(c.id); input.current?.focus(); }
+  function onScroll() {
+    const e = list.current;
+    if (e) { pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; setAtBottom(pinned.current); }
+  }
+  function jumpLatest() { pinned.current = true; setAtBottom(true); scrollEnd(); list.current?.focus({ preventScroll: true }); }
+  function toggleHistory() {
+    const showAll = !current.fullHistory;
+    resetToStart.current = showAll; pinned.current = !showAll; setAtBottom(!showAll);
+    setConversations(cs => cs.map(c => c.id === active ? { ...c, fullHistory: showAll } : c));
+  }
   function submit(event: FormEvent) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); }
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); } }
   function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
@@ -138,7 +166,8 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     <a className="skip-link" href="#composer" onClick={e => { e.preventDefault(); input.current?.focus(); }}>Skip to message composer</a>
     <aside className="sidebar" aria-label="Conversations"><div className="brand"><div>Rey <small>Local workspace</small></div></div><button className="new-chat" onClick={newChat}>+ New chat</button><h2>Conversations</h2><nav aria-label="Conversation list">{conversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => select(c.id)} key={c.id}>{c.title}{runningConversation === c.id && <span className="conversation-running"> · Running</span>}</button>)}</nav><div className="sidebar-footer">Local research preview</div></aside>
     <main className="main" aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><div className="model-meta"><span className="model-badge" title={lastAssistant?.model ? `Runtime model identifier: ${lastAssistant.model}` : 'Runtime model identifier not yet received'}>Model One · 0.1</span><span className="adapter">Adapter: not provided</span></div></header>
-      <div className="transcript" ref={list} onScroll={() => { const e = list.current; if (e) pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; }} role="region" tabIndex={0} aria-label="Chat transcript">
+      {(longHistory || (!atBottom && messages.length > 0)) && <div className="transcript-controls" aria-label="Transcript controls">{longHistory && <button type="button" aria-pressed={current.fullHistory} onClick={toggleHistory}>Show all messages</button>}{!atBottom && <button type="button" onClick={jumpLatest}>Jump to latest</button>}</div>}
+      <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
         {!messages.length ? <div className="empty"><h2>How can I help?</h2><p>Start a conversation, or try a code example. Responses from the local runtime may be incomplete.</p><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
       <section className="compose-area" aria-label="Message composer"><div className="action-row"><span>{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
