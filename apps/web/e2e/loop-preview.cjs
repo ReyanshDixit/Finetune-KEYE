@@ -12,6 +12,7 @@ const profile = join(require('node:os').tmpdir(), 'chat-visual-' + stamp);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const frame = (event, data) => 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
 const delta = text => frame('message.delta', { message_id: 'sample', delta: text });
+let stalledOnce = false;
 const fake = createServer((req, res) => {
   if (req.method !== 'POST' || req.url !== '/v1/chat/stream') { res.writeHead(404).end(); return; }
   let raw = ''; req.on('data', chunk => { raw += chunk; });
@@ -19,7 +20,9 @@ const fake = createServer((req, res) => {
     const prompt = JSON.parse(raw).messages.at(-1).content;
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
     const frames = [frame('message.start', { request_id: 'visual', message_id: 'sample', role: 'assistant', model: 'model-one' })];
-    if (prompt.includes('source-literal')) {
+    const stall = prompt.includes('idle-stall') && !stalledOnce;
+    if (stall) { stalledOnce = true; frames.push(delta('This prefix arrived before the connection stalled.')); }
+    else if (prompt.includes('source-literal')) {
       frames.push(delta('```text\nSources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'interrupted' }));
     } else if (prompt.includes('source-list')) {
       frames.push(delta('Verified fixture source list. Sources: https://example.com/path;parameter (retrieved 2026-12-24T00:00:00Z); https://example.com/two (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
@@ -31,7 +34,7 @@ const fake = createServer((req, res) => {
         frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     }
     for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('slow') ? 1200 : 90); }
-    res.end();
+    if (!stall) res.end();
   });
 });
 async function until(fn, timeout=15000) {
@@ -79,6 +82,22 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === '5') {
+      await prompt('Show idle-stall example');
+      await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('[role=alert]')?.textContent.includes('stopped sending data') && document.querySelector('form button[type=submit]'))"));
+      const partial = await evaluate("({text:document.querySelector('.message.assistant .message-content').innerText,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent,retry:[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').disabled})");
+      assert.equal(partial.text,'This prefix arrived before the connection stalled.'); assert.equal(partial.announcement,'Response cut off.'); assert.equal(partial.retry,false);
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').focus()");
+      const focus = await evaluate("({name:document.activeElement.textContent,outline:getComputedStyle(document.activeElement).outlineWidth})");
+      assert.equal(focus.name,'Retry'); assert.equal(focus.outline,'3px');
+      await capture('ui-loop-5-idle-partial');
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').click()");
+      try { await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('form button[type=submit]'))")); } catch (error) { console.error(await evaluate('document.body.innerText'), errors); throw error; }
+      const recovered = await evaluate("({assistant:document.querySelectorAll('.message.assistant').length,text:document.querySelector('.message.assistant .message-content').innerText,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent})");
+      assert.equal(recovered.assistant,1); assert.equal(recovered.text,'A complete response from the local fixture.'); assert.equal(recovered.announcement,'Response complete.');
+      await capture('ui-loop-5-recovered');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,partial,focus,recovered,errors})); return;
+    }
     if (cycle === '4') {
       await prompt('Show source-literal example');
       await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('.code-block pre'))"));
