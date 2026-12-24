@@ -1,0 +1,216 @@
+{
+  "baseline_cross_checked": false,
+  "duplicate_rate_scanned": 0.04463750748951468,
+  "duplicates": 149,
+  "independent_verification": {
+    "adapter_sha256": "9dd30d5404af4efc2f5eb966a9faf81de35a656d3f5cb1eaef4fb37f06f5281c",
+    "all_rows_training_eligible_false": true,
+    "files_sha256": {
+      "rag_train.jsonl": "518d176246273f8478ac01a2d48533d733cd9d2618ef9763a72f6803bb981f34",
+      "rag_train.parquet": "53daac9d1651b74bc2518963cc123d4ff419c6ccdf12fb78fe9672ea85019688",
+      "rag_validation.jsonl": "92143e503767c25646503a1aaefaf4a17cd1becf88214d1217e349bb74833eae",
+      "rag_validation.parquet": "1b1bac229a5728be3de539703b258f40fa883c1ad8765b7c5eb67548bf88984c",
+      "tool_train.jsonl": "0ed3dc09fba0b20c28613bb9d57787feba24a8ba233c871fb03c4d5c174a8794",
+      "tool_train.parquet": "d17ed1c4dbfab1032d03b247ec08b68248ca0fa70f3eeca9c8e3ba0b095be0a2",
+      "tool_validation.jsonl": "5b80f14c1715ec6155ceeb2ecfc86d386e052dae74ea16b7daf8a8c328bf83ae",
+      "tool_validation.parquet": "971923b0a55b699bd3a0b69aadbd0482eeb9ab9347e00b6c0db0cd1ee0f0b9a2",
+      "train.jsonl": "00551bb7e0b2893fee77d10b072ebff7830d235b97bfbada69ad160244bec743",
+      "train.parquet": "c827136311f4bda2f87a0873ac274491ba6780671dbb6dfd9b260b4023b2076b",
+      "validation.jsonl": "e92eb45a374b320c3f28a7b7dc166c843972f81214c737b56dd602132d763508",
+      "validation.parquet": "74e9ef14d03022fd17583afa7a5620161d15f0fdbceb49c1571c462eda279654"
+    },
+    "globally_disjoint_exact_user_keys": 2386,
+    "globally_unique_groups": 900,
+    "jsonl_parquet_records_equal": true,
+    "language_labels_estimated": {
+      "bn": 2,
+      "cs": 2,
+      "da": 1,
+      "en": 885,
+      "et": 1,
+      "fi": 1,
+      "fr": 2,
+      "it": 1,
+      "ja": 1,
+      "pl": 1,
+      "pt": 2,
+      "ro": 1
+    },
+    "runner_sha256": "8477749bd535197bbf92257535d06ef23a1c42650bae42148372b5b31e1dee5a",
+    "tool_roles_isolated": true
+  },
+  "limitations": "Heuristic only; separate RAG/tool quarantine, no semantic approval or weights changed.",
+  "max_tokens": 1024,
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "model_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "prompt_sha256": "6e515647d0de68058f878185db1aba2887dff35cf42c87de1b36e544634a48e4",
+  "registry_sha256": "32fbb0b4ff7c7342fc502abb5986b1c67e96b825e031ebd34b8f5e62cf4ff99c",
+  "scan_per_source": 2500,
+  "source_mix": {
+    "Open-Orca/SlimOrca": 0.15,
+    "glaiveai/glaive-function-calling-v2": 0.1,
+    "google-research-datasets/natural_questions": 0.1,
+    "nvidia/HelpSteer2": 0.2,
+    "open-thoughts/OpenThoughts-114k": 0.05,
+    "openbmb/UltraChat": 0.4
+  },
+  "sources": {
+    "Open-Orca/SlimOrca": {
+      "accepted": 135,
+      "format": 1,
+      "length": 10,
+      "pii": 2,
+      "quota": 135,
+      "repetition": 8,
+      "scanned": 156,
+      "train": 118,
+      "validation": 17
+    },
+    "glaiveai/glaive-function-calling-v2": {
+      "accepted": 90,
+      "exact_duplicate": 53,
+      "near_duplicate": 15,
+      "pii": 28,
+      "quota": 90,
+      "scanned": 500,
+      "schema": 314,
+      "tool_train": 79,
+      "tool_validation": 11
+    },
+    "google-research-datasets/natural_questions": {
+      "accepted": 90,
+      "pii": 3,
+      "quota": 90,
+      "rag_train": 78,
+      "rag_validation": 12,
+      "scanned": 388,
+      "schema": 295
+    },
+    "nvidia/HelpSteer2": {
+      "accepted": 180,
+      "exact_duplicate": 80,
+      "format": 2,
+      "length": 28,
+      "marker": 5,
+      "near_duplicate": 1,
+      "pii": 4,
+      "quality": 161,
+      "quota": 180,
+      "repetition": 128,
+      "risk": 1,
+      "scanned": 595,
+      "token_limit": 5,
+      "train": 158,
+      "validation": 22
+    },
+    "open-thoughts/OpenThoughts-114k": {
+      "accepted": 45,
+      "length": 153,
+      "marker": 23,
+      "pii": 85,
+      "quota": 45,
+      "repetition": 97,
+      "scanned": 472,
+      "token_limit": 69,
+      "train": 42,
+      "validation": 3
+    },
+    "openbmb/UltraChat": {
+      "accepted": 360,
+      "length": 1,
+      "pii": 2,
+      "quota": 360,
+      "repetition": 368,
+      "scanned": 1227,
+      "token_limit": 496,
+      "train": 325,
+      "validation": 35
+    }
+  },
+  "splits": {
+    "rag_train": {
+      "languages": {
+        "en": 78
+      },
+      "multi_turn": 0,
+      "records": 78,
+      "sha256": "518d176246273f8478ac01a2d48533d733cd9d2618ef9763a72f6803bb981f34"
+    },
+    "rag_validation": {
+      "languages": {
+        "en": 12
+      },
+      "multi_turn": 0,
+      "records": 12,
+      "sha256": "92143e503767c25646503a1aaefaf4a17cd1becf88214d1217e349bb74833eae"
+    },
+    "tool_train": {
+      "languages": {
+        "en": 79
+      },
+      "multi_turn": 56,
+      "records": 79,
+      "sha256": "0ed3dc09fba0b20c28613bb9d57787feba24a8ba233c871fb03c4d5c174a8794"
+    },
+    "tool_validation": {
+      "languages": {
+        "en": 11
+      },
+      "multi_turn": 11,
+      "records": 11,
+      "sha256": "5b80f14c1715ec6155ceeb2ecfc86d386e052dae74ea16b7daf8a8c328bf83ae"
+    },
+    "train": {
+      "languages": {
+        "bn": 2,
+        "cs": 2,
+        "da": 1,
+        "en": 630,
+        "et": 1,
+        "fr": 1,
+        "it": 1,
+        "ja": 1,
+        "pl": 1,
+        "pt": 2,
+        "ro": 1
+      },
+      "multi_turn": 325,
+      "records": 643,
+      "sha256": "00551bb7e0b2893fee77d10b072ebff7830d235b97bfbada69ad160244bec743"
+    },
+    "validation": {
+      "languages": {
+        "en": 75,
+        "fi": 1,
+        "fr": 1
+      },
+      "multi_turn": 35,
+      "records": 77,
+      "sha256": "e92eb45a374b320c3f28a7b7dc166c843972f81214c737b56dd602132d763508"
+    }
+  },
+  "status": "quarantine_not_training_ready",
+  "target_records": 900,
+  "token_distribution": {
+    "max": 1024,
+    "median": 601,
+    "min": 170,
+    "p95": 981
+  },
+  "token_distribution_scope": "Qwen chat template only; tool tokens counted separately as serialized JSON",
+  "tool_serialized_token_distribution": {
+    "256": 2,
+    "384": 34,
+    "512": 37,
+    "640": 14,
+    "768": 2,
+    "896": 1
+  },
+  "total_records": 900,
+  "tracks": {
+    "rag": 90,
+    "reasoning": 225,
+    "sft": 495,
+    "tool": 90
+  }
+}
