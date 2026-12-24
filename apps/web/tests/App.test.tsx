@@ -16,7 +16,7 @@ it('shows accessible empty state, sends with focus, displays code and usage', as
   send('Explain code'); expect(document.activeElement).toBe(composer());
   await screen.findByText('Complete', {}, { timeout: 3000 }); expect(screen.getByText('12 input · 8 output')).toBeTruthy();
   const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-  fireEvent.click(screen.getByRole('button', { name: 'Copy code' })); await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('print(42)')));
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy python code' })); await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('print(42)')));
   expect(screen.getByText('Adapter: not provided')).toBeTruthy();
 });
 

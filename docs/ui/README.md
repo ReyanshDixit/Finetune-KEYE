@@ -1,0 +1,58 @@
+# Chat UI
+
+The web client renders only the versioned [chat stream contract](../../contracts/chat-stream.schema.json). See [handoff](HANDOFF.md) for review history and evidence.
+
+## Streaming UX
+
+| State | What the user sees |
+| --- | --- |
+| Empty | A prompt invitation and a code-example shortcut; the runtime is experimental. |
+| Loading | Preparing response, a skeleton, and Stop. |
+| Streaming | Frame-batched, pre-wrapped plain text and a cursor; the transcript stays pinned only when already near the bottom. |
+| Complete | Final Markdown and labelled, keyboard-scrollable code blocks with Copy; compact usage pill when the usage event is received. |
+| Error | Visible error and a retry action only when eligible; edit remains available. |
+| Aborted | Stopped, received text preserved; Retry starts fresh. |
+| Partial | Response cut off, received text preserved; Retry starts fresh rather than duplicating content. |
+
+The lazy Markdown formatter is warmed after sending, not on initial startup. If loading it fails, received text remains readable. Raw HTML and external Markdown images are not rendered. The status region is atomic and polite; it announces lifecycle transitions, not individual deltas. Bubbles indicate busy state without making the full transcript a live region. Code uses `lang="zxx"` for nonlinguistic content and a descriptive language label/class for the programming language.
+
+## Keyboard and motion
+
+- Tab / Shift+Tab: navigate the skip link, conversation list, transcript, code controls and composer. The transcript and code blocks can be scrolled with the keyboard.
+- Enter: send (unless composing with an input method); Shift+Enter: insert a line break.
+- Escape: stop an active response. Focus returns to the composer if Stop had focus.
+- Ctrl+Alt+N / Cmd+Alt+N: new conversation.
+- Enter on the skip link: focus the composer. The composer also retains focus after send.
+
+CSS tokens in [styles.css](../../apps/web/src/styles.css): `--motion-fast: 160ms`, `--motion-enter: 280ms`, `--motion-pulse: 1200ms`, `--motion-cursor: 800ms`, `--spring-ease: cubic-bezier(.2,.8,.2,1.18)`. Transitions and keyframes animate transform/opacity only. The reduced-motion media query suppresses animation and transition; states and focus remain visible. Focus uses a 3px outline, with a contrasting light outline over dark code surfaces.
+
+## Measured performance and accessibility
+
+Same Mac, macOS 26.7.3, Brave 159.1.101.68 headless, Node v24.21.0, 1200 × 780, reduced motion enabled, cold cache, loopback fake SSE server. Three runs per build; 13,857 characters, 139 deltas at 12ms spacing, 75 Python fences. Baseline commit `4af76fe5bc7b28f98c9a55599c5b05fbd879c99e`.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Initial JS, bytes | 394,246 | 279,455 |
+| Initial JS, gzip bytes | 119,039 | 85,766 |
+| Total JS, bytes | 394,246 | 397,120 |
+| Total JS, gzip bytes | 119,039 | 120,715 |
+| CSS, bytes (gzip) | 7,010 (2,293) | 7,687 (2,467) |
+| Median interaction-ready proxy | 95.0 ms | 92.4 ms |
+| Median Enter-to-final formatting | 1,844.8 ms | 1,874.6 ms |
+| p95 rAF interval, median of runs | 16.7 ms | 16.7 ms |
+| Estimated missed frames (three runs) | 1 / 328 samples | 4 / 328 samples |
+| Median live-region mutation records | 7,595 | 3 |
+| Dark code Copy focus contrast | 2.27:1 | 8.25:1 |
+
+Initial JS decreased 29.1% (gzip 28.0%); total JS increased 0.73% because the formatter is deferred. Interaction-ready is navigation to accepted composer input and enabled Send, not Lighthouse TTI; the 2.6ms difference is within likely run-to-run noise. Final formatting was 29.8ms slower. Frame samples use requestAnimationFrame intervals, gaps >25ms and estimated missed frames from a 16.667ms reference; they are not compositor telemetry. The small frame sample does not show an improvement. No more speculative tuning is justified. Mutation records measure DOM changes, not spoken announcements.
+
+The browser audit verified keyboard control order, 3px visible focus, skip-link activation, code labels/language, scrollable regions, reduced motion, no page errors, and at most six status mutations per run. This is not exhaustive WCAG or manual screen-reader certification.
+
+Raw evidence: [before](evidence/phase3-before.json), [after](evidence/phase3-after.json), [browser harness](evidence/phase3-browser.cjs), [keyboard-focused screenshot](evidence/phase3-accessibility.png). The browser harness uses Node's built-in HTTP server and WebSocket, Vite preview, and the installed Brave browser. To reproduce in separate scratch checkouts, place each version under `$BASE/repo`, run `npm ci --ignore-scripts --no-fund` and `npm run build` in `$BASE/repo/apps/web`, copy the harness to `$BASE/chat-browser.cjs`, and run `node "$BASE/chat-browser.cjs" "$BASE" before` on the baseline and the same command with `after` on the new version. Ports 4174 and 8091 must be free.
+
+## Known limitations
+
+- The long chat uses a virtualized window after 20 messages; manual assistive-technology navigation and broader device profiling are tracked in [#66](https://github.com/ReyanshDixit/assistant-finetune/issues/66).
+- Runtime frame buffering and whitespace loss are tracked separately in [#60](https://github.com/ReyanshDixit/assistant-finetune/issues/60). The benchmark uses fake SSE; no inference latency or model-quality claim is made.
+- The adapter identity is not declared in the contract; the UI displays “not provided” rather than guessing.
+- Markdown formatting occurs at the terminal state. A failed lazy chunk leaves the plain-text response available.
