@@ -143,3 +143,17 @@ header{padding:11px 14px;align-items:center}
 .composer-actions .primary:disabled{background:#bcbcbc;color:#f5f5f5}
 .composer-actions .stop{background:#242424;color:#fff}
 @media(max-width:700px){.compose-area{width:min(337px,calc(100% - 52px));padding:0 0 32px;margin:0 auto}.compose-area form{width:100%}.sidebar{gap:8px}}
+
+/* Borderless gray surfaces with restrained, raised depth. */
+:root{--box-depth:0 2px 6px #00000014, inset 0 1px 0 #ffffff80;--box-depth-active:0 1px 3px #00000014,inset 0 1px 2px #00000012}
+button,.new-chat,.sidebar nav .selected,.message.user,.message-content a.citation,.code-block,.usage,.table-scroll,.compose-area form{border:0;box-shadow:var(--box-depth)}
+button:active,.sidebar nav .selected:active{box-shadow:var(--box-depth-active)}
+.sidebar nav button:not(.selected),.history-settings summary{border:0;box-shadow:none}
+.sidebar,header,.transcript-controls,.code-head{border:0}
+.history-settings .history-menu{border:0;box-shadow:0 8px 25px #00000018}
+.compose-area textarea,.code-block pre{border:0;box-shadow:none}
+.composer-actions .primary{box-shadow:var(--box-depth)}
+button:disabled{box-shadow:none}
+.message-content table{border:0}
+.message-content th,.message-content td{border-color:#0000000c}
+@media(max-width:700px){.sidebar{border:0}}
