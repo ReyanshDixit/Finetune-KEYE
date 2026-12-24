@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
 import { runtimeTransport, TransportError, type ChatMessage, type ChatTransport } from './transport';
+import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
 
 type Tool = 'retrieval' | 'web_search' | 'web_fetch';
 const toolLabels: Record<Tool, string> = { retrieval: 'Reading sources', web_search: 'Searching the web', web_fetch: 'Reading source' };
@@ -9,9 +10,9 @@ function activeTool(tools: readonly Tool[] = []) {
   const tool = (['web_fetch', 'web_search', 'retrieval'] as const).find(name => tools.includes(name));
   return tool && toolLabels[tool];
 }
-type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
-type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[] };
-type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
+export type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
+export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[] };
+export type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
 const uid = () => crypto.randomUUID();
 const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
 const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
@@ -42,10 +43,53 @@ function Bubble({ message: m, formatter: Formatter }: { message: Message; format
 }
 
 export function App({ transport = runtimeTransport }: { transport?: ChatTransport } = {}) {
-  const [conversations, setConversations] = useState<Conversation[]>(() => [blank()]);
-  const [active, setActive] = useState(() => conversations[0]!.id);
+  const [initial] = useState(readHistory);
+  const [conversations, setConversations] = useState<Conversation[]>(() => initial.history?.conversations ?? [blank()]);
+  const [active, setActive] = useState(() => initial.history?.active ?? conversations[0]!.id);
+  const [saveLocal, setSaveLocal] = useState(Boolean(initial.history));
+  const saving = useRef(saveLocal);
+  const savedRevision = useRef(initial.revision ?? null);
+  const [storageIssue, setStorageIssue] = useState(initial.issue ?? '');
+  const latestHistory = useRef({ conversations, active });
   const [formatter, setFormatter] = useState<MarkdownRenderer | null>(null);
   const formatterLoading = useRef(false);
+  const warmFormatter = useCallback(() => {
+    if (!formatter && !formatterLoading.current) {
+      formatterLoading.current = true;
+      void loadMarkdown().then(({ default: Renderer }) => setFormatter(() => Renderer), () => undefined).finally(() => { formatterLoading.current = false; });
+    }
+  }, [formatter]);
+  useEffect(() => { if (initial.history?.conversations.some(c => c.messages.some(m => m.role === 'assistant' && m.text))) warmFormatter(); }, [initial, warmFormatter]);
+  useLayoutEffect(() => { latestHistory.current = { conversations, active }; }, [conversations, active]);
+  useEffect(() => {
+    if (!saveLocal) return;
+    const conflict = () => {
+      saving.current = false; setSaveLocal(false);
+      setStorageIssue('Saved history changed in another tab. Reload to use saved chats; current chats remain in memory.');
+    };
+    const persist = () => {
+      if (!saving.current) return;
+      try { savedRevision.current = writeHistory(latestHistory.current, savedRevision.current); setStorageIssue(''); }
+      catch (error) { if (error instanceof HistoryConflict) conflict(); else setStorageIssue('Local history could not be saved. Current chats remain in memory.'); }
+    };
+    const storageChanged = (event: StorageEvent) => {
+      if ((event.key === HISTORY_KEY || event.key === null) && event.newValue !== savedRevision.current) conflict();
+    };
+    window.addEventListener('storage', storageChanged);
+    const timer = setTimeout(persist, 250);
+    window.addEventListener('pagehide', persist);
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', persist); window.removeEventListener('storage', storageChanged); };
+  }, [saveLocal, conversations, active]);
+  function toggleLocalHistory() {
+    if (saving.current) {
+      saving.current = false; setSaveLocal(false);
+      try { clearHistory(savedRevision.current); savedRevision.current = null; setStorageIssue(''); }
+      catch { setStorageIssue('Could not clear saved chats. Clear this site’s browser data to remove them.'); }
+    } else {
+      try { savedRevision.current = writeHistory(latestHistory.current, savedRevision.current); saving.current = true; setSaveLocal(true); setStorageIssue(''); }
+      catch (error) { setStorageIssue(error instanceof HistoryConflict ? 'Saved history changed in another tab. Reload to use saved chats; current chats remain in memory.' : 'Local history could not be saved. Current chats remain in memory.'); }
+    }
+  }
   const [runningConversation, setRunningConversation] = useState<string | null>(null);
   const busy = runningConversation !== null;
   const busyHere = runningConversation === active;
@@ -81,11 +125,8 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
 
   async function start(prompt: string, kind: 'send' | 'retry' | 'edit') {
     if (!prompt.trim() || run.current) return;
-    // Warm the deferred formatter during the response, not on initial page load.
-    if (!formatter && !formatterLoading.current) {
-      formatterLoading.current = true;
-      void loadMarkdown().then(({ default: Renderer }) => setFormatter(() => Renderer), () => undefined).finally(() => { formatterLoading.current = false; });
-    }
+    // Warm the formatter while generating; saved completed messages also request it on restore.
+    warmFormatter();
     const conversation = active; const assistantId = kind === 'send' ? uid() : lastAssistant?.id ?? uid();
     const userId = kind === 'send' ? uid() : lastUser?.id ?? uid();
     const previous = kind === 'send' ? messages : messages.slice(0, Math.max(0, messages.findIndex(m => m.id === userId)));
@@ -170,7 +211,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
         {!messages.length ? <div className="empty"><h2>How can I help?</h2><p>Start a conversation, or try a code example. Responses from the local runtime may be incomplete.</p><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
-      <section className="compose-area" aria-label="Message composer"><div className="action-row"><span>{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
+      <section className="compose-area" aria-label="Message composer"><div className="history-controls"><button type="button" aria-pressed={saveLocal} onClick={toggleLocalHistory} title="Store chats and drafts in this browser on this device; switch off to remove saved history.">Save chats locally</button><span role="status" aria-label="Local history status">{storageIssue || (saveLocal ? 'Local history on · this browser only' : 'Session only · refresh clears chats')}</span></div><div className="action-row"><span>{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
         <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={2} placeholder={editing ? 'Edit your last message…' : 'Message Rey…'} /><div className="composer-actions"><span>{editing ? 'Editing last message' : 'Enter to send · Shift+Enter for new line'}</span>{busyHere ? <button className="primary stop" ref={stopControl} type="button" onClick={stop}>Stop</button> : <button className="primary" type="submit" disabled={busy || !draft.trim()}>Send</button>}</div></form>
         <p className="disclaimer">Local research preview. Esc to stop · Ctrl/⌘+Alt+N for new chat.</p>
