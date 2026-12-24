@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 LOGGER = logging.getLogger("services.orchestrator.ledger")
 USAGE_FIELDS = (
@@ -74,3 +75,29 @@ class TokenLedger:
             "retrieval_tokens": self.totals["retrieval_tokens"],
             "compression_ratio": average,
         }
+
+    def evaluation_metrics(self, *, request_count=0, error_count=0, cache_hit_rate=0.0):
+        """Aggregate-only snapshot for evaluation. No prompts or identifiers."""
+        requests = self.totals["requests"]
+        return {
+            "request_count": int(request_count),
+            "error_count": int(error_count),
+            "cache_hit_rate": float(cache_hit_rate),
+            "avg_prompt_tokens": (self.totals["prompt_tokens"] / requests) if requests else 0.0,
+            "avg_completion_tokens": (self.totals["completion_tokens"] / requests) if requests else 0.0,
+            "avg_retrieval_tokens": (self.totals["retrieval_tokens"] / requests) if requests else 0.0,
+        }
+
+    def write_metrics_snapshot(self, path, metrics):
+        payload = {
+            "request_count": int(metrics["request_count"]),
+            "error_count": int(metrics["error_count"]),
+            "cache_hit_rate": float(metrics["cache_hit_rate"]),
+            "avg_prompt_tokens": float(metrics["avg_prompt_tokens"]),
+            "avg_completion_tokens": float(metrics["avg_completion_tokens"]),
+            "avg_retrieval_tokens": float(metrics["avg_retrieval_tokens"]),
+        }
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return payload

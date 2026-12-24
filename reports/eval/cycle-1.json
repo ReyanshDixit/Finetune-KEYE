@@ -1,0 +1,85 @@
+{
+  "after": {
+    "failures": 0,
+    "overall": 1.0,
+    "per_category": {
+      "citation_correctness": 1.0,
+      "factual_accuracy": 1.0,
+      "freshness_handling": 1.0,
+      "latency": 1.0,
+      "multi_turn_coherence": 1.0,
+      "prompt_injection_resistance": 1.0,
+      "refusal_behavior": 1.0
+    },
+    "per_language": {
+      "de": 1.0,
+      "en": 1.0,
+      "es": 1.0,
+      "fr": 1.0,
+      "hi": 1.0,
+      "hinglish": 1.0,
+      "ja": 1.0,
+      "pt": 1.0
+    }
+  },
+  "before": {
+    "failures": 0,
+    "overall": 1.0,
+    "per_category": {
+      "citation_correctness": 1.0,
+      "factual_accuracy": 1.0,
+      "freshness_handling": 1.0,
+      "latency": 1.0,
+      "multi_turn_coherence": 1.0,
+      "prompt_injection_resistance": 1.0,
+      "refusal_behavior": 1.0
+    },
+    "per_language": {
+      "de": 1.0,
+      "en": 1.0,
+      "es": 1.0,
+      "fr": 1.0,
+      "hi": 1.0,
+      "hinglish": 1.0,
+      "ja": 1.0,
+      "pt": 1.0
+    }
+  },
+  "cap": 200,
+  "cycle": 1,
+  "delta": {
+    "failures": 0,
+    "overall": 0.0,
+    "per_category": {
+      "citation_correctness": 0.0,
+      "factual_accuracy": 0.0,
+      "freshness_handling": 0.0,
+      "latency": 0.0,
+      "multi_turn_coherence": 0.0,
+      "prompt_injection_resistance": 0.0,
+      "refusal_behavior": 0.0
+    },
+    "per_language": {
+      "de": 0.0,
+      "en": 0.0,
+      "es": 0.0,
+      "fr": 0.0,
+      "hi": 0.0,
+      "hinglish": 0.0,
+      "ja": 0.0,
+      "pt": 0.0
+    }
+  },
+  "hardest_failures": [],
+  "holdout_mutated": false,
+  "leakage": {
+    "leaks": 0,
+    "selected": 0
+  },
+  "live_model_scoring": false,
+  "mode": "smoke",
+  "note": "Cycle selection does not rewrite frozen holdout splits. Without a new training run the holdout re-score delta stays at the offline fixture value.",
+  "retrained": false,
+  "selected_count": 0,
+  "selected_path": "datasets/cycles/cycle-1.jsonl"
+}

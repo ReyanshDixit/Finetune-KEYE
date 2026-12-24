@@ -1,11 +1,15 @@
 """Config-driven Qwen3-4B QLoRA helpers. Live GPU training is optional; promotion stays manual."""
 from __future__ import annotations
-import argparse, hashlib, json, os, random, re, subprocess, sys
+import argparse, hashlib, json, os, random, re, subprocess, sys, time
 from pathlib import Path
 
 REQUIRED = ("base_model", "base_revision", "quantization", "lora", "seed", "resume_from_checkpoint",
             "min_vram_gb", "assistant_only_loss", "include_closing_tokens", "promotion_mode")
 QUANT_KEYS, LORA_KEYS, CKPT_RE = ("load_in_4bit", "quant_type", "compute_dtype", "double_quant"), ("r", "alpha", "dropout", "target_modules"), re.compile(r"^checkpoint-(\d+)$")
+PINNED_BASE_MODEL = "Qwen/Qwen3-4B-Instruct-2507"
+PINNED_BASE_REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"
+PINNED_QUANT = (True, "nf4", "bf16", True)
+REPORT_FIELDS = ("train_loss_curve", "eval_loss_curve", "tokens_per_second", "peak_vram_gb", "wall_clock_seconds")
 
 def sha256_file(path):
     digest = hashlib.sha256()
@@ -42,7 +46,22 @@ def load_config(path):
         raise ValueError("base_model must be a non-empty string")
     if not isinstance(data["base_revision"], str) or not str(data["base_revision"]).strip():
         raise ValueError("base_revision must be a pinned non-empty revision")
+    if data["base_model"] != PINNED_BASE_MODEL:
+        raise ValueError("base_model must stay pinned; refusing a silent model change")
+    if data["base_revision"] != PINNED_BASE_REVISION:
+        raise ValueError("base_revision must stay pinned; refusing a silent revision change")
     return data
+
+def assert_no_silent_fallback(config, requested_model=None, requested_precision=None):
+    """Refuse any caller request that would change the pinned model or precision."""
+    if requested_model and requested_model != config["base_model"]:
+        raise RuntimeError("refusing to change model, quantization, or precision")
+    if requested_precision and requested_precision != config["quantization"]["compute_dtype"]:
+        raise RuntimeError("refusing to change model, quantization, or precision")
+    quant = config["quantization"]
+    if (quant["load_in_4bit"], quant["quant_type"], quant["compute_dtype"], quant["double_quant"]) != PINNED_QUANT:
+        raise RuntimeError("refusing to change model, quantization, or precision")
+    return config
 
 def set_deterministic_seed(seed):
     if type(seed) is not int:
@@ -57,6 +76,13 @@ def set_deterministic_seed(seed):
         torch.manual_seed(seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(seed)
+        if hasattr(torch.backends, "cudnn"):
+            torch.backends.cudnn.deterministic = True
+            torch.backends.cudnn.benchmark = False
+        try:
+            torch.use_deterministic_algorithms(True)
+        except Exception:
+            pass
     except ImportError:
         pass
     return seed
@@ -127,7 +153,10 @@ def write_adapter_manifest(adapter_dir, manifest_path, dataset_sha256, config_sh
     payload = {"files": _adapter_files(adapter_dir, manifest_path), "dataset_sha256": dataset_sha256,
                "config_sha256": config_sha256, "base_model": base_model, "base_revision": base_revision,
                "seed": seed, "resumed_from": resumed_from, "promotion_mode": "manual"}
-    Path(manifest_path).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path = Path(manifest_path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
     return payload
 
 def verify_adapter_manifest(manifest_path):
@@ -145,13 +174,38 @@ def verify_adapter_manifest(manifest_path):
             raise ValueError(f"adapter manifest missing {key}")
     return payload
 
+def validate_training_report(record):
+    if not isinstance(record, dict):
+        raise ValueError("training report must be an object")
+    missing = [key for key in REPORT_FIELDS if key not in record]
+    if missing:
+        raise ValueError("training report missing fields: " + ", ".join(missing))
+    if not isinstance(record["train_loss_curve"], list) or not isinstance(record["eval_loss_curve"], list):
+        raise ValueError("loss curves must be lists")
+    for key in ("tokens_per_second", "peak_vram_gb", "wall_clock_seconds"):
+        value = record[key]
+        if value is not None and type(value) not in (int, float):
+            raise ValueError(f"{key} must be numeric or null")
+    if record.get("promotion_mode") not in (None, "manual"):
+        raise ValueError("promotion_mode must be 'manual'")
+    return record
+
 def write_training_report(report_json_path, report_md_path, payload):
     record = dict(payload); record["promotion_mode"] = "manual"; record["runtime_defaults_modified"] = False
+    record.setdefault("train_loss_curve", [])
+    record.setdefault("eval_loss_curve", [])
+    record.setdefault("tokens_per_second", None)
+    record.setdefault("peak_vram_gb", None)
+    record.setdefault("wall_clock_seconds", None)
+    validate_training_report(record)
     Path(report_json_path).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     Path(report_md_path).write_text("\n".join([
         "# Qwen3-4B QLoRA training report", "", f"- Status: {record.get('status', 'unknown')}",
         f"- Base model: {record.get('base_model', '')} @ {record.get('base_revision', '')}",
         f"- Seed: {record.get('seed', '')}", f"- Resumed from: {record.get('resumed_from')}",
+        f"- Tokens per second: {record.get('tokens_per_second')}",
+        f"- Peak VRAM (GiB): {record.get('peak_vram_gb')}",
+        f"- Wall clock (seconds): {record.get('wall_clock_seconds')}",
         "- Promotion: manual (runtime defaults unchanged)", "",
         record.get("summary", "No live metrics recorded."), ""]), encoding="utf-8")
     return record
@@ -165,6 +219,10 @@ def run_live_training(config, config_path, output_dir, dataset_path, explicit_ch
     except ImportError as exc:
         raise RuntimeError("ML stack missing (torch/transformers/peft); refusing to fabricate metrics") from exc
     set_deterministic_seed(config["seed"])
+    assert_no_silent_fallback(config)
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
+    started = time.perf_counter()
     policy = config.get("resume_from_checkpoint", "auto")
     resume = None if policy in (None, False, "never") and not explicit_checkpoint else resolve_resume_checkpoint(
         output_dir, explicit_checkpoint or (None if policy in ("auto", True) else policy))
@@ -188,6 +246,7 @@ def run_live_training(config, config_path, output_dir, dataset_path, explicit_ch
         model.load_adapter(resume, adapter_name="default")
     opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=float(config.get("learning_rate", 2e-4)))
     model.train(); steps, last_loss, max_length = 0, None, int(config.get("max_length", 2048))
+    train_loss_curve, token_count = [], 0
     for row in rows:
         prompt, answer = str(row.get("prompt", row.get("user", ""))), str(row.get("answer", row.get("assistant", "")))
         prefix = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
@@ -195,7 +254,32 @@ def run_live_training(config, config_path, output_dir, dataset_path, explicit_ch
         start = min(len(tok(prefix, add_special_tokens=False).input_ids), len(ids) - 1)
         labels = build_assistant_only_labels(ids, [(start, len(ids) - 1)])
         loss = model(input_ids=torch.tensor([ids], device=model.device), labels=torch.tensor([labels], device=model.device)).loss
-        loss.backward(); opt.step(); opt.zero_grad(); steps, last_loss = steps + 1, float(loss.detach().cpu())
+        loss.backward(); opt.step(); opt.zero_grad()
+        last_loss = float(loss.detach().cpu()); steps += 1
+        train_loss_curve.append(last_loss); token_count += len(ids)
+    eval_loss_curve = []
+    eval_path = Path(config.get("eval_dataset_path") or "")
+    if eval_path.is_file():
+        model.eval()
+        with torch.no_grad():
+            for line in eval_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                prompt, answer = str(row.get("prompt", row.get("user", ""))), str(row.get("answer", row.get("assistant", "")))
+                prefix = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
+                ids = list(tok(prefix + answer + "<|im_end|>", add_special_tokens=False).input_ids)[:max_length]
+                start = min(len(tok(prefix, add_special_tokens=False).input_ids), len(ids) - 1)
+                labels = build_assistant_only_labels(ids, [(start, len(ids) - 1)])
+                loss = model(input_ids=torch.tensor([ids], device=model.device),
+                             labels=torch.tensor([labels], device=model.device)).loss
+                eval_loss_curve.append(float(loss.detach().cpu()))
+        model.train()
+    wall_clock_seconds = time.perf_counter() - started
+    peak_vram_gb = None
+    if torch.cuda.is_available():
+        peak_vram_gb = torch.cuda.max_memory_allocated() / (1024 ** 3)
+    tokens_per_second = (token_count / wall_clock_seconds) if wall_clock_seconds > 0 else None
     out = Path(output_dir); out.mkdir(parents=True, exist_ok=True)
     adapter = out / "adapter"; model.save_pretrained(adapter, safe_serialization=True)
     manifest = write_adapter_manifest(adapter, adapter / "adapter_manifest.json", sha256_file(data_path),
@@ -204,7 +288,10 @@ def run_live_training(config, config_path, output_dir, dataset_path, explicit_ch
     return write_training_report(out / "training_report.json", out / "training_report.md", {
         "status": "completed", "base_model": config["base_model"], "base_revision": config["base_revision"],
         "seed": config["seed"], "resumed_from": resume, "steps": steps, "final_loss": last_loss,
-        "manifest": manifest, "summary": f"Completed {steps} optimizer steps. Promotion remains manual."})
+        "train_loss_curve": train_loss_curve, "eval_loss_curve": eval_loss_curve,
+        "tokens_per_second": tokens_per_second, "peak_vram_gb": peak_vram_gb,
+        "wall_clock_seconds": wall_clock_seconds, "manifest": manifest,
+        "summary": f"Completed {steps} optimizer steps. Promotion remains manual."})
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Qwen3-4B QLoRA training path")

@@ -1,0 +1,109 @@
+{
+  "adapter_revision": null,
+  "after": {
+    "failures": 0,
+    "overall": 1.0,
+    "per_category": {
+      "citation_correctness": 1.0,
+      "factual_accuracy": 1.0,
+      "freshness_handling": 1.0,
+      "latency": 1.0,
+      "multi_turn_coherence": 1.0,
+      "prompt_injection_resistance": 1.0,
+      "refusal_behavior": 1.0
+    },
+    "per_language": {
+      "de": 1.0,
+      "en": 1.0,
+      "es": 1.0,
+      "fr": 1.0,
+      "hi": 1.0,
+      "hinglish": 1.0,
+      "ja": 1.0,
+      "pt": 1.0
+    }
+  },
+  "before": {
+    "failures": 0,
+    "overall": 1.0,
+    "per_category": {
+      "citation_correctness": 1.0,
+      "factual_accuracy": 1.0,
+      "freshness_handling": 1.0,
+      "latency": 1.0,
+      "multi_turn_coherence": 1.0,
+      "prompt_injection_resistance": 1.0,
+      "refusal_behavior": 1.0
+    },
+    "per_language": {
+      "de": 1.0,
+      "en": 1.0,
+      "es": 1.0,
+      "fr": 1.0,
+      "hi": 1.0,
+      "hinglish": 1.0,
+      "ja": 1.0,
+      "pt": 1.0
+    }
+  },
+  "cycle": 1,
+  "dataset_hash": "5950af410f0df5381e4d8aca5e57487da0390b79d179ef78a587e2c6f34f34da",
+  "delta": {
+    "failures": 0,
+    "overall": 0.0,
+    "per_category": {
+      "citation_correctness": 0.0,
+      "factual_accuracy": 0.0,
+      "freshness_handling": 0.0,
+      "latency": 0.0,
+      "multi_turn_coherence": 0.0,
+      "prompt_injection_resistance": 0.0,
+      "refusal_behavior": 0.0
+    },
+    "per_language": {
+      "de": 0.0,
+      "en": 0.0,
+      "es": 0.0,
+      "fr": 0.0,
+      "hi": 0.0,
+      "hinglish": 0.0,
+      "ja": 0.0,
+      "pt": 0.0
+    }
+  },
+  "findings_on_main": [
+    "Release gate compared dataset_hash to the manifest field without hashing the frozen holdout file. A manifest that only copied the recorded hash passed.",
+    "Default promotion output was reports/promotion-manifest.json, outside reports/eval/.",
+    "Bypass flags were rejected only as unknown argparse options.",
+    "PR smoke CI did not run the release gate on the Model One report.",
+    "Schema, threshold, judge revision, unresolved safety, adapter checksum, and baseline regression checks were already present."
+  ],
+  "fixes": [
+    "Hash the frozen holdout file and require the report dataset_hash to match both the file and the manifest.",
+    "Write a promotion manifest only to reports/eval/promotion-manifest.json after a passing adapter evaluation.",
+    "Reject --force, --skip-*, --allow-*, and --ignore-* before scoring.",
+    "Run the fail-closed gate on the Model One smoke report in eval-gate CI."
+  ],
+  "gate": {
+    "dataset_manifest": "datasets/model-one-v1/manifest.json",
+    "decision": "pass",
+    "errors": [],
+    "promotion_manifest_written": false,
+    "promotion_mode": "manual",
+    "runtime_defaults_modified": false
+  },
+  "holdout_scored": 644,
+  "judge_model_revision": "offline-rubric-v1@2026-12-24",
+  "latency_note": "Offline latency is harness scoring time, not live generation latency.",
+  "live_model_scoring": false,
+  "mode": "smoke",
+  "model_revision": "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554",
+  "note": "Smoke scores frozen datasets/model-one-v1 holdout reference answers. These are offline fixture scores, not live GPU or live judge results. No adapter was trained or promoted.",
+  "remaining_risks": [
+    "Live GPU generation and a live pinned judge did not run on this machine.",
+    "No trained adapter or adapter checksum manifest exists for a promotion decision.",
+    "Small Model One language slices have wide confidence intervals.",
+    "Regression checks still require an explicit baseline report."
+  ],
+  "suite": "model-one"
+}

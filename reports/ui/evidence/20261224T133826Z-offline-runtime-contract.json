@@ -1,0 +1,218 @@
+{
+  "stamp": "20261224T133826Z",
+  "health": {
+    "status": "ok",
+    "mode": "fake"
+  },
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Search the web for current Python set documentation and cite URLs. Contract smoke 20261224T133826Z"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "frames": [
+        {
+          "event": "message.start",
+          "data": {
+            "request_id": "217eed7fdc23423ba8bbf411f2d95057",
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "role": "assistant",
+            "model": "model-one"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "retrieval",
+            "state": "started"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_search",
+            "state": "started"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_fetch",
+            "state": "started"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_fetch",
+            "state": "completed"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_search",
+            "state": "completed"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "retrieval",
+            "state": "completed"
+          }
+        },
+        {
+          "event": "message.delta",
+          "data": {
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "delta": "primary reply dce5b4e32d6a Sources:"
+          }
+        },
+        {
+          "event": "message.delta",
+          "data": {
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "delta": "https://example.com/opentelemetry (retrieved 2026-12-24T00:00:00Z); https://example.com/cache-hit"
+          }
+        },
+        {
+          "event": "message.delta",
+          "data": {
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "delta": "(retrieved 2026-12-24T00:00:00Z); https://example.com/model-one-runtime (retrieved"
+          }
+        },
+        {
+          "event": "message.delta",
+          "data": {
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "delta": "2026-12-24T00:00:00Z)."
+          }
+        },
+        {
+          "event": "message.usage",
+          "data": {
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "usage": {
+              "prompt_tokens": 227,
+              "completion_tokens": 13,
+              "cached_tokens": 118,
+              "retrieval_tokens": 88,
+              "compression_ratio": 1.0
+            }
+          }
+        },
+        {
+          "event": "message.completed",
+          "data": {
+            "message_id": "1edcd6bd80374157b7bb877c351a11b9",
+            "finish_reason": "stop"
+          }
+        }
+      ],
+      "text": "primary reply dce5b4e32d6a Sources:https://example.com/opentelemetry (retrieved 2026-12-24T00:00:00Z); https://example.com/cache-hit(retrieved 2026-12-24T00:00:00Z); https://example.com/model-one-runtime (retrieved2026-12-24T00:00:00Z).",
+      "usage": {
+        "prompt_tokens": 227,
+        "completion_tokens": 13,
+        "cached_tokens": 118,
+        "retrieval_tokens": 88,
+        "compression_ratio": 1.0
+      }
+    },
+    {
+      "frames": [
+        {
+          "event": "message.start",
+          "data": {
+            "request_id": "8c496432f2c34cdd891c1c3e4e30365d",
+            "message_id": "6f583d93949c42048136d56db619404f",
+            "role": "assistant",
+            "model": "model-one"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "retrieval",
+            "state": "started"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_search",
+            "state": "started"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_fetch",
+            "state": "started"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_fetch",
+            "state": "completed"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "web_search",
+            "state": "completed"
+          }
+        },
+        {
+          "event": "tool.status",
+          "data": {
+            "name": "retrieval",
+            "state": "completed"
+          }
+        },
+        {
+          "event": "message.delta",
+          "data": {
+            "message_id": "6f583d93949c42048136d56db619404f",
+            "delta": "primary reply dce5b4e32d6a"
+          }
+        },
+        {
+          "event": "message.usage",
+          "data": {
+            "message_id": "6f583d93949c42048136d56db619404f",
+            "usage": {
+              "prompt_tokens": 227,
+              "completion_tokens": 13,
+              "cached_tokens": 227,
+              "retrieval_tokens": 88,
+              "compression_ratio": 1.0
+            }
+          }
+        },
+        {
+          "event": "message.completed",
+          "data": {
+            "message_id": "6f583d93949c42048136d56db619404f",
+            "finish_reason": "stop"
+          }
+        }
+      ],
+      "text": "primary reply dce5b4e32d6a",
+      "usage": {
+        "prompt_tokens": 227,
+        "completion_tokens": 13,
+        "cached_tokens": 227,
+        "retrieval_tokens": 88,
+        "compression_ratio": 1.0
+      }
+    }
+  ]
+}

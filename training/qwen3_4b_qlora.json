@@ -20,7 +20,8 @@
   "include_closing_tokens": true,
   "promotion_mode": "manual",
   "output_dir": "runs/qwen3-4b-qlora",
-  "dataset_path": "data/phase1/train.jsonl",
+  "dataset_path": "datasets/multilingual-v1/train.jsonl",
+  "eval_dataset_path": "",
   "max_length": 2048,
   "learning_rate": 0.0002,
   "epochs": 1

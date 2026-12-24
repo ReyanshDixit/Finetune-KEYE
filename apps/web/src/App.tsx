@@ -1,111 +1,246 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import Markdown from 'react-markdown';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { frameBatch, mockFrames, type Scenario, type Usage } from './stream';
+import { frameBatch, type Usage } from './stream';
+import { runtimeTransport, TransportError, type ChatMessage, type ChatTransport } from './transport';
+import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
 
-type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
-type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean };
-type Conversation = { id: string; title: string; messages: Message[] };
-const uid = () => crypto.randomUUID();
-const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [] });
-const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Incomplete response' };
-
-function CodeBlock({ children }: { children?: ReactNode }) {
-  const pre = useRef<HTMLPreElement>(null); const [label, setLabel] = useState('Copy');
-  async function copy() {
-    try { await navigator.clipboard.writeText(pre.current?.textContent ?? ''); setLabel('Copied'); }
-    catch { setLabel('Copy unavailable'); }
-  }
-  return <div className="code-block"><div className="code-head"><span>Code</span><button onClick={copy} type="button" aria-label="Copy code">{label}</button></div><pre ref={pre}>{children}</pre><span className="sr-only" aria-live="polite">{label}</span></div>;
+type Tool = 'retrieval' | 'web_search' | 'web_fetch';
+const toolLabels: Record<Tool, string> = { retrieval: 'Reading sources', web_search: 'Searching the web', web_fetch: 'Reading source' };
+function activeTool(tools: readonly Tool[] = []) {
+  const tool = (['web_fetch', 'web_search', 'retrieval'] as const).find(name => tools.includes(name));
+  return tool && toolLabels[tool];
 }
+export type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
+export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[] };
+export type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
+const uid = () => crypto.randomUUID();
+const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
+const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
 
-function Bubble({ message: m }: { message: Message }) {
+type MarkdownRenderer = ComponentType<{ text: string }>;
+const loadMarkdown = () => import('./MarkdownMessage');
+const announcements: Record<Status, string> = { loading: 'Preparing a response.', streaming: 'Response streaming.', complete: 'Response complete.', error: 'Response failed.', aborted: 'Response stopped.', partial: 'Response cut off.' };
+
+function PlainMessage({ text }: { text: string }) { return <p className="stream-text">{text}</p>; }
+
+function Bubble({ message: m, formatter: Formatter }: { message: Message; formatter: MarkdownRenderer | null }) {
   const assistant = m.role === 'assistant';
-  return <article className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`}>
-    <div className="message-meta"><span>{assistant ? 'Rey' : 'You'}</span>{assistant && <span className={`status ${m.status}`}>{statusLabels[m.status]}</span>}</div>
-    <div className="message-content" aria-live={assistant && (m.status === 'streaming' || m.status === 'loading') ? 'polite' : undefined}>
-      {m.status === 'loading' && <div className="skeleton" aria-label="Preparing response"><i /><i /><i /></div>}
-      {m.text && (assistant ? <Markdown skipHtml components={{ pre: ({ children }) => <CodeBlock>{children}</CodeBlock>, img: ({ alt }) => <span>[Image: {alt || 'unavailable'}]</span> }}>{m.text}</Markdown> : <p className="user-text">{m.text}</p>)}
+  const streaming = m.status === 'streaming' || m.status === 'loading';
+  const activity = streaming && activeTool(m.tools);
+  return <article data-model={m.model} className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
+    {assistant && <div className={m.status === 'complete' ? 'message-meta sr-only' : 'message-meta'}><span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
+    <div className="message-content">
+      {activity && <p className="tool-status">{activity}…</p>}
+      {m.text && (assistant ? streaming ? <PlainMessage text={m.text} /> : Formatter ? <Formatter text={m.text} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
       {m.status === 'streaming' && <span className="cursor" aria-hidden="true" />}
     </div>
-    {m.error && <p className="error" role="alert">{m.error}</p>}
-    {m.status === 'partial' && <p className="notice">The stream ended without completion. Your partial response is preserved.</p>}
+    {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
+    {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
     {m.status === 'aborted' && <p className="notice">Generation stopped. Retry to start a fresh response.</p>}
-    {m.usage && <span className="usage" title={`${m.usage.cached_tokens} cached; ${m.usage.retrieval_tokens} retrieved; compression ${m.usage.compression_ratio}`} aria-label={`Usage: ${m.usage.prompt_tokens} prompt and ${m.usage.completion_tokens} completion tokens`}>{m.usage.prompt_tokens} input · {m.usage.completion_tokens} output</span>}
+    {m.usage && <span className="usage" role="group" title={`${m.usage.cached_tokens} cached; ${m.usage.retrieval_tokens} retrieved; compression ${m.usage.compression_ratio}`} aria-label={`Usage: ${m.usage.prompt_tokens} prompt and ${m.usage.completion_tokens} completion tokens`}>{m.usage.prompt_tokens} input · {m.usage.completion_tokens} output</span>}
   </article>;
 }
 
-export function App() {
-  const [conversations, setConversations] = useState<Conversation[]>(() => [blank()]);
-  const [active, setActive] = useState(() => conversations[0]!.id);
-  const [draft, setDraft] = useState(''); const [scenario, setScenario] = useState<Scenario>('success');
-  const [busy, setBusy] = useState(false); const [editing, setEditing] = useState(false);
+export function App({ transport = runtimeTransport }: { transport?: ChatTransport } = {}) {
+  const [initial] = useState(readHistory);
+  const [conversations, setConversations] = useState<Conversation[]>(() => initial.history?.conversations ?? [blank()]);
+  const [active, setActive] = useState(() => initial.history?.active ?? conversations[0]!.id);
+  const [saveLocal, setSaveLocal] = useState(Boolean(initial.history));
+  const saving = useRef(saveLocal);
+  const savedRevision = useRef(initial.revision ?? null);
+  const [storageIssue, setStorageIssue] = useState(initial.issue ?? '');
+  const latestHistory = useRef({ conversations, active });
+  const [formatter, setFormatter] = useState<MarkdownRenderer | null>(null);
+  const formatterLoading = useRef(false);
+  const warmFormatter = useCallback(() => {
+    if (!formatter && !formatterLoading.current) {
+      formatterLoading.current = true;
+      void loadMarkdown().then(({ default: Renderer }) => setFormatter(() => Renderer), () => undefined).finally(() => { formatterLoading.current = false; });
+    }
+  }, [formatter]);
+  useEffect(() => { if (initial.history?.conversations.some(c => c.messages.some(m => m.role === 'assistant' && m.text))) warmFormatter(); }, [initial, warmFormatter]);
+  useLayoutEffect(() => { latestHistory.current = { conversations, active }; }, [conversations, active]);
+  useEffect(() => {
+    if (!saveLocal) return;
+    const conflict = () => {
+      saving.current = false; setSaveLocal(false);
+      setStorageIssue('Saved history changed in another tab. Reload to use saved chats; current chats remain in memory.');
+    };
+    const persist = () => {
+      if (!saving.current) return;
+      try { savedRevision.current = writeHistory(latestHistory.current, savedRevision.current); setStorageIssue(''); }
+      catch (error) { if (error instanceof HistoryConflict) conflict(); else setStorageIssue('Local history could not be saved. Current chats remain in memory.'); }
+    };
+    const storageChanged = (event: StorageEvent) => {
+      if ((event.key === HISTORY_KEY || event.key === null) && event.newValue !== savedRevision.current) conflict();
+    };
+    window.addEventListener('storage', storageChanged);
+    const timer = setTimeout(persist, 250);
+    window.addEventListener('pagehide', persist);
+    return () => { clearTimeout(timer); window.removeEventListener('pagehide', persist); window.removeEventListener('storage', storageChanged); };
+  }, [saveLocal, conversations, active]);
+  function toggleLocalHistory() {
+    if (saving.current) {
+      saving.current = false; setSaveLocal(false);
+      try { clearHistory(savedRevision.current); savedRevision.current = null; setStorageIssue(''); }
+      catch { setStorageIssue('Could not clear saved chats. Clear this site’s browser data to remove them.'); }
+    } else {
+      try { savedRevision.current = writeHistory(latestHistory.current, savedRevision.current); saving.current = true; setSaveLocal(true); setStorageIssue(''); }
+      catch (error) { setStorageIssue(error instanceof HistoryConflict ? 'Saved history changed in another tab. Reload to use saved chats; current chats remain in memory.' : 'Local history could not be saved. Current chats remain in memory.'); }
+    }
+  }
+  const [runningConversation, setRunningConversation] = useState<string | null>(null);
+  const busy = runningConversation !== null;
+  const busyHere = runningConversation === active;
+  const stopControl = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null), list = useRef<HTMLDivElement>(null), pinned = useRef(true);
   const run = useRef<AbortController | null>(null);
+  const readingPositions = useRef(new Map<string, { top: number; pinned: boolean }>());
+  const resetToStart = useRef(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const [keyboardFocus, setKeyboardFocus] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
+  const query = searchOpen ? searchQuery.trim().toLowerCase() : '';
+  const visibleConversations = query ? conversations.filter(c => c.title.toLowerCase().includes(query) || c.messages.some(m => m.text.toLowerCase().includes(query))) : conversations;
   const current = conversations.find(c => c.id === active)!;
   const messages = current.messages;
+  const { draft, editing } = current;
+  const background = busy && !busyHere ? conversations.find(c => c.id === runningConversation) : undefined;
+  const setDraft = (text: string, edit = editing) => setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: text, editing: edit } : c));
   const lastAssistant = messages.findLast(m => m.role === 'assistant');
   const lastUser = messages.findLast(m => m.role === 'user');
-  const virtualized = messages.length > 20;
+  const longHistory = messages.length > 20;
+  const virtualized = longHistory && !current.fullHistory;
   const virtual = useVirtualizer({ enabled: virtualized, count: messages.length, getScrollElement: () => list.current, estimateSize: () => 110, overscan: 5, getItemKey: index => messages[index]!.id, initialRect: { width: 700, height: 500 } });
   const update = (conversation: string, id: string, apply: (m: Message) => Message) => setConversations(cs => cs.map(c => c.id === conversation ? { ...c, messages: c.messages.map(m => m.id === id ? apply(m) : m) } : c));
   const scrollEnd = useCallback(() => { const e = list.current; if (pinned.current && e) e.scrollTop = e.scrollHeight; }, []);
-  useLayoutEffect(() => { scrollEnd(); }, [messages, scrollEnd]);
+  useLayoutEffect(() => {
+    if (resetToStart.current && list.current) { list.current.scrollTop = 0; resetToStart.current = false; }
+    else scrollEnd();
+  }, [messages, virtualized, scrollEnd]);
+  useLayoutEffect(() => {
+    const e = list.current; const previous = readingPositions.current.get(active);
+    if (e && previous && !previous.pinned) e.scrollTop = previous.top;
+    else scrollEnd();
+  }, [active, scrollEnd]);
   useEffect(() => { const element = list.current; if (!element || typeof ResizeObserver === 'undefined') return; const observer = new ResizeObserver(scrollEnd); observer.observe(element); if (element.firstElementChild) observer.observe(element.firstElementChild); return () => observer.disconnect(); }, [active, messages.length, scrollEnd]);
   useEffect(() => () => run.current?.abort(), []);
 
   async function start(prompt: string, kind: 'send' | 'retry' | 'edit') {
     if (!prompt.trim() || run.current) return;
+    // Warm the formatter while generating; saved completed messages also request it on restore.
+    warmFormatter();
     const conversation = active; const assistantId = kind === 'send' ? uid() : lastAssistant?.id ?? uid();
     const userId = kind === 'send' ? uid() : lastUser?.id ?? uid();
-    const controller = new AbortController(); run.current = controller; setBusy(true); setEditing(false); setDraft(''); pinned.current = true; input.current?.focus();
+    const previous = kind === 'send' ? messages : messages.slice(0, Math.max(0, messages.findIndex(m => m.id === userId)));
+    const request: ChatMessage[] = [];
+    for (let i = 0; i < previous.length - 1; i++) {
+      const user = previous[i], assistant = previous[i + 1];
+      if (user?.role === 'user' && assistant?.role === 'assistant' && assistant.status === 'complete' && assistant.text.trim()) {
+        request.push({ role: 'user', content: user.text }, { role: 'assistant', content: assistant.text }); i++;
+      }
+    }
+    request.push({ role: 'user', content: prompt });
+    const controller = new AbortController(); run.current = controller; setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
     setConversations(cs => cs.map(c => {
       if (c.id !== conversation) return c;
       const prefix = kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)));
-      return { ...c, title: c.messages.length && kind !== 'edit' ? c.title : prompt.slice(0, 38), messages: [...prefix, { id: userId, role: 'user', text: prompt, status: 'complete' }, { id: assistantId, role: 'assistant', text: '', status: 'loading' }] };
+      return { ...c, ...(kind === 'retry' ? {} : { draft: '', editing: false }), title: c.messages.length && kind !== 'edit' ? c.title : prompt.slice(0, 38), messages: [...prefix, { id: userId, role: 'user', text: prompt, status: 'complete' }, { id: assistantId, role: 'assistant', text: '', status: 'loading' }] };
     }));
     let wireId: string | undefined; let terminal = false; let received = false;
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
     const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
     try {
-      for await (const frame of mockFrames(scenario, controller.signal)) {
+      for await (const frame of transport.stream(request, controller.signal)) {
         if (controller.signal.aborted || run.current !== controller) break;
-        if (terminal) throw new Error('Unexpected event after terminal frame');
+        if (terminal) break;
         if (frame.event === 'message.start') {
           if (wireId !== undefined || frame.data.role !== 'assistant') throw new Error('Unexpected message start');
           wireId = frame.data.message_id; apply(m => ({ ...m, model: frame.data.model, status: 'streaming' }));
         } else if (frame.event === 'error') {
-          batch.flush(); terminal = true; apply(m => ({ ...m, status: 'error', error: frame.data.message, retryable: frame.data.retryable }));
+          batch.flush(); terminal = true; apply(m => ({ ...m, status: 'error', error: frame.data.message, retryable: frame.data.retryable, tools: [] })); break;
         } else if (frame.event === 'tool.status') {
           if (wireId === undefined) throw new Error('Tool state before message start');
+          const { name, state } = frame.data;
+          if (Object.hasOwn(toolLabels, name) && (state === 'started' || state === 'completed')) {
+            const tool = name as Tool;
+            apply(m => ({ ...m, tools: state === 'started'
+              ? [...new Set([...(m.tools ?? []), tool])]
+              : (m.tools ?? []).filter(active => active !== tool) }));
+          }
         } else {
           if (wireId === undefined || frame.data.message_id !== wireId) throw new Error('Mismatched stream message');
-          if (frame.event === 'message.delta') { received = true; batch.push(frame.data.delta); }
+          if (frame.event === 'message.delta') { received ||= Boolean(frame.data.delta.trim()); batch.push(frame.data.delta); }
           else if (frame.event === 'message.usage') apply(m => ({ ...m, usage: frame.data.usage }));
-          else if (frame.event === 'message.completed') { batch.flush(); terminal = true; apply(m => ({ ...m, status: 'complete' })); }
+          else if (frame.event === 'message.completed') { batch.flush(); terminal = true; apply(m => ({ ...m, status: frame.data.finish_reason === 'stop' && received ? 'complete' : 'partial', tools: [] })); break; }
         }
       }
       batch.flush();
-      if (!terminal) apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : 'partial' }));
+      if (!terminal) apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : 'partial', tools: [] }));
     } catch (error) {
-      batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received ? 'partial' : 'error', ...(controller.signal.aborted ? {} : { error: error instanceof Error ? error.message : 'Stream failed', retryable: true }) }));
-    } finally { batch.discard(); if (run.current === controller) { run.current = null; setBusy(false); } }
+      batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received || wireId !== undefined ? 'partial' : 'error', tools: [], ...(controller.signal.aborted ? {} : { error: error instanceof TransportError ? error.message : 'The stream ended unexpectedly.', retryable: error instanceof TransportError ? error.retryable : true }) }));
+    } finally { batch.discard(); if (run.current === controller) {
+      if (document.activeElement === stopControl.current) input.current?.focus();
+      run.current = null; setRunningConversation(null);
+    } }
   }
   const stop = () => run.current?.abort();
-  function newChat() { stop(); const c = blank(); setConversations(cs => [c, ...cs]); setActive(c.id); setEditing(false); setDraft(''); pinned.current = true; input.current?.focus(); }
-  function select(id: string) { setActive(id); setDraft(''); setEditing(false); pinned.current = true; }
+  function select(id: string) {
+    if (id === active) return;
+    const e = list.current;
+    if (e) readingPositions.current.set(active, { top: e.scrollTop, pinned: pinned.current });
+    pinned.current = readingPositions.current.get(id)?.pinned ?? true;
+    setAtBottom(pinned.current); setActive(id);
+  }
+  function newChat() { const c = blank(); setSearchOpen(false); setSearchQuery(''); setConversations(cs => [c, ...cs]); select(c.id); input.current?.focus(); }
+  function home() {
+    setSearchOpen(false); setSearchQuery('');
+    const empty = conversations.find(c => !c.messages.length && !c.draft.trim());
+    if (empty) { select(empty.id); input.current?.focus(); } else newChat();
+  }
+  function openSession(id: string) { select(id); setSearchOpen(false); setSearchQuery(''); }
+
+  function onScroll() {
+    const e = list.current;
+    if (e) { pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; setAtBottom(pinned.current); }
+  }
+  function jumpLatest() { pinned.current = true; setAtBottom(true); scrollEnd(); list.current?.focus({ preventScroll: true }); }
+  function toggleHistory() {
+    const showAll = !current.fullHistory;
+    resetToStart.current = showAll; pinned.current = !showAll; setAtBottom(!showAll);
+    setConversations(cs => cs.map(c => c.id === active ? { ...c, fullHistory: showAll } : c));
+  }
   function submit(event: FormEvent) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); }
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); } }
-  function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && busy) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
-  return <div className="shell" onKeyDown={keyboard}>
-    <aside className="sidebar" aria-label="Conversations"><div className="brand"><span className="mark">R</span><div>Rey <small>LOCAL WORKSPACE</small></div></div><button className="new-chat" onClick={newChat}>+ New chat</button><h2>Conversations</h2><nav>{conversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => select(c.id)} key={c.id}>{c.title}</button>)}</nav><div className="sidebar-footer">Research preview<br /><span>Mock transport · no model calls</span></div></aside>
-    <main className="main"><header><div><span className="eyebrow">CHAT WORKSPACE</span><h1>{current.title}</h1></div><div className="badges"><span>Model: {lastAssistant?.model ?? 'Mock fixture'}</span><span>Adapter: not provided</span></div></header>
-      <div className="transcript" ref={list} onScroll={() => { const e = list.current; if (e) pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; }} aria-label="Chat transcript">
-        {!messages.length ? <div className="empty"><div className="empty-icon">R</div><h2>How can I help?</h2><p>Explore the conversation interface using a reproducible sample stream. No requests are sent to a language model.</p><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} /></div> : null; })}</div>}
+  function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
+  return <div className="shell" data-keyboard={keyboardFocus} onPointerDownCapture={() => setKeyboardFocus(false)} onKeyDownCapture={e => { if (e.key === 'Tab') setKeyboardFocus(true); }} onKeyDown={keyboard}>
+    <a className="skip-link" href="#composer" onClick={e => { e.preventDefault(); input.current?.focus(); }}>Skip to message composer</a>
+    <aside className="sidebar" aria-label="Conversations" data-search-open={searchOpen}>
+      <section className="sidebar-profile" aria-label="Workspace">
+        <div className="brand">Rey</div>
+        <button className="new-chat" onClick={newChat} aria-label="New session" title="New session"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span>New session</span></button>
+        <button className="nav-action" onClick={home} aria-label="Home" title="Home"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/></svg><span>Home</span></button>
+        <button className="nav-action" onClick={() => { setSearchOpen(open => !open); setSearchQuery(''); }} aria-label="Search sessions" aria-expanded={searchOpen} title="Search sessions"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search sessions</span></button>
+      </section>
+      <section className="sidebar-conversations" aria-labelledby="conversation-list-heading">
+        <h2 id="conversation-list-heading">Recent</h2>
+        {searchOpen && <input className="session-search" ref={searchInput} aria-label="Search sessions" placeholder="Search sessions…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setSearchOpen(false); setSearchQuery(''); } }} />}
+        <nav aria-label="Conversation list">{visibleConversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => openSession(c.id)} key={c.id}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z"/></svg><span className="conversation-title">{c.title}</span>{runningConversation === c.id && <span className="conversation-running"> · Running</span>}</button>)}</nav>
+        {!visibleConversations.length && <p className="search-empty">No matching sessions.</p>}
+      </section>
+    </aside>
+    <main className="main" data-transport={transport.label} aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><details className="history-settings"><summary aria-label="History settings" title="History settings"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div className="history-menu"><button type="button" aria-pressed={saveLocal} onClick={toggleLocalHistory}>Save chats locally</button><span role="status" aria-label="Local history status">{storageIssue || (saveLocal ? 'Local history on · this browser only' : 'Session only · refresh clears chats')}</span></div></details></header>
+      {(longHistory || (!atBottom && messages.length > 0)) && <div className="transcript-controls" aria-label="Transcript controls">{longHistory && <button type="button" aria-pressed={current.fullHistory} onClick={toggleHistory}>Show all messages</button>}{!atBottom && <button type="button" onClick={jumpLatest}>Jump to latest</button>}</div>}
+      <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
+        {!messages.length ? <div className="empty"><h2>How can I help?</h2><p>Start a conversation.</p><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
-      <section className="compose-area" aria-label="Message composer"><div className="action-row"><label>Mock scenario <select value={scenario} disabled={busy} onChange={e => setScenario(e.target.value as Scenario)}><option value="success">Success</option><option value="error">Error</option><option value="partial">Interrupted</option></select></label><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text); setEditing(true); input.current?.focus(); }}>Edit last</button></>}</div></div>
-        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={2} placeholder={editing ? 'Edit your last message…' : 'Message Rey…'} /><div className="composer-actions"><span>{editing ? 'Editing last message' : 'Enter to send · Shift+Enter for new line'}</span>{busy ? <button className="primary stop" type="button" onClick={stop}>Stop</button> : <button className="primary" type="submit" disabled={!draft.trim()}>Send</button>}</div></form>
-        <p className="disclaimer">Mock responses only. Esc to stop · Ctrl/⌘+Alt+N for new chat.</p>
+      <section className="compose-area" aria-label="Message composer"><div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
+        {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
+        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title="KEYE V1 · configured local model">KEYE V1</span><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
+
       </section>
     </main></div>;
 }

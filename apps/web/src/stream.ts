@@ -36,10 +36,30 @@ export function validate(event: string, data: unknown): Frame {
   return { event, data } as Frame;
 }
 
-// Parse only the declared SSE event/data framing; no implicit event IDs or offsets.
+const eventKeys: Record<string, readonly string[]> = {
+  'message.start': ['request_id', 'message_id', 'role', 'model'],
+  'message.delta': ['message_id', 'delta'],
+  'message.usage': ['message_id', 'usage'],
+  'message.completed': ['message_id', 'finish_reason'],
+  error: ['code', 'message', 'retryable'],
+  'tool.status': ['name', 'state'],
+};
+const usageKeys = ['prompt_tokens', 'completion_tokens', 'cached_tokens', 'retrieval_tokens', 'compression_ratio'];
+
+// Only declared fields reach the UI. Warn once per response without logging payload data.
 export class Decoder {
   private pending = '';
+  private warned = false;
+  private failed = false;
+  get damaged() { return this.failed; }
+  private fail() { this.failed = true; this.pending = ''; this.warn(); }
+  private warn() { if (!this.warned) { this.warned = true; console.warn('Ignored undeclared or invalid chat stream data.'); } }
+  private project(value: Record<string, unknown>, keys: readonly string[]) {
+    if (Object.keys(value).some(key => !keys.includes(key))) this.warn();
+    return Object.fromEntries(keys.filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]]));
+  }
   push(chunk: string): Frame[] {
+    if (this.failed) return [];
     this.pending += chunk;
     const result: Frame[] = [];
     for (;;) {
@@ -48,20 +68,30 @@ export class Decoder {
       const raw = this.pending.slice(0, boundary.index);
       this.pending = this.pending.slice(boundary.index + boundary[0].length);
       if (!raw) continue;
-      let event = ''; const data: string[] = [];
+      if (raw.length > 65_536) { this.fail(); break; }
+      let event = ''; const data: string[] = []; let duplicate = false;
       for (const line of raw.split(/\r?\n/)) {
         if (line.startsWith(':')) continue;
-        if (line.startsWith('event:') && !event) event = line.slice(6).replace(/^ /, '');
+        if (line.startsWith('event:')) { if (event) duplicate = true; else event = line.slice(6).replace(/^ /, ''); }
         else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
-        else throw new Error('Undeclared stream field');
+        else this.warn();
       }
-      if (!event || !data.length) throw new Error('Incomplete stream frame');
-      result.push(validate(event, JSON.parse(data.join('\n'))));
+      if (!event && !data.length && raw.split(/\r?\n/).every(line => line.startsWith(':'))) continue;
+      if (duplicate || !event) { this.fail(); break; }
+      if (!Object.hasOwn(eventKeys, event)) { this.warn(); continue; }
+      if (!data.length) { this.fail(); break; }
+      try {
+        const rawData: unknown = JSON.parse(data.join('\n'));
+        if (!record(rawData)) { this.fail(); break; }
+        const projected = this.project(rawData, eventKeys[event]!);
+        if (event === 'message.usage' && record(projected.usage)) projected.usage = this.project(projected.usage, usageKeys);
+        result.push(validate(event, projected));
+      } catch { this.fail(); break; }
     }
-    if (this.pending.length > 65_536) throw new Error('Stream frame exceeds limit');
+    if (this.pending.length > 65_536) this.fail();
     return result;
   }
-  finish() { if (this.pending.trim()) throw new Error('Incomplete stream frame'); }
+  finish() { if (this.pending.trim()) this.fail(); }
 }
 
 export function frameBatch(emit: (text: string) => void, schedule = requestAnimationFrame, cancel = cancelAnimationFrame) {

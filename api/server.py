@@ -1,7 +1,9 @@
 """Loopback HTTP server for the streaming runtime. Stdlib only."""
 from __future__ import annotations
 
+import errno
 import json
+import socket
 import sys
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,17 +15,41 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
         sys.path.insert(0, str(extra))
 
 from orchestrator.adapters import AdapterRegistry
+from orchestrator.backend import BackendConfigError, resolve_backend
+from orchestrator.models import (
+    ModelSelectionError,
+    expose_developer_metadata,
+    list_public_models,
+    resolve_model_id,
+)
+from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.runtime import Runtime
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
 from orchestrator.sse import error_event
-from context.builder import ContextBudgetExceeded
+from context.builder import ContextBudgetExceeded, ContextBuilder
 from context.budget import BudgetError
+from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY_BYTES = 32 * 1024
 ALLOWED_FIELDS = frozenset(
     {"messages", "model", "adapter", "max_output_tokens", "retrieval"}
 )
 FIXTURE_ROOT = ROOT / "services" / "orchestrator" / "fixtures"
+CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+DISCONNECT_ERRNOS = frozenset(
+    {
+        errno.EPIPE,
+        errno.ECONNRESET,
+        errno.ECONNABORTED,
+        getattr(errno, "ESHUTDOWN", errno.ECONNRESET),
+    }
+)
+
+
+def is_client_disconnect(exc):
+    if isinstance(exc, CLIENT_DISCONNECT):
+        return True
+    return isinstance(exc, OSError) and exc.errno in DISCONNECT_ERRNOS
 
 
 class RequestError(ValueError):
@@ -88,6 +114,10 @@ def validate_chat_request(payload):
     model = payload.get("model", "primary")
     if model is not None and (not isinstance(model, str) or not model.strip()):
         raise RequestError("invalid_request", "model must be a non-empty string")
+    try:
+        resolve_model_id(model or "primary")
+    except ModelSelectionError as exc:
+        raise RequestError(exc.code, exc.message, False) from exc
     adapter = payload.get("adapter")
     if adapter is not None and (not isinstance(adapter, str) or not adapter.strip()):
         raise RequestError("invalid_request", "adapter must be a non-empty string")
@@ -124,9 +154,21 @@ def load_default_registry(trusted_root=None):
     return registry
 
 
-def build_runtime(adapters=None, **kwargs):
+def build_runtime(adapters=None, *, cli=False, **kwargs):
     registry = adapters if adapters is not None else load_default_registry()
-    runtime = Runtime(adapters=registry, fake_mode=True, **kwargs)
+    kwargs.setdefault("model_one_mode", True)
+    kwargs.setdefault("builder", ContextBuilder(retrieval_token_cap=256, top_k=4))
+    backend = kwargs.pop("backend", None) or resolve_backend(cli=cli)
+    fake_mode = kwargs.pop("fake_mode", backend == "fake")
+    if backend == "ollama":
+        kwargs.setdefault("timeout_seconds", 60.0)
+        kwargs.setdefault("retries", 0)
+    runtime = Runtime(
+        adapters=registry,
+        fake_mode=fake_mode,
+        backend=backend,
+        **kwargs,
+    )
     runtime.default_adapter_id = registry.default_adapter_id or "runtime-default"
     return runtime
 
@@ -136,7 +178,9 @@ class RuntimeAPI:
         self.runtime = runtime or build_runtime()
 
     def health(self):
-        mode = "fake" if self.runtime.fake_mode else "live"
+        mode = getattr(self.runtime, "backend", None) or (
+            "fake" if self.runtime.fake_mode else "live"
+        )
         return {"status": "ok", "mode": mode}
 
     def adapters(self):
@@ -149,28 +193,56 @@ class RuntimeAPI:
             }
         return self.runtime.adapters.current_status()
 
+    def metrics(self):
+        return self.runtime.metrics()
+
+    def write_metrics_snapshot(self, path):
+        return self.runtime.write_metrics_snapshot(path)
+
     def iter_chat_stream(self, payload):
         request_id = uuid.uuid4().hex
         message_id = uuid.uuid4().hex
         try:
             request = validate_chat_request(payload)
         except RequestError as exc:
+            self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, exc.retryable)
             return
+        failed = False
         try:
-            yield from self.runtime.stream_sse(request, request_id, message_id)
+            for frame in self.runtime.stream_sse(request, request_id, message_id):
+                if isinstance(frame, str) and frame.startswith("event: error"):
+                    failed = True
+                yield frame
         except RequestError as exc:
+            failed = True
             yield error_event(exc.code, exc.message, exc.retryable)
         except (ContextBudgetExceeded, BudgetError):
+            failed = True
             yield error_event("budget_overflow", "assembled context exceeds the hard budget", False)
         except TimeoutExceeded:
+            failed = True
             yield error_event("timeout", "model call exceeded the request timeout", True)
         except CircuitOpenError:
+            failed = True
             yield error_event("circuit_open", "model provider circuit breaker is open", True)
+        except ModelSelectionError as exc:
+            failed = True
+            yield error_event(exc.code, exc.message, False)
+        except ModelUnavailableError as exc:
+            failed = True
+            yield error_event(exc.code, exc.message, exc.retryable)
+        except BackendConfigError as exc:
+            failed = True
+            yield error_event(exc.code, exc.message, False)
         except ValueError as exc:
+            failed = True
             yield error_event("invalid_request", str(exc), False)
         except Exception:
+            failed = True
             yield error_event("provider_error", "model provider failed", True)
+        finally:
+            self.runtime.note_request(error=failed)
 
 
 def make_handler(api):
@@ -179,6 +251,61 @@ def make_handler(api):
 
         def log_message(self, _format, *_args):
             return
+
+        def handle(self):
+            try:
+                super().handle()
+            except Exception as exc:
+                if is_client_disconnect(exc):
+                    self.close_connection = True
+                    return
+                raise
+
+        def _disable_nagle(self):
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                return
+
+        def _write_chunk(self, payload):
+            if not payload:
+                return
+            self.wfile.write(f"{len(payload):X}\r\n".encode("ascii") + payload + b"\r\n")
+            self.wfile.flush()
+
+        def _end_chunks(self):
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+
+        def _close_frames(self, frames):
+            closer = getattr(frames, "close", None)
+            if closer is None:
+                return
+            try:
+                closer()
+            except Exception:
+                return
+
+        def _write_sse(self, frames):
+            self._disable_nagle()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.flush()
+            try:
+                for frame in frames:
+                    payload = frame.encode("utf-8") if isinstance(frame, str) else frame
+                    self._write_chunk(payload)
+                self._end_chunks()
+            except Exception as exc:
+                self.close_connection = True
+                self._close_frames(frames)
+                if is_client_disconnect(exc):
+                    return
+                raise
 
         def _send_json(self, status, payload):
             body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
@@ -190,16 +317,31 @@ def make_handler(api):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path == "/healthz":
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
+            if path == "/healthz":
                 self._send_json(200, api.health())
                 return
-            if self.path == "/v1/adapters":
+            if path == "/v1/models":
+                include_developer = expose_developer_metadata(query)
+                payload = list_public_models(include_developer=include_developer)
+                encoded = json.dumps(payload)
+                if not include_developer and ("Qwen" in encoded or "Qwen3-4B-Instruct-2507" in encoded):
+                    self._send_json(500, {"error": "model_metadata_blocked"})
+                    return
+                self._send_json(200, payload)
+                return
+            if path == "/v1/adapters":
                 self._send_json(200, api.adapters())
+                return
+            if path == "/v1/metrics":
+                self._send_json(200, api.metrics())
                 return
             self._send_json(404, {"error": "not_found"})
 
         def do_POST(self):
-            if self.path != "/v1/chat/stream":
+            if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
                 return
             length_header = self.headers.get("Content-Length", "0")
@@ -208,34 +350,35 @@ def make_handler(api):
             except ValueError:
                 length = -1
             if length < 0 or length > MAX_BODY_BYTES:
+                api.runtime.note_request(error=True)
                 frames = [error_event("invalid_request", "request body is too large", False)]
             else:
                 raw = self.rfile.read(length) if length else b""
                 try:
                     payload = parse_json_body(raw)
-                    frames = list(api.iter_chat_stream(payload))
+                    frames = api.iter_chat_stream(payload)
                 except RequestError as exc:
+                    api.runtime.note_request(error=True)
                     frames = [error_event(exc.code, exc.message, exc.retryable)]
-            body = "".join(frames).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._write_sse(frames)
 
     return Handler
 
 
-def make_server(host="127.0.0.1", port=0, runtime=None):
-    api = RuntimeAPI(runtime=runtime)
+def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False):
+    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli))
     server = ThreadingHTTPServer((host, port), make_handler(api))
     server.api = api
     return server
 
 
 def main():
-    server = make_server(port=8091)
+    try:
+        resolve_backend(cli=True)
+    except BackendConfigError as exc:
+        print(exc.message, flush=True)
+        raise SystemExit(2) from exc
+    server = make_server(port=8091, cli=True)
     print(f"runtime api: http://127.0.0.1:{server.server_port}", flush=True)
     try:
         server.serve_forever()

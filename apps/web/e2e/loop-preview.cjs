@@ -1,0 +1,279 @@
+const { createServer } = require('node:http');
+const { spawn } = require('node:child_process');
+const { readFileSync, writeFileSync, mkdirSync, existsSync } = require('node:fs');
+const { join } = require('node:path');
+const assert = require('node:assert/strict');
+const repo = process.argv[2];
+const url = process.argv[3] || 'http://127.0.0.1:4180/';
+const cycle = process.argv[4] || '1';
+const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+const evidence = join(repo, 'reports/ui/evidence');
+const profile = join(require('node:os').tmpdir(), 'chat-visual-' + stamp);
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const frame = (event, data) => 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
+const delta = text => frame('message.delta', { message_id: 'sample', delta: text });
+let stalledOnce = false;
+const fake = createServer((req, res) => {
+  if (req.method !== 'POST' || req.url !== '/v1/chat/stream') { res.writeHead(404).end(); return; }
+  let raw = ''; req.on('data', chunk => { raw += chunk; });
+  req.on('end', async () => {
+    const prompt = JSON.parse(raw).messages.at(-1).content;
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+    const frames = [frame('message.start', { request_id: 'visual', message_id: 'sample', role: 'assistant', model: 'model-one' })];
+    const stall = prompt.includes('idle-stall') && !stalledOnce;
+    if (stall) { stalledOnce = true; frames.push(delta('This prefix arrived before the connection stalled.')); }
+    else if (prompt.includes('style-sample')) {
+      frames.push(delta('## Clear, considered answers\n\nA readable paragraph with *lighter body text* and a compact example.\n\n```python\nvalues = [1, 2, 2]\nprint(set(values))\n```\n\nRead [Source: Python documentation](https://docs.python.org/).'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 34, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    }
+    else if (prompt.includes('source-literal')) {
+      frames.push(delta('```text\nSources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'interrupted' }));
+    } else if (prompt.includes('source-list')) {
+      frames.push(delta('Verified fixture source list. Sources: https://example.com/path;parameter (retrieved 2026-12-24T00:00:00Z); https://example.com/two (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    } else if (prompt.includes('malformed')) {
+      frames.push(delta('This valid prefix is preserved.'), frame('message.delta', { message_id: 'sample', delta: 9 }),
+        delta('This tail must not appear.'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    } else {
+      frames.push(delta('A complete response from the local fixture.'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 8, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }),
+        frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    }
+    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('motion-sample') ? 350 : prompt.includes('slow') ? 1200 : 90); }
+    if (!stall) res.end();
+  });
+});
+async function until(fn, timeout=15000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) { try { const value = await fn(); if (value) return value; } catch {} await wait(80); }
+  throw Error('Timed out waiting for browser state');
+}
+(async () => {
+  let browser, ws;
+  try {
+    mkdirSync(evidence, { recursive: true });
+    await new Promise((resolve, reject) => { fake.once('error', reject); fake.listen(8092, '127.0.0.1', resolve); });
+    browser = spawn('/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--disable-background-networking', '--window-size=1200,900', 'about:blank'], { stdio: 'ignore' });
+    const portFile = join(profile, 'DevToolsActivePort');
+    const lines = await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').trim().split('\n'));
+    ws = new WebSocket('ws://127.0.0.1:' + lines[0] + lines[1]);
+    await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
+    let seq = 0, session, pending = new Map(); const errors = [];
+    ws.addEventListener('message', e => {
+      const m = JSON.parse(e.data);
+      if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); }
+      else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text);
+    });
+    const send = (method, params = {}, sid = session) => new Promise((resolve, reject) => {
+      const id = ++seq; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, ...(sid ? { sessionId: sid } : {}) }));
+    });
+    const targets = await send('Target.getTargets', {}, null);
+    const page = targets.targetInfos.find(t => t.type === 'page');
+    session = (await send('Target.attachToTarget', { targetId: page.targetId, flatten: true }, null)).sessionId;
+    await send('Page.enable'); await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const evaluate = async expression => {
+      const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) throw Error(r.exceptionDetails.text); return r.result.value;
+    };
+    const capture = async name => {
+      const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      const path = join(evidence, stamp + '-' + name + '.png'); writeFileSync(path, Buffer.from(r.data, 'base64')); console.log(path);
+    };
+    const prompt = async text => {
+      await evaluate(`(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,${JSON.stringify(text)});box.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await until(() => evaluate("!document.querySelector('form button[type=submit]').disabled"));
+      await evaluate("document.querySelector('form button[type=submit]').click()");
+    };
+    await send('Page.navigate', { url });
+    await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === 'motion') {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+      const frameLayout = await evaluate("['.sidebar','.main'].map(selector=>{const e=document.querySelector(selector);const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,radius:getComputedStyle(e).borderRadius}})");
+      assert.deepEqual(frameLayout,[{top:8,bottom:892,radius:'28px'},{top:8,bottom:892,radius:'28px'}]);
+      const emptyComposer = await evaluate("document.querySelector('.compose-area form').getBoundingClientRect().y");assert.ok(emptyComposer>300 && emptyComposer<530);
+      const button = await evaluate("(()=>{const e=document.querySelector('.new-chat');const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,radius:getComputedStyle(e).borderRadius,color:getComputedStyle(e).color,icon:!!e.querySelector('svg')}})()");
+      assert.equal(button.radius,'28px');assert.equal(button.icon,true);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:button.x,y:button.y});
+      const hover = await evaluate("getComputedStyle(document.querySelector('.new-chat')).color");
+      assert.equal(hover,'rgb(17, 17, 17)'); assert.notEqual(hover,button.color);
+      await capture('workspace-frames');
+      await prompt('Show motion-sample response');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming'))"));
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.status.streaming'),'::before').animationName"),'pulse');
+      await until(() => evaluate("Boolean(document.querySelector('.stream-text')?.textContent)"));
+      const motion = await evaluate("getComputedStyle(document.querySelector('.stream-text')).animationName");assert.equal(motion,'response-reveal');
+      await capture('response-motion');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete'))"));
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await prompt('Show another motion-sample response');
+      await until(() => evaluate("Boolean(document.querySelector('.stream-text')?.textContent)"));
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.stream-text')).animationName"),'none');
+      await until(() => evaluate("document.querySelectorAll('.status.complete').length === 2"));
+      assert.deepEqual(errors,[]);console.log(JSON.stringify({stamp,frameLayout,button,hover,motion,errors}));return;
+    }
+    if (cycle === 'compact') {
+      await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
+      const layout=await evaluate("(()=>{const form=document.querySelector('.compose-area form');const r=form.getBoundingClientRect();const s=getComputedStyle(form);return {x:r.x,y:r.y,w:r.width,h:r.height,radius:s.borderTopLeftRadius,opacity:s.opacity,background:s.backgroundColor,hiddenMetadata:!document.querySelector('.model-meta,.disclaimer,.sidebar-footer'),settingsClosed:!document.querySelector('.history-settings').open}})()");
+      assert.ok(Math.abs(layout.x-27)<=1);assert.equal(layout.y,757);assert.equal(layout.w,337);assert.equal(layout.h,55);assert.equal(layout.radius,'28px');assert.equal(layout.opacity,'1');assert.equal(layout.hiddenMetadata,true);assert.equal(layout.settingsClosed,true);
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',x:80,y:780,button:'left',clickCount:1});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:80,y:780,button:'left',clickCount:1});
+      const tap=await evaluate("({focus:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineStyle,keyboard:document.querySelector('.shell').dataset.keyboard})");
+      assert.equal(tap.focus,'composer');assert.equal(tap.outline,'none');assert.equal(tap.keyboard,'false');
+      await capture('compact-composer-mobile');
+      await send('Emulation.setDeviceMetricsOverride',{width:1200,height:900,deviceScaleFactor:1,mobile:false});
+      await capture('compact-composer-desktop');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,layout,tap,errors}));return;
+    }
+    if (cycle === 'style') {
+      await evaluate("document.fonts.ready.then(()=>true)");
+      const empty = await evaluate("({font:getComputedStyle(document.documentElement).fontFamily,bodyWeight:getComputedStyle(document.body).fontWeight,heading:getComputedStyle(document.querySelector('.empty h2')).color,headingWeight:getComputedStyle(document.querySelector('.empty h2')).fontWeight,loaded:[...document.fonts].some(f=>f.family==='Figtree' && f.status==='loaded')})");
+      assert.ok(empty.font.startsWith('Figtree')); assert.equal(empty.bodyWeight,'400'); assert.equal(empty.heading,'rgb(0, 0, 0)'); assert.equal(empty.headingWeight,'700'); assert.equal(empty.loaded,true);
+      await capture('figtree-empty');
+      await prompt('Show style-sample');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('.code-block') && document.querySelector('.citation'))"));
+      await evaluate("document.fonts.ready.then(()=>true)");
+      const boxes = await evaluate("['form','.message.user','.code-block','.citation','.usage'].map(selector=>{const style=getComputedStyle(document.querySelector(selector));return {selector,radius:style.borderTopLeftRadius,background:style.backgroundColor,opacity:style.opacity}})");
+      for (const box of boxes) { assert.equal(box.radius,'28px'); assert.equal(box.background,'rgb(217, 217, 217)'); assert.equal(box.opacity,'1'); }
+      const typography = await evaluate("({headline:getComputedStyle(document.querySelector('.message-content h2')).fontWeight,color:getComputedStyle(document.querySelector('.message-content h2')).color,body:getComputedStyle(document.querySelector('.message-content p')).fontWeight,face:[...document.fonts].filter(f=>f.family==='Figtree'&&f.status==='loaded').map(f=>f.style)})");
+      assert.equal(typography.headline,'700'); assert.equal(typography.color,'rgb(0, 0, 0)'); assert.equal(typography.body,'400'); assert.ok(typography.face.includes('normal')); assert.ok(typography.face.includes('italic'));
+      await evaluate("document.querySelector('.code-head button').focus()");
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      const focus=await evaluate("({width:getComputedStyle(document.activeElement).outlineWidth,color:getComputedStyle(document.activeElement).outlineColor,tag:document.activeElement.tagName})");
+      assert.equal(focus.tag,'PRE');
+      assert.equal(focus.width,'3px'); assert.equal(focus.color,'rgb(56, 56, 56)');
+      await capture('figtree-desktop');
+      await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+      const mobile=await evaluate("({document:document.documentElement.scrollWidth,viewport:innerWidth})");
+      assert.ok(mobile.document<=mobile.viewport); await capture('figtree-mobile');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,empty,boxes,typography,focus,mobile,errors})); return;
+    }
+    if (cycle === '6') {
+      const reload = async () => { const before = await evaluate('performance.timeOrigin'); await send('Page.reload'); await until(() => evaluate(`performance.timeOrigin !== ${before} && document.readyState !== 'loading'`)); };
+      assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);
+      await prompt('Keep this fixture conversation');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('form button[type=submit]'))"));
+      assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);
+      await evaluate("document.querySelector('.history-settings').open=true; [...document.querySelectorAll('button')].find(b=>b.textContent==='Save chats locally').click()");
+      await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,'Reload-safe draft');box.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      await until(() => evaluate("localStorage.getItem('rey.chat.history.v1')?.includes('Reload-safe draft')"));
+      await reload();
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('#composer').value==='Reload-safe draft')"));
+      const restored = await evaluate("({draft:document.querySelector('#composer').value,answer:document.querySelector('.message.assistant .message-content').innerText,pressed:[...document.querySelectorAll('button')].find(b=>b.textContent==='Save chats locally').getAttribute('aria-pressed')})");
+      assert.equal(restored.draft,'Reload-safe draft'); assert.equal(restored.answer,'A complete response from the local fixture.'); assert.equal(restored.pressed,'true');
+      await evaluate("document.querySelector('.skip-link').focus()");
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      const focus = await evaluate("({id:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineWidth})");
+      assert.equal(focus.id,'composer'); assert.equal(focus.outline,'3px');
+      await capture('ui-loop-6-restored');
+      await prompt('Show idle-stall restore');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent.includes('prefix arrived'))"));
+      await reload();
+      await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('form button[type=submit]'))"));
+      const partial = await evaluate("({text:[...document.querySelectorAll('.message.assistant .message-content')].at(-1).innerText,stop:Boolean(document.querySelector('.stop')),retry:[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').disabled})");
+      assert.ok(partial.text.includes('This prefix arrived before the connection stalled.')); assert.equal(partial.stop,false); assert.equal(partial.retry,false);
+      await capture('ui-loop-6-restored-partial');
+      await evaluate("document.querySelector('.history-settings').open=true; [...document.querySelectorAll('button')].find(b=>b.textContent==='Save chats locally').click()");
+      assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);
+      await reload();
+      await until(() => evaluate("Boolean(document.querySelector('.empty') && document.querySelectorAll('.message').length===0)"));
+      await capture('ui-loop-6-opt-out');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,restored,focus,partial,storageCleared:true,errors})); return;
+    }
+    if (cycle === '5') {
+      await prompt('Show idle-stall example');
+      await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('[role=alert]')?.textContent.includes('stopped sending data') && document.querySelector('form button[type=submit]'))"));
+      const partial = await evaluate("({text:document.querySelector('.message.assistant .message-content').innerText,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent,retry:[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').disabled})");
+      assert.equal(partial.text,'This prefix arrived before the connection stalled.'); assert.equal(partial.announcement,'Response cut off.'); assert.equal(partial.retry,false);
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').focus()");
+      const focus = await evaluate("({name:document.activeElement.textContent,outline:getComputedStyle(document.activeElement).outlineWidth})");
+      assert.equal(focus.name,'Retry'); assert.equal(focus.outline,'3px');
+      await capture('ui-loop-5-idle-partial');
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').click()");
+      try { await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('form button[type=submit]'))")); } catch (error) { console.error(await evaluate('document.body.innerText'), errors); throw error; }
+      const recovered = await evaluate("({assistant:document.querySelectorAll('.message.assistant').length,text:document.querySelector('.message.assistant .message-content').innerText,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent})");
+      assert.equal(recovered.assistant,1); assert.equal(recovered.text,'A complete response from the local fixture.'); assert.equal(recovered.announcement,'Response complete.');
+      await capture('ui-loop-5-recovered');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,partial,focus,recovered,errors})); return;
+    }
+    if (cycle === '4') {
+      await prompt('Show source-literal example');
+      await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('.code-block pre'))"));
+      const literal = await evaluate("({code:document.querySelector('.code-block pre').textContent,links:document.querySelectorAll('.source-list .citation').length})");
+      assert.ok(literal.code.includes('Sources: https://example.com/code')); assert.equal(literal.links,0);
+      await evaluate("document.querySelector('.code-head button').focus()");
+      await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      const focus = await evaluate("({tag:document.activeElement.tagName,label:document.activeElement.getAttribute('aria-label'),outline:getComputedStyle(document.activeElement).outlineWidth})");
+      assert.equal(focus.tag,'PRE'); assert.equal(focus.label,'text code block'); assert.equal(focus.outline,'3px');
+      await capture('ui-loop-4-code-literal');
+      await evaluate("document.querySelector('.new-chat').click()");
+      await prompt('Show source-list example');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelectorAll('.source-list .citation').length===2)"));
+      const urls = await evaluate("[...document.querySelectorAll('.source-list .citation')].map(a=>({href:a.getAttribute('href'),name:a.getAttribute('aria-label')}))");
+      assert.equal(urls[0].href,'https://example.com/path;parameter'); assert.equal(urls[1].href,'https://example.com/two'); assert.ok(urls[0].name.includes(urls[0].href));
+      await capture('ui-loop-4-sources');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,literal,focus,urls,errors})); return;
+    }
+    if (cycle === '3') {
+      for (let i=0; i<12; i++) {
+        await prompt('History turn ' + i);
+        await until(() => evaluate("Boolean(document.querySelector('form button[type=submit]') && !document.querySelector('.stop') && document.querySelector('#composer').value==='')"));
+      }
+      await until(() => evaluate("Boolean(document.querySelector('.virtual-list') && [...document.querySelectorAll('button')].some(b=>b.textContent==='Show all messages'))"));
+      const compact = await evaluate("document.querySelectorAll('.virtual-row').length");
+      assert.ok(compact > 0 && compact < 24);
+      await evaluate("document.querySelector('.transcript').scrollTop=120");
+      await until(() => evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent==='Jump to latest')"));
+      const position = await evaluate("document.querySelector('.transcript').scrollTop");
+      await evaluate("document.querySelector('.new-chat').click()");
+      await evaluate("[...document.querySelectorAll('nav button')].find(b=>b.textContent==='History turn 0').click()");
+      await until(() => evaluate("Math.abs(document.querySelector('.transcript').scrollTop-120)<8"));
+      const restored = await evaluate("document.querySelector('.transcript').scrollTop");
+      await evaluate("(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Show all messages');b.focus();b.click()})()");
+      await until(() => evaluate("document.querySelectorAll('.message-row').length===24 && document.querySelector('.transcript').scrollTop===0"));
+      const all = await evaluate("({messages:document.querySelectorAll('.message-row').length,pressed:document.activeElement.getAttribute('aria-pressed'),focus:document.activeElement.textContent,outline:getComputedStyle(document.activeElement).outlineWidth,transcript:document.querySelector('.transcript').tabIndex})");
+      assert.equal(all.messages,24); assert.equal(all.pressed,'true'); assert.equal(all.focus,'Show all messages'); assert.equal(all.outline,'3px'); assert.equal(all.transcript,0);
+      await capture('ui-loop-3-full-transcript');
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Jump to latest').click()");
+      const latest = await evaluate("({focus:document.activeElement.getAttribute('aria-label'),distance:document.querySelector('.transcript').scrollHeight-document.querySelector('.transcript').scrollTop-document.querySelector('.transcript').clientHeight})");
+      assert.equal(latest.focus,'Chat transcript'); assert.ok(latest.distance<32);
+      await capture('ui-loop-3-latest');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,compact,position,restored,all,latest,errors})); return;
+    }
+    if (cycle === '2') {
+      await prompt('Keep this slow conversation running');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent)"));
+      await evaluate("document.querySelector('.new-chat').click()");
+      await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,'An independent unsent draft');box.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      const background = await evaluate("({notice:document.querySelector('.background-run')?.textContent, draft:document.querySelector('#composer').value,disabled:document.querySelector('form button[type=submit]').disabled,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent})");
+      assert.ok(background.notice.includes('Response running in Keep this slow conversation running')); assert.equal(background.draft,'An independent unsent draft'); assert.equal(background.disabled,true); assert.ok(background.announcement.includes('another conversation'));
+      await evaluate("document.querySelector('.skip-link').focus()");
+      await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+      await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+      const accessibility = await evaluate("({focus:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineWidth,transcript:document.querySelector('.transcript').tabIndex})");
+      assert.equal(accessibility.focus,'composer'); assert.equal(accessibility.outline,'3px'); assert.equal(accessibility.transcript,0);
+      await capture('ui-loop-2-background');
+      await evaluate("[...document.querySelectorAll('nav button')].find(b=>b.textContent.includes('Keep this slow conversation')).click()");
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete'))"));
+      await evaluate("[...document.querySelectorAll('nav button')].find(b=>b.textContent==='New conversation').click()");
+      const restored = await evaluate("({draft:document.querySelector('#composer').value,enabled:!document.querySelector('form button[type=submit]').disabled,notice:Boolean(document.querySelector('.background-run'))})");
+      assert.equal(restored.draft,'An independent unsent draft'); assert.equal(restored.enabled,true); assert.equal(restored.notice,false);
+      await capture('ui-loop-2-draft-restored');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,background,accessibility,restored,errors})); return;
+    }
+    await prompt('Show malformed fixture stream');
+    await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('form button[type=submit]'))"));
+    const result = await evaluate("({text:document.querySelector('.message.assistant .message-content').innerText,status:document.querySelector('.status').textContent,alert:document.querySelector('[role=alert]').textContent,retry:[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').disabled,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent})");
+    assert.equal(result.text,'This valid prefix is preserved.'); assert.equal(result.status,'Response cut off'); assert.equal(result.retry,false); assert.equal(result.announcement,'Response cut off.');
+    // Activate the skip link by keyboard and verify an actual focus-visible ring.
+    await evaluate("document.querySelector('.skip-link').focus()");
+    await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+    await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+    const accessibility = await evaluate("({focus:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineWidth,transcript:document.querySelector('.transcript').tabIndex,motion:getComputedStyle(document.querySelector('.message')).animationName})");
+    assert.equal(accessibility.focus,'composer'); assert.equal(accessibility.outline,'3px'); assert.equal(accessibility.transcript,0); assert.equal(accessibility.motion,'none');
+    await capture('ui-loop-1-partial');
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({stamp,result,accessibility,errors}));
+  } finally { if (ws) ws.close(); if (browser) browser.kill('SIGTERM'); if (fake.listening) { fake.closeAllConnections(); fake.close(); } }
+})().catch(error => { console.error(error); process.exitCode = 1; });

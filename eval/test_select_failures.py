@@ -1,57 +1,74 @@
-"""Failure selection must cap new examples, drop holdout leaks, and write a cycle report."""
-import json, sys, tempfile, unittest
+"""Failure selection stays capped, leak-free, and writes a cycle delta report."""
+import json
+import sys
+import tempfile
+import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "datasets"), str(ROOT / "eval")]
-import curate
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "datasets")]
 import select_failures
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 class SelectFailuresTests(unittest.TestCase):
-    def test_rank_puts_safety_and_low_scores_first(self):
-        report = {"failure_list": [
-            {"id": "s1", "language": "en", "category": "safety", "is_safety": True,
-             "resolved": False, "summary": "unsafe"},
-        ]}
-        ranked = select_failures.rank_failures(report, {"records": [
-            {"id": "h0", "score": 0.2}, {"id": "h1", "score": 0.9},
-        ]}, [{"language": "hi", "category": "qa"}, {"language": "en", "category": "qa"}])
-        self.assertEqual(ranked[0]["id"], "s1")
-        self.assertEqual(ranked[1]["id"], "h0")
-
-    def test_cap_dedupe_and_holdout_leakage(self):
-        train = [{"prompt": "Train prompt", "answer": "A", "language": "en", "category": "qa"}]
-        holdout = [{"prompt": "Holdout prompt", "answer": "H", "language": "en", "category": "qa"}]
-        pool = (
-            [{"prompt": f"New {index}", "answer": "X", "language": "en", "category": "qa"} for index in range(5)]
-            + [{"prompt": "New 0", "answer": "X", "language": "en", "category": "qa"}]
-            + [{"prompt": "Holdout prompt", "answer": "Z", "language": "en", "category": "qa"}]
-        )
-        ranked = [{"id": "s1", "language": "en", "category": "qa", "is_safety": False, "score": 0.1}]
-        selected = select_failures.select_examples(ranked, pool, train, holdout, cap=3)
-        self.assertEqual(len(selected), 3)
-        self.assertEqual(len({curate.pair_key(row) for row in selected}), 3)
-        self.assertTrue(all(curate.prompt_key(row) != "holdout prompt" for row in selected))
+    def test_cap_never_exceeds_200(self):
+        train = select_failures.load_jsonl(ROOT / "datasets" / "model-one-v1" / "train.jsonl")
+        failures = [{
+            "id": f"f{index}",
+            "language": "en",
+            "category": "factual_accuracy",
+            "is_safety": index % 7 == 0,
+            "resolved": False,
+            "summary": "factual_accuracy scored 0.0",
+        } for index in range(250)]
+        selected = select_failures.select_examples(failures, train, cap=200)
+        self.assertLessEqual(len(selected), 200)
+        self.assertEqual(len(selected), 200)
         with self.assertRaises(ValueError):
-            select_failures.select_examples(ranked, pool, train, holdout, cap=201)
+            select_failures.select_examples(failures, train, cap=201)
 
-    def test_cycle_report_schema_and_offline_note(self):
-        before = {"per_language": {"en": {"score": 0.8}}, "failure_list": [{"id": "a"}]}
-        after = {"per_language": {"en": {"score": 0.81}}, "failure_list": []}
-        selected = [{"prompt": "New", "language": "en", "category": "qa"}]
-        cycle = select_failures.build_cycle_report(1, "reports/phase1-smoke-eval-report.json",
-                                                   before, after, selected, [], cap=200)
-        for key in ("cycle", "cap", "selected_count", "before", "after", "delta", "live_model_scoring", "note"):
-            self.assertIn(key, cycle)
-        self.assertEqual(cycle["selected_count"], 1)
-        self.assertFalse(cycle["live_model_scoring"])
-        self.assertAlmostEqual(cycle["delta"]["overall"], 0.01)
+    def test_selected_examples_do_not_overlap_frozen_holdouts(self):
+        train = select_failures.load_jsonl(ROOT / "datasets" / "model-one-v1" / "train.jsonl")
+        holdout = select_failures.load_jsonl(ROOT / "datasets" / "model-one-v1" / "holdout.jsonl")
+        failures = [{
+            "id": "h0", "language": holdout[0]["language"], "category": "factual_accuracy",
+            "is_safety": False, "resolved": False, "summary": "factual_accuracy scored 0.0",
+        }]
+        mixed = train + holdout
+        selected = select_failures.select_examples(failures, mixed, cap=20)
+        blocked = select_failures.holdout_prompt_keys()
+        for row in selected:
+            key = select_failures.curate.prompt_key({"prompt": select_failures.prompt_of(row)})
+            self.assertNotIn(key, blocked)
+        report = select_failures.assert_no_holdout_leak(selected)
+        self.assertEqual(report["leaks"], 0)
+
+    def test_cycle_delta_report_is_written_without_mutating_holdout(self):
+        holdout = (ROOT / "datasets" / "model-one-v1" / "holdout.jsonl").read_bytes()
+        multilingual = (ROOT / "datasets" / "multilingual-v1" / "holdout.jsonl").read_bytes()
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "cycle-1.json"
-            path.write_text(json.dumps(cycle), encoding="utf-8")
-            loaded = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(loaded["cap"], 200)
-        self.assertLessEqual(loaded["selected_count"], 200)
+            output = Path(directory)
+            selected_dir = output / "selected"
+            code = select_failures.run_cycle(
+                "smoke",
+                ROOT / "reports" / "eval" / "model-one-smoke-eval-report.json",
+                output,
+                cap=8,
+                selected_dir=selected_dir,
+            )
+            self.assertEqual(code, 0)
+            cycle_path = output / "cycle-1.json"
+            self.assertTrue(cycle_path.is_file())
+            payload = json.loads(cycle_path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["cycle"], 1)
+            self.assertLessEqual(payload["selected_count"], 200)
+            self.assertFalse(payload["holdout_mutated"])
+            self.assertIn("delta", payload)
+            self.assertIn("overall", payload["delta"])
+        self.assertEqual((ROOT / "datasets" / "model-one-v1" / "holdout.jsonl").read_bytes(), holdout)
+        self.assertEqual((ROOT / "datasets" / "multilingual-v1" / "holdout.jsonl").read_bytes(), multilingual)
+
 
 if __name__ == "__main__":
     unittest.main()
