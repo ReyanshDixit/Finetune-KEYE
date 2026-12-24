@@ -20,7 +20,7 @@ from cache.keys import embedding_cache_key, prefix_cache_key, response_cache_key
 from cache.lru import LruTtlCache
 from cache.stores import CacheBundle
 from context.budget import BudgetError, hard_budget
-from context.builder import ContextBuilder, ContextBudgetExceeded
+from context.builder import FILL_ORDER, ContextBuilder, ContextBudgetExceeded
 from context.compress import compress_retrieval
 from context.tokens import count_tokens, sentence_aligned, split_sentences
 from orchestrator.adapters import AdapterRegistry, AdapterSecurityError, sha256_file
@@ -133,6 +133,81 @@ class BudgetAndContextTests(unittest.TestCase):
         self.assertGreaterEqual(result.compression_ratio, 0.0)
         self.assertLessEqual(result.compression_ratio, 1.0)
 
+    def test_fill_order_system_summary_turns_then_retrieval(self):
+        builder = ContextBuilder(last_n_turns=2, retrieval_token_cap=64, top_k=2)
+        history = [
+            {"role": "user", "content": "Old question one stays out of the verbatim window."},
+            {"role": "assistant", "content": "Old answer one stays out of the verbatim window."},
+            {"role": "user", "content": "Recent question two stays verbatim."},
+            {"role": "assistant", "content": "Recent answer two stays verbatim."},
+        ]
+        result = builder.build(
+            system_prompt=SYSTEM,
+            current_user="Current question three.",
+            history=history,
+            summary="Older turns discussed setup.",
+            snippets=[{"id": "s1", "text": "Retrieved fact stays complete.", "score": 1.0}],
+            query="retrieved fact",
+            model_context_window=256,
+            max_output_tokens=16,
+            safety_margin=8,
+        )
+        self.assertEqual(result.fill_order, ("system", "summary", "turns", "retrieval"))
+        self.assertEqual(FILL_ORDER, ("system", "summary", "turns", "retrieval"))
+        lines = result.prompt.splitlines()
+        self.assertTrue(lines[0].startswith("system: "))
+        self.assertTrue(lines[1].startswith("summary: "))
+        self.assertTrue(any(line.startswith("user: Recent question two") for line in lines))
+        self.assertTrue(lines[-1].startswith("retrieval: "))
+        self.assertNotIn("Old question one", result.prompt)
+        self.assertLess(result.prompt.index("system:"), result.prompt.index("summary:"))
+        self.assertLess(result.prompt.index("summary:"), result.prompt.index("Recent question two"))
+        self.assertLess(result.prompt.index("Recent question two"), result.prompt.index("retrieval:"))
+
+    def test_no_mid_sentence_truncation_under_pressure(self):
+        builder = ContextBuilder(last_n_turns=4, retrieval_token_cap=32, top_k=2)
+        history = [
+            {
+                "role": "user",
+                "content": "First sentence stays whole. Second sentence also stays whole.",
+            },
+            {
+                "role": "assistant",
+                "content": "Reply sentence one is intact. Reply sentence two is intact.",
+            },
+        ]
+        result = builder.build(
+            system_prompt=SYSTEM,
+            current_user="Please keep every remaining sentence intact.",
+            history=history,
+            summary="Summary sentence one. Summary sentence two.",
+            snippets=[
+                {
+                    "id": "s1",
+                    "text": "Snippet sentence one is complete. Snippet sentence two is complete. Snippet sentence three is complete.",
+                    "score": 1.0,
+                }
+            ],
+            model_context_window=70,
+            max_output_tokens=10,
+            safety_margin=8,
+        )
+        sources = [SYSTEM, "Please keep every remaining sentence intact."]
+        sources.extend(item["content"] for item in history)
+        sources.append("Summary sentence one. Summary sentence two.")
+        sources.append(
+            "Snippet sentence one is complete. Snippet sentence two is complete. Snippet sentence three is complete."
+        )
+        source_sentences = set()
+        for source in sources:
+            source_sentences.update(split_sentences(source))
+        for line in result.prompt.splitlines():
+            _, _, content = line.partition(": ")
+            for sentence in split_sentences(content):
+                self.assertIn(sentence, source_sentences)
+        self.assertTrue(result.decisions)
+        self.assertTrue(result.warning_metrics)
+
     def test_pinned_overflow_fails_closed(self):
         builder = ContextBuilder()
         with self.assertRaises(ContextBudgetExceeded):
@@ -181,6 +256,42 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(embedding_cache_key("Hello World"), embedding_cache_key("hello world"))
         stats = bundle.aggregate_stats()
         self.assertGreaterEqual(stats["hits"], 1)
+
+    def test_cache_hit_miss_ttl_and_prompt_adapter_invalidation(self):
+        clock = {"now": 0.0}
+
+        def now():
+            return clock["now"]
+
+        bundle = CacheBundle(clock=now, prefix_ttl=5, response_ttl=5, embedding_ttl=5)
+        self.assertIsNone(bundle.prefix.get(SYSTEM))
+        bundle.prefix.set(SYSTEM, {"tokens": 8})
+        self.assertEqual(bundle.prefix.get(SYSTEM)["tokens"], 8)
+        request = {"prompt": "Hello world", "system_prompt": SYSTEM, "messages": []}
+        assembled = "system: cached"
+        self.assertIsNone(bundle.response.get(request, "primary", "runtime-default", assembled))
+        bundle.response.set(request, "primary", "runtime-default", assembled, {"text": "ok"})
+        self.assertEqual(
+            bundle.response.get(request, "primary", "runtime-default", assembled)["text"], "ok"
+        )
+        bundle.embedding.set("Hello World", {"tokens": 2})
+        self.assertEqual(bundle.embedding.get("hello world")["tokens"], 2)
+
+        bundle.invalidate_on_prompt_change(SYSTEM)
+        self.assertIsNone(bundle.prefix.get(SYSTEM))
+        self.assertIsNone(bundle.response.get(request, "primary", "runtime-default", assembled))
+        self.assertIsNone(bundle.embedding.get("hello world"))
+
+        bundle.prefix.set(SYSTEM, {"tokens": 8})
+        bundle.response.set(request, "primary", "runtime-default", assembled, {"text": "ok"})
+        bundle.invalidate_on_adapter_change("runtime-default")
+        self.assertEqual(bundle.prefix.get(SYSTEM)["tokens"], 8)
+        self.assertIsNone(bundle.response.get(request, "primary", "other-adapter", assembled))
+
+        bundle.response.set(request, "primary", "runtime-default", assembled, {"text": "ok"})
+        clock["now"] = 6.0
+        self.assertIsNone(bundle.response.get(request, "primary", "runtime-default", assembled))
+        self.assertGreaterEqual(bundle.response.stats()["misses"], 1)
 
 
 class RuntimeCoreTests(unittest.TestCase):
@@ -248,6 +359,18 @@ class RuntimeCoreTests(unittest.TestCase):
         silent = self._runtime(primary_model=FakeModel("primary", fail_times=5), retries=0)
         with self.assertRaises(Exception):
             silent.complete({"prompt": "No fallback configured.", "system_prompt": SYSTEM})
+
+        summarizing = self._runtime(builder=ContextBuilder(last_n_turns=2))
+        summarizing.complete(
+            {
+                "prompt": "What happened after the older turns?",
+                "system_prompt": SYSTEM,
+                "messages": _history(4),
+            }
+        )
+        self.assertTrue(any(call["task"] == "summarize" for call in summarizing._small.calls))
+        self.assertFalse(any(call["task"] == "summarize" for call in summarizing._primary.calls))
+        self.assertTrue(any(call["task"] == "answer" for call in summarizing._primary.calls))
 
         events = list(runtime.stream(request))
         kinds = [event.kind for event in events]
@@ -468,6 +591,12 @@ class AdapterRegistryTests(unittest.TestCase):
             self.assertEqual(swapped["adapter_id"], "demo")
             self.assertEqual(registry.default_adapter_id, "base")
             self.assertIn("demo", registry.hot_swaps)
+            status = registry.current_status()
+            self.assertEqual(status["adapter_id"], "demo")
+            self.assertEqual(len(status["checksum"]), 64)
+            self.assertEqual(status["approval_status"], "approved")
+            self.assertFalse(status["is_default"])
+            self.assertEqual(registry.default_adapter_id, "base")
 
 
 class LedgerUnitTests(unittest.TestCase):

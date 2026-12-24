@@ -8,9 +8,10 @@ from cache.stores import CacheBundle
 from context.builder import ContextBuilder
 from context.tokens import count_tokens
 
-from .adapters import AdapterRegistry
+from .adapters import AdapterRegistry, AdapterSecurityError
 from .fake_model import FakeModel, TransientModelError
 from .ledger import TokenLedger
+from .retrieval import retrieve_snippets
 from .routing import ModelRouter
 from .safety import (
     CircuitBreaker,
@@ -19,7 +20,7 @@ from .safety import (
     call_with_retry,
     call_with_timeout,
 )
-from .stream import iter_internal_stream
+from .stream import iter_contract_sse, iter_internal_stream
 
 LOGGER = logging.getLogger("services.orchestrator.runtime")
 
@@ -53,7 +54,8 @@ class Runtime:
         model_context_window=512,
         max_output_tokens=32,
         safety_margin=16,
-        default_adapter_id="default",
+        default_adapter_id="runtime-default",
+        system_prompt="You are a concise assistant.",
     ):
         self.small_model = small_model or FakeModel("small")
         self.primary_model = primary_model or FakeModel("primary")
@@ -74,25 +76,84 @@ class Runtime:
         self.max_output_tokens = max_output_tokens
         self.safety_margin = safety_margin
         self.default_adapter_id = default_adapter_id
+        self.system_prompt = system_prompt
         self.warning_metrics = []
+        self.last_tool_events = []
+
+    def _history_and_prompt(self, request):
+        prompt = request.get("prompt")
+        messages = list(request.get("messages") or ())
+        if isinstance(prompt, str) and prompt.strip():
+            return prompt.strip(), messages
+        if not messages:
+            raise ValueError("prompt or messages is required")
+        last = messages[-1]
+        if isinstance(last, dict):
+            content = last.get("content")
+            role = last.get("role") or "user"
+        else:
+            content = str(last)
+            role = "user"
+        if role != "user" or not isinstance(content, str) or not content.strip():
+            raise ValueError("last message must be a user turn")
+        history = []
+        for item in messages[:-1]:
+            if isinstance(item, dict):
+                history.append(
+                    {
+                        "role": item.get("role") or "user",
+                        "content": item.get("content") or "",
+                    }
+                )
+            else:
+                history.append({"role": "user", "content": str(item)})
+        return content.strip(), history
+
+    def _retrieval_enabled(self, request):
+        flag = request.get("retrieval")
+        if flag in (None, False, 0, "", "false", "off"):
+            return False
+        return True
+
+    def _snippets_for(self, request, query):
+        snippets = list(request.get("snippets") or ())
+        if snippets:
+            return snippets
+        if not self._retrieval_enabled(request):
+            return []
+        flag = request.get("retrieval")
+        if isinstance(flag, list):
+            return list(flag)
+        if isinstance(flag, dict) and flag.get("snippets"):
+            return list(flag.get("snippets") or ())
+        top_k = 4
+        if isinstance(flag, dict) and type(flag.get("top_k")) is int:
+            top_k = flag["top_k"]
+        return retrieve_snippets(query, caches=self.caches, top_k=top_k)
 
     def _request_dict(self, request):
         if not isinstance(request, dict):
             raise TypeError("request must be a mapping")
-        prompt = request.get("prompt")
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("prompt is required")
+        prompt, messages = self._history_and_prompt(request)
+        adapter = request.get("adapter") or self.default_adapter_id
+        system_prompt = request.get("system_prompt") or self.system_prompt
+        self.caches.note_request_identity(system_prompt, adapter)
+        if self.adapters is not None and adapter:
+            try:
+                self.adapters.get(adapter)
+            except AdapterSecurityError as exc:
+                raise ValueError("adapter is not loaded") from exc
         return {
             "prompt": prompt,
-            "system_prompt": request.get("system_prompt")
-            or "You are a concise assistant.",
-            "messages": list(request.get("messages") or ()),
+            "system_prompt": system_prompt,
+            "messages": messages,
             "summary": request.get("summary") or "",
-            "snippets": list(request.get("snippets") or ()),
+            "snippets": self._snippets_for(request, request.get("query") or prompt),
             "query": request.get("query") or prompt,
             "task": request.get("task") or "answer",
             "model": request.get("model") or "primary",
-            "adapter": request.get("adapter") or self.default_adapter_id,
+            "adapter": adapter,
+            "retrieval": request.get("retrieval"),
             "max_output_tokens": request.get("max_output_tokens", self.max_output_tokens),
             "model_context_window": request.get(
                 "model_context_window", self.model_context_window
@@ -225,9 +286,28 @@ class Runtime:
         )
 
     def stream(self, request):
-        """Internal streaming generator for a later api/** SSE binder."""
+        """Internal streaming generator used by unit tests."""
         result = self.complete(request)
         yield from iter_internal_stream(result.text, result.usage)
+
+    def stream_sse(self, request, request_id, message_id):
+        """Yield contracted SSE frames for POST /v1/chat/stream."""
+        self.last_tool_events = []
+        retrieval_on = isinstance(request, dict) and self._retrieval_enabled(request)
+        model = "primary"
+        if isinstance(request, dict) and request.get("model"):
+            model = str(request.get("model"))
+        from .sse import start_event, tool_status_event
+
+        yield start_event(request_id, message_id, "assistant", model)
+        if retrieval_on:
+            self.last_tool_events.append({"name": "retrieval", "state": "started"})
+            yield tool_status_event("retrieval", "started")
+        result = self.complete(request)
+        if retrieval_on:
+            self.last_tool_events.append({"name": "retrieval", "state": "completed"})
+            yield tool_status_event("retrieval", "completed")
+        yield from iter_contract_sse(message_id, result.text, result.usage)
 
     def classify(self, text):
         return self.complete({"prompt": text, "task": "classify"})

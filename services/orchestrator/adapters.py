@@ -78,6 +78,8 @@ class AdapterRegistry:
             "adapter_id": adapter_id,
             "path": str(adapter_root),
             "checksums": verified,
+            "checksum": self._manifest_checksum(verified),
+            "approval_status": payload.get("approval_status") or "verified",
             "code_execution": False,
         }
         self.loaded[adapter_id] = record
@@ -85,11 +87,12 @@ class AdapterRegistry:
 
     def hot_swap(self, manifest, approval):
         if not isinstance(approval, dict) or approval.get("approved") is not True:
-            raise AdapterSecurityError("hot-swap requires Bro gate approval")
+            raise AdapterSecurityError("hot-swap requires explicit approval")
         previous_default = self.default_adapter_id
         record = self.load_manifest(manifest)
         if approval.get("adapter_id") not in (None, record["adapter_id"]):
             raise AdapterSecurityError("approval adapter_id mismatch")
+        record["approval_status"] = "approved"
         self.hot_swaps.append(record["adapter_id"])
         # Never auto-change the runtime default.
         self.default_adapter_id = previous_default
@@ -100,3 +103,28 @@ class AdapterRegistry:
         if key not in self.loaded:
             raise AdapterSecurityError("adapter is not loaded")
         return self.loaded[key]
+
+    def _manifest_checksum(self, checksums):
+        material = json.dumps(checksums, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+    def current_status(self):
+        """Read-only snapshot for GET /v1/adapters. Does not change the default."""
+        adapter_id = self.default_adapter_id
+        record = self.loaded.get(adapter_id) if adapter_id else None
+        if record is None and self.loaded:
+            adapter_id = next(reversed(self.loaded))
+            record = self.loaded[adapter_id]
+        if record is None:
+            return {
+                "adapter_id": adapter_id,
+                "checksum": None,
+                "approval_status": "unloaded",
+                "is_default": True,
+            }
+        return {
+            "adapter_id": record["adapter_id"],
+            "checksum": record["checksum"],
+            "approval_status": record["approval_status"],
+            "is_default": record["adapter_id"] == self.default_adapter_id,
+        }

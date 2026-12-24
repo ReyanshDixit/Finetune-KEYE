@@ -1,19 +1,31 @@
-# Runtime design (Phase 0)
+# Runtime design
 
-**Owner:** ray  
-**Issue:** #37  
-**Status:** Phase 0 contract and design only. No runtime implementation in this change.
-
-This note records the intended request path, token-budget policy, cache keys, and failure handling for the assistant runtime. Final SSE event names and payload fields are **UNKNOWN: `contracts/chat-stream.schema.json`**, pending Dots (#36). This document does not invent those events.
+This note records the request path, token-budget policy, cache keys, failure handling, and fallback policy for the assistant runtime. SSE event names and payload fields follow `contracts/chat-stream.schema.json`. Usage objects follow `contracts/usage.schema.json`.
 
 ## Request flow
 
-1. An authenticated client calls the runtime. The current local API is non-streaming `POST /v1/chat/completions`. Streaming `POST /v1/chat/stream` is planned after Dots merges `contracts/chat-stream.schema.json`.
-2. The orchestrator normalizes the request (model, adapter, messages, `max_output_tokens`) and looks up caches.
-3. Context is assembled under the hard budget below. Retrieved snippets, when used, are treated as untrusted data.
-4. The selected model and checksum-verified adapter generate a completion, subject to timeouts, retries, and the circuit breaker.
-5. The response includes a `usage` object that must validate against `contracts/usage.schema.json` (v1): `prompt_tokens`, `completion_tokens`, `cached_tokens`, `retrieval_tokens`, `compression_ratio`.
-6. Stream framing, event names, and per-event fields remain **UNKNOWN: `contracts/chat-stream.schema.json`** until Dots (#36) publishes that contract. UI work stays blocked on that merge.
+1. `GET /healthz` returns HTTP 200 with `{"status":"ok","mode":"fake"}` in the offline default used by tests and CI.
+2. `GET /v1/adapters` is read-only. It returns the currently loaded adapter id, checksum, and approval status. Loading or swapping an adapter never changes the runtime default unless an operator does that separately.
+3. `POST /v1/chat/stream` accepts a JSON body with required `messages` and optional `model`, `adapter`, `max_output_tokens`, and `retrieval`. The last message must be a user turn.
+4. The orchestrator normalizes the request, invalidates caches when the system prompt or adapter identity changes, and looks up the prefix, response, and embedding caches.
+5. Context is assembled under the hard budget below. Retrieved snippets, when used, are treated as untrusted data and compressed extractively.
+6. The selected model and checksum-verified adapter generate a completion, subject to timeouts, a small retry limit, and the circuit breaker.
+7. The handler writes `Content-Type: text/event-stream` frames as `event: <name>\ndata: <json>\n\n`.
+
+### Contracted SSE events
+
+| Event | Required fields |
+| --- | --- |
+| `message.start` | `request_id`, `message_id`, `role`, `model` |
+| `tool.status` | `name`, `state` (emitted when retrieval runs) |
+| `message.delta` | `message_id`, `delta` |
+| `message.usage` | `message_id`, `usage` matching `contracts/usage.schema.json` |
+| `message.completed` | `message_id`, `finish_reason` |
+| `error` | `code`, `message`, `retryable` |
+
+`message.usage.usage` contains exactly `prompt_tokens`, `completion_tokens`, `cached_tokens`, `retrieval_tokens`, and `compression_ratio`. Extra payload fields are rejected by the contracts.
+
+A successful stream emits `message.start`, optional `tool.status`, one or more `message.delta`, `message.usage`, then `message.completed`. Validation, budget overflow, timeout, and provider or circuit-breaker failures emit `error`.
 
 ## Hard context budget
 
@@ -21,34 +33,35 @@ This note records the intended request path, token-budget policy, cache keys, an
 hard_budget = model_context_window - max_output_tokens - safety_margin
 ```
 
-Assembled prompt tokens must stay `<= hard_budget`. Layers, in preservation order:
+Assembled prompt tokens must stay `<= hard_budget`. Layers are filled in this order:
 
 1. **Cached system prompt** — pinned; never dropped. Prefix-cache key is the system-prompt hash.
-2. **Rolling summary** — compact digest of older turns that no longer fit verbatim.
-3. **Last N turns** — most recent complete user/assistant pairs.
-4. **Top-k retrieved snippets** — extractive compression only; `retrieval_tokens` counts tokens after compression; `compression_ratio = compressed_retrieval_tokens / raw_retrieval_tokens` (`1.0` when uncompressed or when retrieval is unused).
-5. **Oldest non-pinned compression or drop** — if still over budget, compress or drop the oldest non-pinned content and log the action as a metric (`dropped_turns`, `compressed_turns`, token counts). Do not log raw prompt text.
-6. **Over-budget remainder** — if the request still cannot fit, fail closed or truncate according to the later runtime implementation, and emit a **warning metric**. Do not inject an answer-side warning into the model reply.
+2. **Rolling summary** — compact digest of older turns that no longer fit in the last-N window. Summarization uses the small model.
+3. **Last N turns** — most recent complete messages, kept verbatim at sentence boundaries.
+4. **Top-k retrieved snippets** — extractive compression only; total retrieval tokens are capped. `retrieval_tokens` counts tokens after compression. `compression_ratio = compressed_retrieval_tokens / raw_retrieval_tokens` (`1.0` when uncompressed or when retrieval is unused).
+
+If the assembled prompt is still over budget, the builder compresses or drops the oldest non-pinned content and records the decision in a metric (`dropped_turns`, `compressed_turns`, `dropped_snippets`, token counts). User and assistant messages are never silently truncated mid-sentence. If pinned system prompt plus the current user turn cannot fit, the request fails closed with `error` and code `budget_overflow`.
 
 ## Cache keys
 
 | Cache | Key material | Notes |
-|---|---|---|
-| Prefix / KV | Hash of the canonical system prompt | Invalidated when the system prompt bytes change. |
-| Response | Normalized request + model id + adapter id + assembled-context hash | Hit returns the stored completion and usage; miss proceeds to generation. |
-| Embedding / retrieval | Hash of the retrieval query and of each candidate document | Stores embeddings and ranked snippet ids, not raw secrets. |
+| --- | --- | --- |
+| Prefix / KV | Hash of the canonical system prompt | Invalidated by `invalidate_on_prompt_change` when the system prompt bytes change. |
+| Response | Normalized request + model id + adapter id + assembled-context hash | Hit returns the stored completion and usage; miss proceeds to generation. Invalidated on prompt or adapter change. |
+| Embedding / retrieval | Hash of the retrieval query and of each candidate document | Stores embeddings and ranked snippet ids. Query embeddings are dropped on prompt change. |
 
-Cache entries must not store API keys, bearer tokens, or unredacted private prompts in logs.
+TTL defaults are small and explicit: prefix 3600s, response 300s, embedding 600s. Cache entries must not store API keys, bearer tokens, or unredacted private prompts in logs.
 
 ## Failure modes and fallbacks
 
-- **Timeouts:** generation and retrieval have explicit deadlines. A timeout returns an error; it does not fabricate a successful completion.
-- **Retry limits:** transient retrieval or model errors retry a bounded number of times, then fail closed.
-- **Circuit breaker:** repeated model or adapter failures open the breaker; subsequent requests fail fast until a probe succeeds.
-- **Model routing fallback:** if the preferred route is unavailable, the runtime may use an explicit, logged fallback route. Silent model substitution is not allowed.
-- **Adapter registry:** adapters load only after checksum verification against the registry. Promotion and registry gating remain with Bro (#38). A checksum mismatch refuses the adapter.
+- **Timeouts:** generation has an explicit deadline. A timeout emits `error` with `retryable=true`; it does not fabricate a successful completion.
+- **Retry limits:** transient model errors retry a bounded number of times (default one retry), then fail closed.
+- **Circuit breaker:** repeated model or adapter failures open the breaker; subsequent requests fail fast with `circuit_open` until a probe succeeds.
+- **Model routing:** summarization and classification use the small model. The final answer uses the primary model. A fallback model is used only when it is explicitly configured, and every fallback is logged.
+- **Adapter registry:** adapters load only after checksum verification against a local manifest. Remote paths and remote code execution are rejected. A checksum mismatch refuses the adapter. Hot-swap requires explicit approval and never auto-changes the runtime default.
 - **Token ledger:** persist aggregate counts only (`prompt_tokens`, `completion_tokens`, `cached_tokens`, `retrieval_tokens`, `compression_ratio`, cache hit/miss, drop/compress counters). Logs must not contain raw prompts, completions, credentials, or other secrets.
+- **Fake-model mode:** the default runtime path is deterministic and offline. Tests and CI do not open provider sockets.
 
-## Out of scope for this Phase 0 change
+## Out of scope
 
-Runtime code, `/v1/chat/stream`, UI, training, eval, datasets, CI workflows, and `reports/**` are unchanged. `reports/runtime-benchmark.json` versus the `reports/**` forbid remains an open question for the repo owner.
+UI, training, eval, datasets, CI workflows, and `reports/**` are unchanged by this runtime work.

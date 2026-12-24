@@ -64,3 +64,10 @@ jobs:
           PY
       - run: python datasets/check_leakage.py --dataset datasets/multilingual-v1
       - run: python eval/run_eval.py --mode full
+      - name: Fail-closed release gate
+        run: |
+          python -m eval.release_gate \
+            --report reports/phase1-eval-report.json \
+            --thresholds eval/thresholds.yaml \
+            --out-json reports/release-gate-decision.json \
+            --out-md reports/release-gate-decision.md

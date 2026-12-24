@@ -1,0 +1,247 @@
+"""Loopback HTTP server for the streaming runtime. Stdlib only."""
+from __future__ import annotations
+
+import json
+import sys
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+for extra in (ROOT / "packages", ROOT / "services", ROOT):
+    if str(extra) not in sys.path:
+        sys.path.insert(0, str(extra))
+
+from orchestrator.adapters import AdapterRegistry
+from orchestrator.runtime import Runtime
+from orchestrator.safety import CircuitOpenError, TimeoutExceeded
+from orchestrator.sse import error_event
+from context.builder import ContextBudgetExceeded
+from context.budget import BudgetError
+
+MAX_BODY_BYTES = 32 * 1024
+ALLOWED_FIELDS = frozenset(
+    {"messages", "model", "adapter", "max_output_tokens", "retrieval"}
+)
+FIXTURE_ROOT = ROOT / "services" / "orchestrator" / "fixtures"
+
+
+class RequestError(ValueError):
+    def __init__(self, code, message, retryable=False):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+
+
+def unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise RequestError("invalid_json", "duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def reject_constant(_value):
+    raise RequestError("invalid_json", "non-finite JSON constant")
+
+
+def parse_json_body(raw):
+    try:
+        payload = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=unique_pairs,
+            parse_constant=reject_constant,
+        )
+    except RequestError:
+        raise
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise RequestError("invalid_json", "invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise RequestError("invalid_request", "JSON body must be an object")
+    extra = sorted(set(payload) - ALLOWED_FIELDS)
+    if extra:
+        raise RequestError("invalid_request", "unexpected fields")
+    return payload
+
+
+def validate_chat_request(payload):
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        raise RequestError("invalid_request", "messages is required")
+    cleaned = []
+    for item in messages:
+        if not isinstance(item, dict):
+            raise RequestError("invalid_request", "each message must be an object")
+        if set(item) - {"role", "content"}:
+            raise RequestError("invalid_request", "message has unexpected fields")
+        role = item.get("role")
+        content = item.get("content")
+        if role not in {"system", "user", "assistant"}:
+            raise RequestError("invalid_request", "unsupported message role")
+        if not isinstance(content, str) or not content.strip():
+            raise RequestError("invalid_request", "message content is required")
+        cleaned.append({"role": role, "content": content})
+    if cleaned[-1]["role"] != "user":
+        raise RequestError("invalid_request", "last message must be a user turn")
+    model = payload.get("model", "primary")
+    if model is not None and (not isinstance(model, str) or not model.strip()):
+        raise RequestError("invalid_request", "model must be a non-empty string")
+    adapter = payload.get("adapter")
+    if adapter is not None and (not isinstance(adapter, str) or not adapter.strip()):
+        raise RequestError("invalid_request", "adapter must be a non-empty string")
+    max_output_tokens = payload.get("max_output_tokens")
+    if max_output_tokens is not None and (
+        type(max_output_tokens) is not int or max_output_tokens < 0
+    ):
+        raise RequestError("invalid_request", "max_output_tokens must be a non-negative integer")
+    retrieval = payload.get("retrieval")
+    if retrieval is not None and type(retrieval) not in (bool, dict, list):
+        raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
+    request = {"messages": cleaned, "model": model or "primary"}
+    if adapter:
+        request["adapter"] = adapter
+    if max_output_tokens is not None:
+        request["max_output_tokens"] = max_output_tokens
+    if retrieval is not None:
+        request["retrieval"] = retrieval
+    system_messages = [item["content"] for item in cleaned if item["role"] == "system"]
+    if system_messages:
+        request["system_prompt"] = system_messages[-1]
+        request["messages"] = [item for item in cleaned if item["role"] != "system"]
+        if not request["messages"] or request["messages"][-1]["role"] != "user":
+            raise RequestError("invalid_request", "last message must be a user turn")
+    return request
+
+
+def load_default_registry(trusted_root=None):
+    root = Path(trusted_root) if trusted_root is not None else FIXTURE_ROOT
+    registry = AdapterRegistry(root, default_adapter_id="runtime-default")
+    registry.load_manifest("runtime-default.manifest.json")
+    record = registry.get("runtime-default")
+    record["approval_status"] = "approved"
+    return registry
+
+
+def build_runtime(adapters=None, **kwargs):
+    registry = adapters if adapters is not None else load_default_registry()
+    runtime = Runtime(adapters=registry, fake_mode=True, **kwargs)
+    runtime.default_adapter_id = registry.default_adapter_id or "runtime-default"
+    return runtime
+
+
+class RuntimeAPI:
+    def __init__(self, runtime=None):
+        self.runtime = runtime or build_runtime()
+
+    def health(self):
+        mode = "fake" if self.runtime.fake_mode else "live"
+        return {"status": "ok", "mode": mode}
+
+    def adapters(self):
+        if self.runtime.adapters is None:
+            return {
+                "adapter_id": self.runtime.default_adapter_id,
+                "checksum": None,
+                "approval_status": "unloaded",
+                "is_default": True,
+            }
+        return self.runtime.adapters.current_status()
+
+    def iter_chat_stream(self, payload):
+        request_id = uuid.uuid4().hex
+        message_id = uuid.uuid4().hex
+        try:
+            request = validate_chat_request(payload)
+        except RequestError as exc:
+            yield error_event(exc.code, exc.message, exc.retryable)
+            return
+        try:
+            yield from self.runtime.stream_sse(request, request_id, message_id)
+        except RequestError as exc:
+            yield error_event(exc.code, exc.message, exc.retryable)
+        except (ContextBudgetExceeded, BudgetError):
+            yield error_event("budget_overflow", "assembled context exceeds the hard budget", False)
+        except TimeoutExceeded:
+            yield error_event("timeout", "model call exceeded the request timeout", True)
+        except CircuitOpenError:
+            yield error_event("circuit_open", "model provider circuit breaker is open", True)
+        except ValueError as exc:
+            yield error_event("invalid_request", str(exc), False)
+        except Exception:
+            yield error_event("provider_error", "model provider failed", True)
+
+
+def make_handler(api):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, _format, *_args):
+            return
+
+        def _send_json(self, status, payload):
+            body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/healthz":
+                self._send_json(200, api.health())
+                return
+            if self.path == "/v1/adapters":
+                self._send_json(200, api.adapters())
+                return
+            self._send_json(404, {"error": "not_found"})
+
+        def do_POST(self):
+            if self.path != "/v1/chat/stream":
+                self._send_json(404, {"error": "not_found"})
+                return
+            length_header = self.headers.get("Content-Length", "0")
+            try:
+                length = int(length_header)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_BODY_BYTES:
+                frames = [error_event("invalid_request", "request body is too large", False)]
+            else:
+                raw = self.rfile.read(length) if length else b""
+                try:
+                    payload = parse_json_body(raw)
+                    frames = list(api.iter_chat_stream(payload))
+                except RequestError as exc:
+                    frames = [error_event(exc.code, exc.message, exc.retryable)]
+            body = "".join(frames).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    return Handler
+
+
+def make_server(host="127.0.0.1", port=0, runtime=None):
+    api = RuntimeAPI(runtime=runtime)
+    server = ThreadingHTTPServer((host, port), make_handler(api))
+    server.api = api
+    return server
+
+
+def main():
+    server = make_server(port=8091)
+    print(f"runtime api: http://127.0.0.1:{server.server_port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    main()
