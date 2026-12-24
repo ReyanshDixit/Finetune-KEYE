@@ -76,8 +76,10 @@ python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 1024
 Run a bounded GPU pilot under a unique local ignored run directory. The default
 2,048-row cap keeps every retained authored row and all represented language
 labels. The sampler recognizes Aya instructions and OASST1/OASST2 dialogue
-imports by their matching source/category pair. Unknown categories remain
-authored; a known source/category mismatch or repeated group fails closed.
+imports by their matching source/category pair. Authored categories remain mandatory. The one independently verified
+manually curated OASST1 transcript in the tracked corpus is accepted only
+when its full canonical generated-row hash matches the pinned review identity;
+all other known source/category mismatches and repeated groups fail closed.
 Group IDs and complete normalized user-history signatures must be unique.
 
 Match missing languages to import families first to maximize mandatory

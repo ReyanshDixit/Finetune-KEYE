@@ -248,6 +248,33 @@ class TrainingDataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source/category mismatch"):
             training.select_training([(disguised, None)], 0, 42)
 
+    def test_pinned_manual_oasst1_row_is_curated_but_no_other_mismatch_is_allowed(self):
+        from copy import deepcopy
+        tracked = Path(__file__).resolve().parents[1] / "data/production/dialogues.jsonl"
+        manual = next(json.loads(line) for line in tracked.read_text(encoding="utf-8").splitlines()
+                      if '"oasst1-tasklist-en-01"' in line)
+        self.assertEqual(manual.pop("split"), "train")
+        self.assertEqual(manual["source"], training.IMPORT_SOURCES["oasst1_dialogue"])
+        self.assertIsNone(training.imported_family(manual))
+        items = [(manual, None),
+                 (imported_row("aya-1", "aya_instruction", "en", second=False), None),
+                 (imported_row("aya-2", "aya_instruction", "en", second=False), None)]
+        self.assertEqual(training.select_training(items, 2, 42)[0][0], manual)
+        with tempfile.TemporaryDirectory() as path:
+            directory = Path(path)
+            self.make_dataset(directory, [[manual], [row("b", "B")], [row("c", "C")]])
+            self.assertEqual(training.read_splits(directory)[0]["train"], [manual])
+        for field, value in (("category", "reasoning"), ("group_id", "fake-reviewed"),
+                             ("source_license", "MIT"), ("source_revision", "0" * 40)):
+            altered = deepcopy(manual)
+            altered[field] = value
+            with self.assertRaisesRegex(ValueError, "source/category mismatch"):
+                training.imported_family(altered)
+        altered = deepcopy(manual)
+        altered["messages"][1]["content"] += " Fabricated."
+        with self.assertRaisesRegex(ValueError, "source/category mismatch"):
+            training.imported_family(altered)
+
     def test_preflight_reports_semantic_and_source_counts(self):
         train = [row("authored", "A"),
                  imported_row("aya", "aya_instruction", "en", second=False),

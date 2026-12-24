@@ -42,6 +42,13 @@ IMPORT_SOURCES = {
     "oasst2_dialogue": "OpenAssistant/oasst2 train",
 }
 SOURCE_CATEGORIES = {source: category for category, source in IMPORT_SOURCES.items()}
+# Independently checked, manually curated OASST1 transcript in
+# data/production/dialogues.jsonl. Hash the exact canonical generated row
+# (without the tracked split field) so arbitrary source/category mismatches
+# cannot evade the pilot cap by claiming manual review.
+CURATED_OASST1_ROWS = {
+    "oasst1-tasklist-en-01": "18e1c07c908b958bff6588dc65d70defb19eb34554dea953a31a45d941833266",
+}
 PILOT_POLICY = "authored-language-source-balanced-multi-turn-v2"
 
 
@@ -169,6 +176,14 @@ def imported_family(row):
     category = row["category"] if row["category"] in IMPORT_SOURCES else None
     source_category = SOURCE_CATEGORIES.get(row["source"])
     if category != source_category:
+        if category is None and source_category == "oasst1_dialogue":
+            pinned = CURATED_OASST1_ROWS.get(row["group_id"])
+            if pinned is not None:
+                digest = hashlib.sha256(json.dumps(
+                    row, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                ).encode("utf-8")).hexdigest()
+                if digest == pinned:
+                    return None
         raise ValueError("Imported source/category mismatch")
     return category
 
@@ -338,6 +353,9 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42):
                                               if target_multi is not None else None),
             "selected_by_category": dict(Counter(row["category"] for row, _ in selected)),
             "selected_by_source": dict(Counter(row["source"] for row, _ in selected)),
+            "selected_curated": sum(imported_family(row) is None for row, _ in selected),
+            "selected_imported_by_family": dict(Counter(
+                family for row, _ in selected if (family := imported_family(row)) is not None)),
             "selected_multi_turn_by_source": dict(Counter(
                 row["source"] for row, _ in selected if multi_turn(row))),
 

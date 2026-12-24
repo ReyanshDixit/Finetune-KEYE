@@ -12,7 +12,13 @@ Policy `authored-language-source-balanced-multi-turn-v2` recognizes the exact
 source/category pairs for Aya (`CohereLabs/aya_dataset train`,
 `aya_instruction`), OASST1 (`OpenAssistant/oasst1 train`, `oasst1_dialogue`),
 and OASST2 (`OpenAssistant/oasst2 train`, `oasst2_dialogue`). A known imported
-source/category mismatch fails closed at data intake. Duplicate group IDs
+source/category mismatch fails closed at data intake, except the independently
+source-verified manual OASST1 path `oasst1-tasklist-en-01` from the tracked
+corpus. This is classified as curated only on exact canonical generated-row
+SHA-256 `18e1c07c908b958bff6588dc65d70defb19eb34554dea953a31a45d941833266`
+(includes all metadata and messages, excludes tracked split marker). Merely
+claiming an OASST1 revision, license or plausible message UUIDs does not grant
+the exception. Duplicate group IDs
 within or across the three splits and duplicate normalized user histories fail
 closed. Authored categories remain mandatory.
 
