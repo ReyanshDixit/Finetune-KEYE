@@ -9,6 +9,8 @@ import unicodedata
 from urllib.parse import urlencode
 from types import MappingProxyType
 
+from privacy import contains_sensitive
+
 DEFAULT_LANGUAGE = "en"
 # Existing editions are documented by Wikimedia:
 # https://meta.wikimedia.org/wiki/List_of_Wikipedias
@@ -53,7 +55,7 @@ def validate_query(query):
     check = "".join(c for c in unicodedata.normalize("NFKC",query) if c not in JOINERS)
     if (not check.strip()
             or any(unicodedata.category(c).startswith("C") and c not in JOINERS for c in query)
-            or SECRET.search(check) or "<|" in check):
+            or SECRET.search(check) or contains_sensitive(check) or "<|" in check):
         raise ValueError("Search query contains control characters or probable sensitive information")
     return " ".join(query.split())
 

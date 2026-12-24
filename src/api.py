@@ -8,6 +8,7 @@ import threading
 import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from privacy import PRIVACY_REFUSAL, findings, privacy_request
 from prompt_guard import REFUSAL, reserved_markers, suspicious_request
 from prompt_system import CONTROL, MAX_HISTORY_TURNS, validate_history, validate_text, tokenize_runtime, decode_generated
 
@@ -34,6 +35,8 @@ def validate_generation(result):
         raise ValueError("Empty or oversized generation")
     if CONTROL.search(content) or reserved_markers(content) or EMOJI.search(content):
         raise ValueError("Invalid generation content")
+    if any(label in {"secret", "ssn", "payment_card"} for label in findings(content)):
+        raise ValueError("Sensitive generation content")
     try: content.encode("utf-8")
     except UnicodeError as exc: raise ValueError("Invalid generation Unicode") from exc
     fence=chr(96)*3
@@ -60,7 +63,9 @@ def validate_payload(raw):
         body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
     except (UnicodeError,ValueError,RecursionError) as exc:
         raise BadInput("invalid JSON") from exc
-    if not isinstance(body,dict) or set(body)-{"model","messages","max_tokens","stream"}:
+    if not isinstance(body,dict) or set(body)-{"model","messages","max_tokens","stream","use_search"}:
+        raise BadInput("invalid fields")
+    if "use_search" in body and type(body["use_search"]) is not bool:
         raise BadInput("invalid fields")
     if body.get("model",MODEL)!=MODEL or body.get("stream",False) is not False:
         raise BadInput("unsupported model or stream")
@@ -78,7 +83,7 @@ def validate_payload(raw):
     maximum=body.get("max_tokens",64)
     if type(maximum) is not int or not 1<=maximum<=MAX_TOKENS:
         raise BadInput("max_tokens must be 1-128")
-    return prompt,maximum,history
+    return prompt,maximum,history,body.get("use_search",False)
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads=True
@@ -187,14 +192,32 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_search(raw)
             return
         try:
-            prompt,maximum,history=validate_payload(raw)
+            prompt,maximum,history,use_search=validate_payload(raw)
         except BadInput:
             self.reply(400,{"error":"invalid_request"})
+            return
+        if privacy_request(prompt) or any(privacy_request(m["content"]) for m in history if m["role"]=="user"):
+            self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
+                            "choices":[{"index":0,"message":{"role":"assistant","content":PRIVACY_REFUSAL},"finish_reason":"stop"}]})
             return
         if suspicious_request(prompt) or any(suspicious_request(m["content"]) for m in history if m["role"]=="user"):
             self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
                             "choices":[{"index":0,"message":{"role":"assistant","content":REFUSAL},"finish_reason":"stop"}]})
             return
+        if use_search:
+            if self.server.searcher is None:
+                self.reply(503,{"error":"search_disabled"})
+                return
+            try:
+                from retrieval import grounded_user_prompt
+                from web_search import MAX_QUERY
+                retrieval=self.server.searcher(prompt[:MAX_QUERY])
+                if not isinstance(retrieval,dict):
+                    raise ValueError("invalid retrieval")
+                prompt=validate_text(grounded_user_prompt(prompt,retrieval),MAX_PROMPT_CHARS)
+            except Exception:
+                self.reply(503,{"error":"search_unavailable"})
+                return
         if not self.server.model_slot.acquire(blocking=False):
             self.reply(503,{"error":"model_busy"})
             return
@@ -220,10 +243,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
-            if not isinstance(body,dict) or "query" not in body or set(body)-{"query","language"}:
+            if not isinstance(body,dict) or "query" not in body or set(body)-{"query","language","provider"}:
                 raise BadInput("invalid search fields")
             query=validate_query(body["query"])
             language=validate_language(body.get("language",DEFAULT_LANGUAGE))
+            provider=body.get("provider","wikipedia")
+            if provider not in ("wikipedia","web"):
+                raise BadInput("invalid search fields")
         except (ValueError,UnicodeError,RecursionError):
             self.reply(400,{"error":"invalid_search_query"})
             return
@@ -231,7 +257,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503,{"error":"search_busy"})
             return
         try:
-            payload=self.server.searcher(query) if language==DEFAULT_LANGUAGE else self.server.searcher(query,language=language)
+            if provider=="web":
+                from retrieval import web_search
+                payload=web_search(query,language=language)
+            else:
+                payload=self.server.searcher(query) if language==DEFAULT_LANGUAGE else self.server.searcher(query,language=language)
             status=200
         except Exception:
             status,payload=503,{"error":"search_unavailable"}

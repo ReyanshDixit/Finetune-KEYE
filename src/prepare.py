@@ -6,6 +6,8 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
+from privacy import contains_sensitive
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 PII = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
@@ -17,7 +19,7 @@ def clean(text):
     value = unicodedata.normalize("NFC", text).strip()
     if not value or len(value) > 4000:
         raise ValueError("Empty or oversized record")
-    if PII.search(value) or any(marker in value for marker in MARKERS):
+    if PII.search(value) or contains_sensitive(value) or any(marker in value for marker in MARKERS):
         raise ValueError("Potential secret, personal email, or control marker")
     if any(unicodedata.category(c) == "Cc" and c not in "\n\t" for c in value):
         raise ValueError("Unexpected control character")

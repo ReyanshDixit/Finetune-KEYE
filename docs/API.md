@@ -17,7 +17,7 @@ curl -fsS http://127.0.0.1:8089/v1/chat/completions \
   -d '{"model":"candid-assistant","messages":[{"role":"user","content":"Explain a Git commit in one sentence."}],"max_tokens":64}'
 ```
 
-The partial OpenAI-style API supports exactly one user message, non-streaming greedy generation and a bounded token budget (1-128); client-provided system instructions, arbitrary model selection, tools and execution are absent. A valid response contains an assistant message under `choices[0].message.content`. No API call reaches a commercial model provider.
+The partial OpenAI-style API supports a bounded conversation, non-streaming greedy generation and a token budget (1-128); client-provided system instructions, arbitrary model selection, tools and execution are absent. An optional `"use_search": true` flag retrieves and sanitizes public excerpts only when search is enabled. A valid response contains an assistant message under `choices[0].message.content`. No API call reaches a commercial model provider.
 
 | Status | Meaning |
 |---|---|
