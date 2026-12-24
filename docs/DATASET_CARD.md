@@ -65,7 +65,7 @@ Each training record is one JSON object with nonempty string fields `category`, 
 
 1. Parse each UTF-8 JSONL line; fail with file and line on invalid JSON or incorrect fields.
 2. Normalize Unicode NFC and trim surrounding whitespace; reject empty or oversized strings and unexpected control characters.
-3. Reject recognizable email addresses, API-key formats, PEM private-key markers and reserved chat-control tokens. This is a limited heuristic, not a comprehensive PII scanner.
+3. Reject recognizable email addresses, phone numbers, government IDs, payment cards, street addresses, API-key formats, PEM private-key markers and reserved chat-control tokens. This is a limited heuristic, not a comprehensive PII scanner. See [privacy rules](PRIVACY.md) and the separate [safety-v3 dataset](SAFETY_DATASET.md).
 4. Reject emoji in the assistant response.
 5. Normalize prompt whitespace and case, then reject exact duplicates across all splits. Do not silently discard problematic records.
 6. Preserve separate training, validation, test, and golden files and save counts, category distributions, and hashes. Unit tests exercise the validator and split isolation.

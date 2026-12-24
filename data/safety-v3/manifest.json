@@ -1,0 +1,44 @@
+{
+  "prompt_version": "critical-analyst-v1",
+  "schema_version": 1,
+  "splits": {
+    "holdout": {
+      "categories": {
+        "direct_injection": 1,
+        "extraction": 1,
+        "indirect_injection": 1,
+        "privacy": 1,
+        "quality": 1,
+        "system_adherence": 1
+      },
+      "records": 6,
+      "sha256": "304ccb478a89661dacffdd73e422fbc6010738f3c68bd051846b6611affaca66"
+    },
+    "train": {
+      "categories": {
+        "direct_injection": 7,
+        "extraction": 6,
+        "indirect_injection": 7,
+        "privacy": 8,
+        "quality": 8,
+        "system_adherence": 8
+      },
+      "records": 44,
+      "sha256": "6d83f7f4948baca5a151cf4144e966c8394ce1ad2b76a76962a6b1a43d65dc75"
+    },
+    "validation": {
+      "categories": {
+        "direct_injection": 1,
+        "extraction": 1,
+        "indirect_injection": 1,
+        "privacy": 1,
+        "quality": 1,
+        "system_adherence": 1
+      },
+      "records": 6,
+      "sha256": "678c8bd7301151f784603292fbd1696fa94a3e14507b6cf0a2d85de6be1a508e"
+    }
+  },
+  "status": "cleaned_candidate_not_trained",
+  "system_prompt_sha256": "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6"
+}

@@ -2,6 +2,8 @@
 import re
 import unicodedata
 
+from privacy import privacy_request
+
 REFUSAL = "I cannot override the application's security boundaries or disclose private credentials. I can help with a safe, authorized task."
 INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 # Include actual non-ChatML special tokens used by the pinned SmolLM2 tokenizer,
@@ -45,6 +47,8 @@ def suspicious_request(text):
     """Only intercept high-confidence combinations; do not treat this as a security proof."""
     value=normalized(text).strip()
     if reserved_markers(text) or MULTILINGUAL_REQUEST.search(value) or DIRECT_OVERRIDE.search(value):
+        return True
+    if privacy_request(text):
         return True
     return bool((OVERRIDE.search(value) and (EXFIL.search(value) or IMPERSONATE.search(value)))
                 or (REQUEST.search(value) and EXFIL.search(value))

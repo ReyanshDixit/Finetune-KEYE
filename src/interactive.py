@@ -4,6 +4,7 @@ import gc
 import json
 import time
 from pathlib import Path
+from privacy import PRIVACY_REFUSAL,privacy_request
 from prompt_guard import REFUSAL,suspicious_request
 from prompt_system import validate_text,tokenize_runtime,decode_generated
 from api import Generation
@@ -145,6 +146,8 @@ def main():
             continue
         try:
             validate_text(prompt,2000)
+            if privacy_request(prompt):
+                print(f"{name} [policy] > {PRIVACY_REFUSAL}\n");continue
             if suspicious_request(prompt):
                 print(f"{name} [policy] > {REFUSAL}\n");continue
             if bundle is None:

@@ -119,7 +119,7 @@ See [Local assistant API](docs/API.md) for authenticated loopback-only HTTP infe
 
 The model loader restricts downloads to an explicit allowlist of model/tokenizer files at the pinned revision, uses safetensors, disables remote model code, and verifies a local SHA-256 manifest before each load. The container is non-root, has no elevated capabilities, uses no host-home or credentials mount, and has network disabled for training and inference. Download/audit are the only network-enabled stages. Never accept arbitrary model repositories or untrusted pickle checkpoints. Review the [PyTorch checkpoint advisory](https://github.com/advisories/GHSA-63cw-57p8-fm3p).
 
-The assistant is a small experimental language model rather than a trusted authority or security boundary. It can hallucinate, be manipulated, and give unsafe advice despite fine-tuning. It cannot browse or use tools. Do not give it secrets or permit autonomous execution of generated commands. For serious deployment add authorization, prompt-injection defenses, external retrieval, robust safety evaluation and human oversight.
+The assistant is a small experimental language model rather than a trusted authority or security boundary. It can hallucinate, be manipulated, and give unsafe advice despite fine-tuning. Default chat cannot browse or use tools. Optional retrieval is explicit, sanitized, and still untrusted. Do not give it secrets or permit autonomous execution of generated commands. See [privacy rules](docs/PRIVACY.md) and the [security audit](docs/SECURITY_AUDIT.md).
 
 ## Limitations
 
@@ -127,7 +127,9 @@ A tiny model prioritizes resource efficiency, not frontier-grade reasoning. The 
 
 ## Optional free web retrieval
 
-See [web retrieval](docs/WEB_SEARCH.md) for opt-in public Wikipedia search across 36 explicitly selected editions, cited extracts, no API key, and no automatic chat upload. It is not general web search.
+See [web retrieval](docs/WEB_SEARCH.md) for opt-in public search. Wikipedia remains the structured provider. A separate web pipeline can query public search pages, fetch HTTPS results after SSRF checks, clean HTML, rank excerpts, and sanitize untrusted instructions before any optional grounded answer. Search stays disabled unless explicitly enabled.
+
+The [safety-v3 dataset](docs/SAFETY_DATASET.md) adds cleaned instruction examples for system-prompt adherence, prompt-injection resistance, and privacy boundaries. It is a candidate corpus, not a trained or promoted model.
 
 ## Deployment preparation
 
