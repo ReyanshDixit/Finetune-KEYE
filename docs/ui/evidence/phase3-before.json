@@ -1,0 +1,216 @@
+{
+  "phase": "before",
+  "browser": "installed Brave headless",
+  "viewport": "1200x780",
+  "reducedMotion": true,
+  "workload": {
+    "characters": 13857,
+    "deltaFrames": 139,
+    "spacingMs": 12,
+    "runCount": 3
+  },
+  "assets": [
+    {
+      "name": "index-CjQ3QXaU.js",
+      "bytes": 394246,
+      "gzip": 119039
+    },
+    {
+      "name": "index-Dtf2FzkW.css",
+      "bytes": 7010,
+      "gzip": 2293
+    }
+  ],
+  "keyboardEmpty": [
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "+ New chat",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "New conversation",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Try a code example",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "TEXTAREA",
+      "id": "composer",
+      "label": "",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BODY",
+      "id": "",
+      "label": "RRey LOCAL WORKSPACE+ New chatConversationsNew conversationResearch pr",
+      "outline": "none",
+      "width": "3px",
+      "color": "rgb(38, 41, 37)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "+ New chat",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    }
+  ],
+  "keyboardCompleted": [
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "+ New chat",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Code sample",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Copy code",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Retry",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Edit last",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "TEXTAREA",
+      "id": "composer",
+      "label": "",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BODY",
+      "id": "",
+      "label": "RRey LOCAL WORKSPACE+ New chatConversationsCode sampleResearch preview",
+      "outline": "none",
+      "width": "3px",
+      "color": "rgb(38, 41, 37)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "+ New chat",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Code sample",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "Copy code",
+      "outline": "solid",
+      "width": "2px",
+      "color": "rgb(51, 118, 96)"
+    }
+  ],
+  "accessibility": {
+    "htmlLang": "en",
+    "composerFocused": true,
+    "transcriptTabIndex": -1,
+    "transcriptRole": null,
+    "codeTabIndex": -1,
+    "codeLang": null,
+    "codeClass": "language-python",
+    "codeLabel": null,
+    "reducedMotion": "none",
+    "liveRegions": [
+      {
+        "role": null,
+        "label": null,
+        "live": "polite",
+        "text": "Copy"
+      }
+    ]
+  },
+  "copyContrast": {
+    "outline": "rgb(51, 118, 96)",
+    "background": "rgb(44, 56, 50)",
+    "contrast": 2.269601525190516
+  },
+  "runs": [
+    {
+      "interactiveProxyMs": 91.7,
+      "fullAnswerMs": 1816.2,
+      "samples": 107,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "maxFrameMs": 33.4,
+      "gapsOver25ms": 1,
+      "estimatedMissedFrames": 1,
+      "liveRegionMutations": 7425
+    },
+    {
+      "interactiveProxyMs": 95.5,
+      "fullAnswerMs": 1860.6,
+      "samples": 111,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.7,
+      "maxFrameMs": 16.8,
+      "gapsOver25ms": 0,
+      "estimatedMissedFrames": 0,
+      "liveRegionMutations": 7595
+    },
+    {
+      "interactiveProxyMs": 95,
+      "fullAnswerMs": 1844.8,
+      "samples": 110,
+      "medianFrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "maxFrameMs": 16.8,
+      "gapsOver25ms": 0,
+      "estimatedMissedFrames": 0,
+      "liveRegionMutations": 7948
+    }
+  ],
+  "errors": []
+}
