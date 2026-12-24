@@ -1,0 +1,44 @@
+name: Eval gate
+on:
+  pull_request:
+  push:
+    tags: ["rc-*"]
+  workflow_dispatch:
+    inputs:
+      mode: {description: smoke or full, type: choice, options: [smoke, full], default: smoke}
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.mode != 'full')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m compileall -q eval datasets
+      - run: python -m unittest discover -s eval -v
+  rc-full-eval:
+    # Gated RC full eval on the frozen holdout only; never training data.
+    if: startsWith(github.ref, 'refs/tags/rc-') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'full')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fail closed unless frozen holdout and eval report exist
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          holdout = Path("data/phase1/holdout.jsonl")
+          train = Path("data/phase1/train.jsonl")
+          report = Path("reports/phase1-eval-report.json")
+          missing = [str(path) for path in (holdout, report) if not path.is_file()]
+          if missing:
+              raise SystemExit("RC full eval fail-closed; missing artifacts: " + ", ".join(missing))
+          if train.exists() and holdout.resolve() == train.resolve():
+              raise SystemExit("RC full eval must not use training data as holdout")
+          print("RC artifacts present. Full GPU eval remains a gated stub in Phase 1.")
+          PY
