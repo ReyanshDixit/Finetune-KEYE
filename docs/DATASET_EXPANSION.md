@@ -98,8 +98,17 @@ python -m unittest discover -s tests -p 'test_expand_dataset.py' -v
 python -m compileall -q src tests
 ```
 
-The exact current experiment results are in the tracked aggregate pilot
-manifest, not in public raw dataset files. No model weights are downloaded.
+The [verified aggregate pilot manifest](../reports/dataset-expansion-pilot.json)
+contains 900 candidate records across all six admitted sources: 643 dialogue
+train and 77 validation, 78 grounded RAG train and 12 validation, and 79
+simulated tool train and 11 validation. There are 360 multi-turn dialogue
+records plus 67 multi-turn simulated tool traces (not equivalent to dialogue).
+Of 3,338 scanned rows, 149 were rejected as exact/near duplicate (4.46%).
+All 900 groups and 2,386 normalized user keys are globally disjoint;
+all six Parquet files match their JSONL records. Median Qwen rendered
+length is 601 tokens, p95 981, maximum 1,024. The 90 tool traces use a
+separate serialized token metric. No model weights were downloaded.
+The Mac baseline was not available, so these are quarantine-only results.
 
 ## Residual risk and uncertainty
 
