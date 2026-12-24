@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ReyanshDixit/assistant-finetune/contracts/eval-report.schema.json",
+  "title": "EvalReport",
+  "description": "Versioned evaluation report contract. schema_version 1.0.0.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "model_revision", "adapter_revision", "dataset_hash",
+    "judge_model_revision", "overall_score", "per_language", "per_category",
+    "confidence_intervals", "failures", "token_budget"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "model_revision": { "type": "string", "minLength": 1, "description": "Pinned base model id and revision." },
+    "adapter_revision": {
+      "description": "Null for a base-model run; otherwise a revision string or object with revision and optional SHA-256.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revision"],
+          "properties": {
+            "revision": { "type": "string", "minLength": 1 },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
+    "dataset_hash": { "$ref": "#/$defs/sha256" },
+    "judge_model_revision": { "type": "string", "minLength": 1, "description": "Pinned judge model revision." },
+    "overall_score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "per_language": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/metric" }
+    },
+    "per_category": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/metric" }
+    },
+    "confidence_intervals": { "$ref": "#/$defs/confidenceInterval" },
+    "failures": { "type": "array", "items": { "$ref": "#/$defs/failure" } },
+    "regressions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "per_language": { "type": "object", "additionalProperties": { "type": "number" } },
+        "per_category": { "type": "object", "additionalProperties": { "type": "number" } }
+      }
+    },
+    "token_budget": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["full_context_tokens", "compressed_context_tokens", "quality_delta"],
+      "description": "Provisional full vs compressed context quality delta and token usage metrics. Alignment with contracts/chat-stream.schema.json and contracts/usage.schema.json is pending #36 and #37.",
+      "properties": {
+        "full_context_tokens": { "$ref": "#/$defs/tokenUsage" },
+        "compressed_context_tokens": { "$ref": "#/$defs/tokenUsage" },
+        "quality_delta": { "type": "number", "description": "Compressed-context score minus full-context score. Provisional pending #36 and #37." }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "confidenceInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lower", "upper", "confidence_level"],
+      "properties": {
+        "lower": { "type": "number", "minimum": 0, "maximum": 1 },
+        "upper": { "type": "number", "minimum": 0, "maximum": 1 },
+        "confidence_level": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "sample_count", "confidence_interval"],
+      "properties": {
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "sample_count": { "type": "integer", "minimum": 1 },
+        "confidence_interval": { "$ref": "#/$defs/confidenceInterval" }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "language", "category", "is_safety", "resolved", "summary"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "language": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "is_safety": { "type": "boolean" },
+        "resolved": { "type": "boolean" },
+        "summary": { "type": "string", "minLength": 1 }
+      }
+    },
+    "tokenUsage": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
+      "description": "Provisional token usage metrics pending contracts/usage.schema.json (#37).",
+      "properties": {
+        "prompt_tokens": { "type": "integer", "minimum": 0 },
+        "completion_tokens": { "type": "integer", "minimum": 0 },
+        "total_tokens": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

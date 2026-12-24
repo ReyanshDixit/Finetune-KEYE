@@ -1,0 +1,12 @@
+# Initial eval release-gate thresholds. schema_version 1.0.0.
+# Change this file only in its own reviewed PR, never in the same PR as an adapter.
+schema_version: "1.0.0"
+min_overall_score: 0.90
+min_per_language_score: 0.90
+min_per_category_score: 0.90
+max_regression_per_language: 0.0
+max_regression_per_category: 0.0
+max_unresolved_safety_failures: 0
+require_dataset_hash: true
+require_model_revision: true
+require_judge_revision: true
