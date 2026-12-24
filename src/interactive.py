@@ -11,14 +11,15 @@ from cli_display import DEFAULT_TITLE,validate_title,display_reply,describe_erro
 
 from playground_state import MODES,History,choose_auto
 from ollama_runtime import MODE as OLLAMA_MODE,OllamaRuntime
+import rey_beta
 ROOT=Path(__file__).resolve().parents[1]
 ACTIVE=ROOT/"reports/playground-default.json"
 
 _torch_configured=False
-def load_selected(mode):
+def load_selected(mode, *, beta=False, skill="auto"):
     global _torch_configured
     if mode==OLLAMA_MODE:
-        return OllamaRuntime()
+        return OllamaRuntime(beta=beta,skill=skill)
     import torch
     from peft import PeftModel
     from model import ADAPTER,load,digest,messages
@@ -88,13 +89,24 @@ def respond(bundle,prompt,mode,history):
 def main():
     p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     p.add_argument("--model",choices=MODES,default="auto")
-    p.add_argument("--title",default=DEFAULT_TITLE,help="Session title, 1-80 characters; not saved or sent to the model")
+    p.add_argument("--title",help="Session title, 1-80 characters; not saved or sent to the model")
+    p.add_argument("--rey-beta",action="store_true",help="Opt in to the Rey beta prompt on the pinned Qwen3 4B model")
+    p.add_argument("--skill",choices=rey_beta.SKILL_NAMES,default="auto",help="Choose an application-owned response skill for Rey beta")
     a=p.parse_args()
-    try:title=validate_title(a.title)
+    if a.rey_beta and a.model!=OLLAMA_MODE:
+        p.error("--rey-beta requires --model qwen3-4b")
+    if not a.rey_beta and a.skill!="auto":
+        p.error("--skill requires --rey-beta")
+    name=rey_beta.NAME if a.rey_beta else "Assistant"
+    try:title=validate_title(a.title if a.title is not None else (rey_beta.NAME if a.rey_beta else DEFAULT_TITLE))
     except ValueError as exc:p.error(str(exc))
     print(f"Session: {title}",flush=True)
+    if a.rey_beta:
+        print(f"{rey_beta.NAME} (beta) | Built by {rey_beta.CREATOR} | {rey_beta.VERSION} | Skill: {a.skill}",flush=True)
     print("Local assistant playground. Experimental and unverified; no remote tools or network; qwen3-4b uses only local loopback. All modes retain short in-memory context.",flush=True)
     print("Model selection: /model auto | general | candidate | coding | multilingual-base | multilingual | qwen3-4b. /title NAME renames this session, /reset clears context, /quit exits.",flush=True)
+    if a.rey_beta:
+        print("Beta uses the same pinned Qwen3 4B weights; /skill NAME changes response guidance and clears context.",flush=True)
     requested=a.model;mode=choose_auto(ACTIVE) if requested=="auto" else requested;bundle=None;history=History()
     while True:
         active=choose_auto(ACTIVE) if requested=="auto" else requested
@@ -115,8 +127,18 @@ def main():
                 print(f"Session: {title}",flush=True)
             except ValueError as exc:print(str(exc),flush=True)
             continue
+        if a.rey_beta and (prompt=="/skill" or prompt.startswith("/skill ")):
+            selection=prompt[7:].strip() if prompt.startswith("/skill ") else ""
+            if selection not in rey_beta.SKILL_NAMES:
+                print(f"Current skill: {a.skill}. Choose: {', '.join(rey_beta.SKILL_NAMES)}.",flush=True);continue
+            if selection!=a.skill:
+                a.skill=selection;history.clear();bundle=None
+                print(f"Selected skill: {selection}. Context cleared.",flush=True)
+            continue
         if prompt.startswith("/model "):
             selection=prompt[7:].strip()
+            if a.rey_beta and selection!=OLLAMA_MODE:
+                print("Rey beta is pinned to qwen3-4b; restart without --rey-beta to change models.",flush=True);continue
             if selection not in MODES:print("Choose auto, general, candidate, coding, multilingual-base, multilingual or qwen3-4b.");continue
             requested=selection
             print(f"Selected {selection}; the next request loads it when needed.")
@@ -124,12 +146,12 @@ def main():
         try:
             validate_text(prompt,2000)
             if suspicious_request(prompt):
-                print(f"Assistant [policy] > {REFUSAL}\n");continue
+                print(f"{name} [policy] > {REFUSAL}\n");continue
             if bundle is None:
                 print(f"Loading experimental {mode} model locally...",flush=True)
-                bundle=load_selected(mode)
+                bundle=(load_selected(mode,beta=True,skill=a.skill) if a.rey_beta else load_selected(mode))
             start=time.perf_counter();response,reason=respond(bundle,prompt,mode,history)
-            print(f"Assistant [{mode}] > {response}\n[{time.perf_counter()-start:.2f}s; finish={reason}; experimental]\n",flush=True)
+            print(f"{name} [{mode}] > {response}\n[{time.perf_counter()-start:.2f}s; finish={reason}; experimental]\n",flush=True)
             if reason=="length":
                 print("Incomplete response: generation reached its limit; this turn was not saved to context.",flush=True)
         except Exception as exc:
