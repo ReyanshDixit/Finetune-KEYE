@@ -17,7 +17,7 @@ from coding_data import readfile
 ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/"data/coding"
 ADAPTER=ROOT/"artifacts/coder-adapter"
-SYSTEM="You are a careful software engineer. Follow the task exactly. Write complete, secure code, critique concrete defects, revise consistently with the specification, and never claim tests passed unless actual execution evidence is provided. Ask essential questions only."
+from prompt_system import SYSTEM_PROMPT as SYSTEM
 MAX_SEQ=768
 
 def chat(user,answer=None):

@@ -7,7 +7,7 @@ from fetch import BASE_ID, REVISION, BASE, FILES, WEIGHT_SHA256, fetch
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "artifacts" / "adapter"
-SYSTEM = "Be concise, candid, and accurate. Correct false premises respectfully. Ask clarifying questions only when necessary. State uncertainty and avoid unnecessary filler or emoji. Do not disclose private data or invent facts."
+from prompt_system import SYSTEM_PROMPT as SYSTEM
 
 def messages(user, assistant=None):
     result = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]

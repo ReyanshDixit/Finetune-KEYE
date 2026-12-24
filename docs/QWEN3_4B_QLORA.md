@@ -1,5 +1,7 @@
 # Qwen3-4B multilingual QLoRA experiment
 
+**Current requirement:** Run the [critical analyst migration](CRITICAL_ANALYST_PROMPT.md) and use its explicit-system reviewed snapshot. Old GPU bundles and preflight results are stale for the new prompt.
+
 ## Change and motivation
 
 The 0.6B experiments could not reliably handle multilingual dialogue after SFT
@@ -68,9 +70,9 @@ and tokenize the training and validation set without downloading model weights
 (tokenizer-only mode works on CPU):
 
 ```bash
-DATA=.cache/datasets/production-editorial-oasst2-reviewed-v1
+DATA=.cache/analyst-reviewed-v1
 python src/train_qwen3_4b.py check-data --data "$DATA"
-python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 1024
+python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 2048
 ```
 
 Run a bounded GPU pilot under a unique local ignored run directory. The default
@@ -110,7 +112,7 @@ settings are part of the report. No loss or checkpoint is reported on failure.
 ```bash
 python src/train_qwen3_4b.py train --data "$DATA" \
   --output runs/qwen3-4b-sft-v1 --seed 42 --epochs 1 \
-  --max-length 1024 --lr 0.00008 --accumulate 16 --max-train-examples 2048
+  --max-length 2048 --lr 0.00008 --accumulate 16 --max-train-examples 2048
 ```
 
 QLoRA uses NF4 double quantization, CUDA-only loading, BF16 on supported
@@ -128,7 +130,7 @@ exact dataset, parent, compute dtype and shared prompt:
 ```bash
 python src/evaluate_qwen3_4b.py --data "$DATA" \
   --run runs/qwen3-4b-sft-v1 --output runs/qwen3-4b-sft-v1/dialogues.json \
-  --context 1024 --max-new-tokens 128
+  --context 2048 --max-new-tokens 128
 ```
 
 This verifies adapter and parent identity and runs independent base/tuned

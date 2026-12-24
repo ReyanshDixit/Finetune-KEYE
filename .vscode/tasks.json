@@ -87,6 +87,29 @@
         "clear": false
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Rey: Migrate Reviewed Dataset (Critical Analyst)",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "${workspaceFolder}/src/migrate_system_prompt.py",
+        "--source",
+        "${workspaceFolder}/.cache/datasets/production-editorial-oasst2-reviewed-v1",
+        "--expect-manifest",
+        "5f7f7ea31645657fb64dd6c1741ab04a3d476f0bf1800f53366d4dfd3c28ec51",
+        "--output",
+        "${workspaceFolder}/.cache/analyst-reviewed-v1"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
     }
   ]
 }

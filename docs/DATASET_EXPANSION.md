@@ -1,5 +1,7 @@
 # Reviewed source staging and dataset expansion
 
+**Current configuration:** The exact [critical analyst system prompt](CRITICAL_ANALYST_PROMPT.md) supersedes this historical prompt version. Rey branding stays in the UI; system text is identical in every active mode. Historical metrics and manifests below are unchanged.
+
 ## Change and motivation
 
 This opt-in, CPU-only ingestion pipeline inventories all 20 requested Hugging

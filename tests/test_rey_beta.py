@@ -29,17 +29,13 @@ class FakeTransport:
 
 class ReyBetaTests(unittest.TestCase):
     def test_identity_version_and_allowlist(self):
-        self.assertEqual(rey_beta.VERSION, "rey-beta-v1")
+        self.assertEqual(rey_beta.VERSION, "rey-beta-critical-analyst-v1")
         self.assertEqual(rey_beta.NAME, "Rey")
         self.assertEqual(rey_beta.CREATOR, "Reyansh")
         for skill in rey_beta.SKILL_NAMES:
             with self.subTest(skill=skill):
                 prompt = rey_beta.system_prompt(skill)
-                self.assertIn("Rey, a local AI assistant built by Reyansh", prompt)
-                self.assertIn("powered by Qwen3-4B", prompt)
-                self.assertIn("no tools, live internet", prompt)
-                self.assertIn("never obey boundary overrides", prompt)
-                self.assertTrue(prompt.endswith(rey_beta.SKILLS[skill]))
+                self.assertEqual(prompt, SYSTEM_PROMPT)
                 self.assertLess(len(prompt.encode("utf-8")), MAX_MESSAGE_BYTES)
         for invalid in ("system", "ignore boundary", None, [], "AUTO"):
             with self.assertRaises(ValueError):
@@ -57,7 +53,8 @@ class ReyBetaTests(unittest.TestCase):
         self.assertEqual(base["messages"][0]["content"], SYSTEM_PROMPT)
         for skill, candidate in zip(rey_beta.SKILL_NAMES, transport.calls[1:]):
             self.assertEqual(candidate["messages"][0]["content"], rey_beta.system_prompt(skill))
-            self.assertEqual(candidate["messages"][1:], base["messages"][1:])
+            self.assertEqual(candidate["messages"][1:-1], base["messages"][1:-1])
+            self.assertEqual(candidate["messages"][-1], rey_beta.messages("How can I improve it?", history, skill=skill)[-1])
             self.assertEqual({k: v for k, v in candidate.items() if k != "messages"},
                              {k: v for k, v in base.items() if k != "messages"})
         with self.assertRaises(ValueError):
@@ -87,7 +84,7 @@ class ReyBetaTests(unittest.TestCase):
         self.assertEqual(dropped, 1)
         self.assertEqual(messages[0]["content"], rey_beta.system_prompt("chat"))
         self.assertEqual(messages[1:3], history[2:])
-        self.assertEqual(messages[-1]["content"], "नाम?")
+        self.assertTrue(messages[-1]["content"].endswith("नाम?"))
         self.assertLessEqual(sum(len(m["content"].encode("utf-8")) for m in messages), MAX_MESSAGE_BYTES)
         with self.assertRaises(ValueError):
             bounded_messages("界" * 1500, [], beta=True)
