@@ -5,7 +5,7 @@
     "lower": 1.0,
     "upper": 1.0
   },
-  "dataset_hash": "11cc4825d769add0e0d6f20b2b594e8b400bb882ab38bdd617bcc8fc99fcab7c",
+  "dataset_hash": "f1696967df7675bbdbe9d1f72de70f053ea56867b76e4a41c3a212ed501d35d0",
   "failure_list": [],
   "judge_model_revision": "offline-rubric-v1@2026-12-24",
   "model_revision": "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554",
