@@ -157,3 +157,20 @@ button:disabled{box-shadow:none}
 .message-content table{border:0}
 .message-content th,.message-content td{border-color:#0000000c}
 @media(max-width:700px){.sidebar{border:0}}
+
+/* Two independent sidebar cards; open space separates the workspace from the chat. */
+.sidebar{background:var(--surface);gap:14px;padding:16px 14px}
+.sidebar-profile,.sidebar-conversations{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;background:var(--box);padding:14px;border-radius:28px;box-shadow:var(--box-depth);border:0;opacity:1}
+.sidebar-profile .brand{padding:0 2px}
+.sidebar-profile .new-chat{width:100%;background:var(--box);box-shadow:var(--box-depth-active);text-align:center}
+.sidebar-conversations{overflow:hidden}
+.sidebar-conversations h2{margin:0 3px 3px}
+.sidebar-conversations nav{min-height:0}
+.sidebar-conversations nav .selected{box-shadow:var(--box-depth-active)}
+@media(max-width:700px){
+.sidebar{flex-direction:row;align-items:center;padding:8px 10px;gap:8px}
+.sidebar-profile,.sidebar-conversations{flex-direction:row;align-items:center;padding:6px 9px;gap:7px;flex-shrink:0}
+.sidebar-profile .new-chat{width:auto}
+.sidebar-conversations{flex:1;min-width:0}
+.sidebar-conversations nav{min-width:0}
+}
