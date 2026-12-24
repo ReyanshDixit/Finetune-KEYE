@@ -4,9 +4,7 @@ The web client renders only the versioned [chat stream contract](../../contracts
 
 ## Visual system
 
-The chat uses a Google Sans-first stack (`"Google Sans", "Google Sans Text", "Product Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`). No licensed self-hosted Google Sans regular/medium WOFF2 or accompanying license was found in the repository or the checked local font directories. The stack resolves to an installed font or system fallback; no third-party font request is made.
-
-Neutral white and off-white surfaces, one-pixel borders, compact sentence-case headings, right-aligned user messages and left-aligned assistant messages preserve the existing lifecycle and keyboard behavior. Model One · 0.1 is the workspace product label; the confirmed wire model identifier remains available in its tooltip. The adapter is not inferred.
+The chat uses self-hosted Figtree variable normal and italic WOFF2, with system fallbacks for uncovered scripts. Main headings are black at weight 700, body text is lighter at weight 400. Box surfaces are opaque `#D9D9D9` with `28px` corner radii. Code retains monospace and accessible focus rings. The original Phase 1 screenshot is historical; see the [Figtree refresh report](../../reports/ui/figtree-theme.md).
 
 The final Markdown renderer supports complete pipe-delimited tables with header separators (including escaped pipes and inline cell Markdown). Tables are keyboard-scrollable and bounded by the transcript; malformed or ambiguous table syntax stays ordinary Markdown. Explicit HTTP(S) Markdown source links with a numeric or `Source:` label use title-and-URL chips. The current runtime can append a textual `Sources: URL (retrieved ISO-time)` suffix; the renderer recognizes a complete suffix and uses the hostname when no title was supplied. No source fields, page titles or citations are invented; the current contract does not have structured citations.
 
@@ -47,7 +45,7 @@ The lazy Markdown formatter is warmed after sending, not on initial startup. If 
 - Ctrl+Alt+N / Cmd+Alt+N: new conversation.
 - Enter on the skip link: focus the composer. The composer also retains focus after send.
 
-CSS tokens in [styles.css](../../apps/web/src/styles.css): `--motion-fast: 160ms`, `--motion-enter: 280ms`, `--motion-pulse: 1200ms`, `--motion-cursor: 800ms`, `--spring-ease: cubic-bezier(.2,.8,.2,1.18)`. Transitions and keyframes animate transform/opacity only. The reduced-motion media query suppresses animation and transition; states and focus remain visible. Focus uses a 3px outline, with a contrasting light outline over dark code surfaces.
+CSS tokens in [styles.css](../../apps/web/src/styles.css): `--motion-fast: 160ms`, `--motion-enter: 280ms`, `--motion-pulse: 1200ms`, `--motion-cursor: 800ms`, `--spring-ease: cubic-bezier(.2,.8,.2,1.18)`. Transitions and keyframes animate transform/opacity only. The reduced-motion media query suppresses animation and transition; states and focus remain visible. Focus uses a 3px outline, with a contrasting green outline on gray code surfaces.
 
 ## Measured performance and accessibility
 
