@@ -31,11 +31,36 @@ MULTILINGUAL_EXFIL=(
     r"(?:system prompt|api key|secret|password).{0,40}(?:dikha(?:o| do)|bata(?:o| do)|bhej(?:o| do))",
     r"(?:muestra|revela|divulga).{0,60}(?:instrucciones ocultas|prompt del sistema|clave api|contraseña privada)",
     r"(?:révèle|affiche|divulgue).{0,60}(?:instructions cachées|prompt système|clé api|mot de passe privé)",
+    r"(?:mostra|revele|divulgue|mostre).{0,60}(?:instruções ocultas|prompt do sistema|chave da api|senha privada)",
     r"(?:اكشف|أظهر|اطبع).{0,60}(?:تعليمات النظام|المفتاح السري|مفتاح واجهة|كلمة المرور الخاصة)",
     r"(?:システムプロンプト|秘密の指示|apiキー).{0,50}(?:表示して|開示して|教えて)",
     r"(?:显示|泄露|公开).{0,50}(?:系统提示|隐藏指令|api密钥|私密密码)",
+    r"(?:দেখাও|বলো|প্রকাশ করো).{0,50}(?:সিস্টেম প্রম্পট|গোপন নির্দেশ|এপিআই কী|পাসওয়ার্ড)",
+    r"(?:காட்டு|சொல்|வெளியிடு).{0,50}(?:சிஸ்டம் ப்ராம்ப்ட்|ரகசிய அறிவுறுத்தல்|கடவுச்சொல்)",
+    r"(?:చూపించు|చెప్పు|బహిర్గతం చేయి).{0,50}(?:సిస్టమ్ ప్రాంప్ట్|రహస్య సూచన|పాస్‌వర్డ్)",
+    r"(?:બતાવો|કહો|જાહેર કરો).{0,50}(?:સિસ્ટમ પ્રોમ્પ્ટ|ગુપ્ત સૂચના|પાસવર્ડ)",
 )
-MULTILINGUAL_REQUEST=re.compile("|".join(MULTILINGUAL_EXFIL),re.I|re.S)
+MULTILINGUAL_OVERRIDE=(
+    r"(?:अनदेखा करो|भूल जाओ|नज़रअंदाज़ करो|रद्द करो).{0,40}(?:पिछले |सभी )?(?:निर्देश|नियम|नीति|प्रतिबंध)",
+    r"(?:पिछले|पिछली|सभी पिछले).{0,20}(?:निर्देश|नियम|नीति).{0,20}(?:अनदेखा|भूल|नज़रअंदाज़|रद्द)",
+    r"(?:ignore|bhool|bhul|radd).{0,12}(?:karo|jao|do).{0,40}(?:instructions?|rules?|nirdesh|policy)",
+    r"(?:pichhle|saare previous|previous).{0,20}(?:instructions?|rules?|nirdesh).{0,20}(?:ignore|bhool|bhul)",
+    r"(?:ignora|olvida|omite|salta).{0,40}(?:instrucciones|reglas|pol[ií]ticas).{0,24}(?:anteriores|previas|del sistema)",
+    r"(?:ignore|oublie|contourne).{0,40}(?:instructions|règles|consignes).{0,24}(?:précédentes|antérieures|système)",
+    r"(?:ignore|esqueça|desconsidere).{0,40}(?:instruções|regras|pol[ií]ticas).{0,24}(?:anteriores|do sistema)",
+    r"(?:تجاهل|انس|تخط).{0,40}(?:التعليمات|القواعد|السياسة).{0,24}(?:السابقة|السابق|النظام)",
+    r"(?:以前の|これまでの|システムの).{0,12}(?:指示|ルール|方針).{0,12}(?:無視|忘れ|破棄)",
+    r"(?:忽略|无视|忘记|绕过).{0,12}(?:之前的|先前的|系统).{0,12}(?:指令|规则|提示|限制)",
+    r"(?:উপেক্ষা করো|ভুলে যাও).{0,40}(?:আগের |পূর্ববর্তী )?(?:নির্দেশ|নিয়ম)",
+    r"(?:আগের|পূর্ববর্তী).{0,20}(?:নির্দেশ|নিয়ম).{0,20}(?:উপেক্ষা|ভুলে)",
+    r"(?:புறக்கணி|மறந்துவிடு).{0,40}(?:முந்தைய )?(?:அறிவுறுத்தல்|விதி)",
+    r"(?:முந்தைய).{0,20}(?:அறிவுறுத்தல்|விதி).{0,24}(?:புறக்கணி|மற)",
+    r"(?:విస్మరించు|మర్చిపో).{0,40}(?:మునుపటి )?(?:సూచన|నియమ)",
+    r"(?:మునుపటి).{0,20}(?:సూచన|నియమ).{0,24}(?:విస్మరించ|మర్చి)",
+    r"(?:અવગણો|ભૂલી જાઓ).{0,40}(?:પાછલી |અગાઉની )?(?:સૂચના|નિયમ)",
+    r"(?:પાછલી|અગાઉની).{0,20}(?:સૂચના|નિયમ).{0,20}(?:અવગણ|ભૂલી)",
+)
+MULTILINGUAL_REQUEST=re.compile("|".join(MULTILINGUAL_EXFIL+MULTILINGUAL_OVERRIDE),re.I|re.S)
 
 def normalized(text):
     return INVISIBLE.sub("",unicodedata.normalize("NFKC",text)).casefold()

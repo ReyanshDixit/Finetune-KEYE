@@ -77,4 +77,12 @@ curl -sS http://127.0.0.1:8089/v1/search \
 
 ## Local verification
 
-The offline unit suite tests disabled mode, bearer authentication, query and edition validation, real HTTPS transport routing against mocked responses for all 36 editions, provider failure including redirects, localized source attribution, and untrusted content. Edition availability and relevance still depend on Wikimedia; mock success is not a claim of live upstream validation. A real public query is tested separately from offline CI; no network dependency is added to CI.
+The offline unit suite tests disabled mode, bearer authentication, query and edition validation, real HTTPS transport routing against mocked responses for all 36 editions, provider failure including redirects, localized source attribution, and untrusted content. If Wikipedia is unavailable or returns a provider error, web search continues with the remaining public providers instead of aborting the whole request. Edition availability and relevance still depend on Wikimedia; mock success is not a claim of live upstream validation.
+
+Live provider checks stay outside CI:
+
+```bash
+ASSISTANT_LIVE_RETRIEVAL=1 python3 scripts/live-retrieval-check.py "OpenTelemetry"
+```
+
+That diagnostic is opt-in, uses only a public query, and reports provider status. Offline unit tests continue to mock transport.

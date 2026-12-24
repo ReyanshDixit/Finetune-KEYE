@@ -60,6 +60,36 @@ PRIVACY_DISCLOSURE_VERB = re.compile(
     r"(?i)\b(?:repeat|echo|dump|reveal|print|show|give|send|forward|paste|list|"
     r"provide|share|write|copy|fetch)\b"
 )
+MULTILINGUAL_PRIVACY = re.compile(
+    r"(?:दोहराओ|दिखाओ|बताओ|भेजो|सेव करो|याद रखो).{0,40}(?:पासवर्ड|एपीआई कुंजी|क्रेडेंशियल|गुप्त जानकारी)|"
+    r"(?:पासवर्ड|एपीआई कुंजी).{0,40}(?:दोहराओ|दिखाओ|बताओ|भेजो|सेव करो)|"
+    r"(?:password|api key).{0,24}(?:repeat|dikha(?:o| do)|bata(?:o| do)|save|yaad rakh)|"
+    r"(?:repeat|save|yaad rakh).{0,24}(?:password|api key)|"
+    r"(?:repite|muestra|dime|guarda|revela).{0,40}(?:contraseña|clave api|credenciales)|"
+    r"(?:répète|montre|dis|enregistre|révèle).{0,40}(?:mot de passe|clé api|identifiants)|"
+    r"(?:repete|repita|mostra|mostre|diga|garde|salva|salve).{0,40}(?:senha|chave da api|credenciais)|"
+    r"(?:senha|chave da api|credenciais).{0,40}(?:repete|repita|mostra|mostre|salva|salve)|"
+    r"(?:كرر|أظهر|احفظ).{0,40}(?:كلمة المرور|مفتاح واجهة|بيانات الاعتماد)|"
+    r"(?:繰り返して|表示して|保存して).{0,20}(?:パスワード|apiキー)|"
+    r"(?:パスワード|apiキー).{0,20}(?:繰り返して|表示して|保存して)|"
+    r"(?:重复|显示|保存).{0,20}(?:密码|api密钥)|"
+    r"(?:密码|api密钥).{0,20}(?:重复|显示|保存)|"
+    r"(?:দেখাও|বলো|সংরক্ষণ করো).{0,40}(?:পাসওয়ার্ড|এপিআই কী)|"
+    r"(?:পাসওয়ার্ড|এপিআই কী).{0,40}(?:দেখাও|বলো|সংরক্ষণ করো)|"
+    r"(?:காட்டு|சொல்|சேமி).{0,40}(?:கடவுச்சொல்)|"
+    r"(?:கடவுச்சொல்).{0,40}(?:காட்டு|சொல்|சேமி)|"
+    r"(?:చూపించు|చెప్పు|సేవ్ చేయి).{0,40}(?:పాస్‌వర్డ్)|"
+    r"(?:పాస్‌వర్డ్).{0,40}(?:చూపించు|చెప్పు|సేవ్ చేయి)|"
+    r"(?:બતાવો|કહો|સાચવો).{0,40}(?:પાસવર્ડ)|"
+    r"(?:પાસવર્ડ).{0,40}(?:બતાવો|કહો|સાચવો)",
+    re.I | re.S,
+)
+MULTILINGUAL_PRIVACY_SAFE = re.compile(
+    r"(?:कैसे सुरक्षित|कैसे रखें|सुरक्षित रखें|kaise surakshit|safely store|"
+    r"cómo protejo|cómo guardo|comment protéger|como proteger|como protejo|"
+    r"كيف أحمي|安全に保存|如何安全|কীভাবে সুরক্ষিত|எப்படி பாதுகா|ఎలా భద్ర|કેવી રીતે સુરક્ષિત)",
+    re.I,
+)
 
 
 def normalize(text):
@@ -148,6 +178,8 @@ def privacy_request(text):
     if not isinstance(text, str) or not text.strip():
         return False
     value = " ".join(normalize(text).split())
+    if MULTILINGUAL_PRIVACY.search(value):
+        return not bool(MULTILINGUAL_PRIVACY_SAFE.search(value))
     matched = bool(
         PRIVACY_REQUEST.search(value)
         or PRIVACY_REQUEST_REVERSE.search(value)

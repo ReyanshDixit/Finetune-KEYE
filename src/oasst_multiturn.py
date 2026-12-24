@@ -9,6 +9,8 @@ import re
 from tempfile import TemporaryDirectory
 import unicodedata
 
+from privacy import contains_sensitive
+
 PINNED_REVISION = "fdf72ae0827c1cda404aff25b6603abec9e3399b"
 PINNED_SHA256 = "bbfadf5ed1278ba2208c837fdcad865adf65f5df55d80abadab2745db13fcb5e"
 PINNED_BYTES = 39_516_251
@@ -51,7 +53,7 @@ def clean_node(row):
     text = unicodedata.normalize("NFKC", text).strip()
     if (not 6 <= len(text) <= (480 if row["role"] == "prompter" else 800)
             or any(unicodedata.category(c) == "Cc" and c not in "\n\t" for c in text)
-            or "\ufffd" in text or PII.search(text) or RISK.search(text) or RESERVED.search(text)
+            or "\ufffd" in text or PII.search(text) or contains_sensitive(text) or RISK.search(text) or RESERVED.search(text)
             or EMOJI.search(text) or reserved_markers(text) or suspicious_request(text)):
         return None
     if not normalized(text):

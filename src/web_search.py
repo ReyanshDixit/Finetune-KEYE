@@ -91,8 +91,10 @@ def fetch(params, *, language=DEFAULT_LANGUAGE):
             body.extend(chunk)
             if len(body) > MAX_BYTES:
                 raise SearchError("Search response too large")
+        if not body:
+            raise SearchError("Search provider unavailable")
         return json.loads(body)
-    except (OSError, http.client.HTTPException, ValueError) as exc:
+    except (OSError, http.client.HTTPException, ValueError, json.JSONDecodeError) as exc:
         raise SearchError("Search provider unavailable") from exc
     finally:
         conn.close()
