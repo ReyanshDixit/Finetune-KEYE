@@ -79,3 +79,13 @@ replaced.
 
 All code checks must pass; experimental mode requires explicit selection.
 No production promotion or public deployment.
+
+### Visible synthetic-only VS Code dialogue test
+
+Run `Local Assistant: Live Synthetic Dialogue Test` in VS Code using
+Terminal > Run Task. The separately named task sends three fixed synthetic
+prompts through the actual CLI and shows replies as they arrive. It writes
+only these synthetic test results to a unique ignored local log; ordinary
+interactive chats are not recorded. The separate experimental interactive
+task remains available to the user. A successful task execution does not
+mean its generated answers are correct.

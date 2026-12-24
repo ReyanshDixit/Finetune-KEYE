@@ -23,6 +23,24 @@
         "clear": false
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Local Assistant: Live Synthetic Dialogue Test",
+      "type": "process",
+      "command": "/bin/bash",
+      "args": [
+        "${workspaceFolder}/scripts/vscode-live-smoke.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": false
+      },
+      "problemMatcher": []
     }
   ]
 }
