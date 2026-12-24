@@ -48,6 +48,19 @@ There is no production model promotion or public deployment. Per-language
 quality and operational gates remain mandatory. Never upload private
 conversations, credentials or the entire private repository.
 
+## Rey beta (opt-in)
+
+Try the versioned [Rey skill prompt](docs/REY_BETA.md) on the same pinned local Qwen3-4B:
+
+```bash
+./run.sh interactive --model qwen3-4b --rey-beta
+./run.sh interactive --model qwen3-4b --rey-beta --skill coding
+```
+
+Rey is built by Reyansh; the underlying model is Qwen3-4B. The VS Code task
+**Rey: Beta Chat (Built by Reyansh)** launches this opt-in runtime. No weights
+were changed, and default prompts, training, API and promotion remain unchanged.
+
 ## Model and approach
 
 - Base: [HuggingFaceTB/SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct), Apache-2.0, pinned to commit `12fd25f77366fa6b3b4b768ec3050bf629380bac`.
