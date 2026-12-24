@@ -1,0 +1,9 @@
+event: message.start
+data: {"request_id":"request-002","message_id":"message-002","role":"assistant","model":"mock"}
+
+event: message.delta
+data: {"message_id":"message-002","delta":"Partial response"}
+
+event: error
+data: {"code":"MOCK_FAILURE","message":"Mock stream interrupted","retryable":true}
+
