@@ -45,3 +45,16 @@ The E2E test uses the existing test packages and Node's built-in HTTP module in 
 ## Actual browser evidence
 
 [Phase 2 captured screenshot and reproducible harness](evidence/README.md). The isolated browser rendered the fixture over the runtime transport; model quality and true server-side cancellation are not claimed.
+
+### Recorded results
+
+| Command (from `apps/web/`) | Result |
+| --- | --- |
+| `npm ci --ignore-scripts --no-fund` | Exit 0 |
+| `npm run typecheck` | Exit 0 |
+| `npm run lint` | Exit 0 |
+| `npm test` | Exit 0; 14 tests across four files |
+| `npm test -- tests/runtime.e2e.test.jsx` | Exit 0; five real HTTP UI cases |
+| `npm run build` | Exit 0; JS 394.24 kB / 120.18 kB gzip |
+
+The actual browser screenshot under `docs/ui/evidence/phase2-runtime.png` was captured on the isolated fake server with a successful completion, code block and usage pill. The screenshot does not represent live model output. The Phase 2 baseline runtime unit suite passed 247 tests, and the existing runtime-contract suite passed six HTTP tests.
