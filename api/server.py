@@ -149,28 +149,50 @@ class RuntimeAPI:
             }
         return self.runtime.adapters.current_status()
 
+    def metrics(self):
+        return self.runtime.metrics()
+
+    def write_metrics_snapshot(self, path):
+        return self.runtime.write_metrics_snapshot(path)
+
     def iter_chat_stream(self, payload):
         request_id = uuid.uuid4().hex
         message_id = uuid.uuid4().hex
         try:
             request = validate_chat_request(payload)
         except RequestError as exc:
+            self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, exc.retryable)
             return
         try:
-            yield from self.runtime.stream_sse(request, request_id, message_id)
+            frames = list(self.runtime.stream_sse(request, request_id, message_id))
         except RequestError as exc:
+            self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, exc.retryable)
+            return
         except (ContextBudgetExceeded, BudgetError):
+            self.runtime.note_request(error=True)
             yield error_event("budget_overflow", "assembled context exceeds the hard budget", False)
+            return
         except TimeoutExceeded:
+            self.runtime.note_request(error=True)
             yield error_event("timeout", "model call exceeded the request timeout", True)
+            return
         except CircuitOpenError:
+            self.runtime.note_request(error=True)
             yield error_event("circuit_open", "model provider circuit breaker is open", True)
+            return
         except ValueError as exc:
+            self.runtime.note_request(error=True)
             yield error_event("invalid_request", str(exc), False)
+            return
         except Exception:
+            self.runtime.note_request(error=True)
             yield error_event("provider_error", "model provider failed", True)
+            return
+        failed = any(frame.startswith("event: error") for frame in frames)
+        self.runtime.note_request(error=failed)
+        yield from frames
 
 
 def make_handler(api):
@@ -196,6 +218,9 @@ def make_handler(api):
             if self.path == "/v1/adapters":
                 self._send_json(200, api.adapters())
                 return
+            if self.path == "/v1/metrics":
+                self._send_json(200, api.metrics())
+                return
             self._send_json(404, {"error": "not_found"})
 
         def do_POST(self):
@@ -208,6 +233,7 @@ def make_handler(api):
             except ValueError:
                 length = -1
             if length < 0 or length > MAX_BODY_BYTES:
+                api.runtime.note_request(error=True)
                 frames = [error_event("invalid_request", "request body is too large", False)]
             else:
                 raw = self.rfile.read(length) if length else b""
@@ -215,6 +241,7 @@ def make_handler(api):
                     payload = parse_json_body(raw)
                     frames = list(api.iter_chat_stream(payload))
                 except RequestError as exc:
+                    api.runtime.note_request(error=True)
                     frames = [error_event(exc.code, exc.message, exc.retryable)]
             body = "".join(frames).encode("utf-8")
             self.send_response(200)
