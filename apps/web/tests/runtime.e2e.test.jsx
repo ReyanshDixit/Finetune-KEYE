@@ -133,3 +133,38 @@ it('does not mark text complete when a known delta is malformed before completio
   expect(screen.getByRole('button', { name: 'Retry' }).disabled).toBe(false);
   expect(warning).toHaveBeenCalledTimes(1);
 });
+
+it('keeps an active response in its own conversation when creating another chat', async () => {
+  let pending, closed = false;
+  await setup(res => { pending = res; res.on('close', () => { closed = true; }); res.write(wire(start) + wire(delta)); });
+  send('Original conversation'); await response().findByText('Hello 世界');
+  fireEvent.click(screen.getByRole('button', { name: '+ New chat' }));
+  expect(screen.getByRole('button', { name: 'Stop other response' })).toBeTruthy();
+  const box = screen.getByRole('textbox', { name: 'Message' });
+  fireEvent.change(box, { target: { value: 'Unsent draft in new chat' } });
+  expect(screen.getByRole('button', { name: 'Send' }).disabled).toBe(true);
+  expect(closed).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: /Original conversation/ }));
+  expect(response().getByText('Hello 世界')).toBeTruthy();
+  pending.end(wire(usage) + wire(completed));
+  await response().findByText('Complete');
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+  expect(box.value).toBe('Unsent draft in new chat');
+  expect(screen.getByRole('button', { name: 'Send' }).disabled).toBe(false);
+});
+
+it('preserves independent unsent and edit-mode drafts across conversation switches', async () => {
+  await setup(complete);
+  send('Original prompt'); await response().findByText('Complete');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
+  const box = screen.getByRole('textbox', { name: 'Message' });
+  fireEvent.change(box, { target: { value: 'Revised prompt' } });
+  fireEvent.click(screen.getByRole('button', { name: '+ New chat' }));
+  fireEvent.change(box, { target: { value: 'Another draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Original prompt' }));
+  expect(box.value).toBe('Revised prompt');
+  expect(screen.getByText('Editing last message')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+  expect(box.value).toBe('Another draft');
+  expect(screen.queryByText('Editing last message')).toBeNull();
+});

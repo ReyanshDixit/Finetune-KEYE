@@ -5,6 +5,7 @@ const { join } = require('node:path');
 const assert = require('node:assert/strict');
 const repo = process.argv[2];
 const url = process.argv[3] || 'http://127.0.0.1:4180/';
+const cycle = process.argv[4] || '1';
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 const evidence = join(repo, 'reports/ui/evidence');
 const profile = join(require('node:os').tmpdir(), 'chat-visual-' + stamp);
@@ -25,7 +26,7 @@ const fake = createServer((req, res) => {
       frames.push(delta('A complete response from the local fixture.'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 8, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }),
         frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     }
-    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(90); }
+    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('slow') ? 1200 : 90); }
     res.end();
   });
 });
@@ -74,6 +75,27 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === '2') {
+      await prompt('Keep this slow conversation running');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent)"));
+      await evaluate("document.querySelector('.new-chat').click()");
+      await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,'An independent unsent draft');box.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      const background = await evaluate("({notice:document.querySelector('.background-run')?.textContent, draft:document.querySelector('#composer').value,disabled:document.querySelector('form button[type=submit]').disabled,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent})");
+      assert.ok(background.notice.includes('Response running in Keep this slow conversation running')); assert.equal(background.draft,'An independent unsent draft'); assert.equal(background.disabled,true); assert.ok(background.announcement.includes('another conversation'));
+      await evaluate("document.querySelector('.skip-link').focus()");
+      await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+      await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+      const accessibility = await evaluate("({focus:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineWidth,transcript:document.querySelector('.transcript').tabIndex})");
+      assert.equal(accessibility.focus,'composer'); assert.equal(accessibility.outline,'3px'); assert.equal(accessibility.transcript,0);
+      await capture('ui-loop-2-background');
+      await evaluate("[...document.querySelectorAll('nav button')].find(b=>b.textContent.includes('Keep this slow conversation')).click()");
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete'))"));
+      await evaluate("[...document.querySelectorAll('nav button')].find(b=>b.textContent==='New conversation').click()");
+      const restored = await evaluate("({draft:document.querySelector('#composer').value,enabled:!document.querySelector('form button[type=submit]').disabled,notice:Boolean(document.querySelector('.background-run'))})");
+      assert.equal(restored.draft,'An independent unsent draft'); assert.equal(restored.enabled,true); assert.equal(restored.notice,false);
+      await capture('ui-loop-2-draft-restored');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,background,accessibility,restored,errors})); return;
+    }
     await prompt('Show malformed fixture stream');
     await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('form button[type=submit]'))"));
     const result = await evaluate("({text:document.querySelector('.message.assistant .message-content').innerText,status:document.querySelector('.status').textContent,alert:document.querySelector('[role=alert]').textContent,retry:[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').disabled,announcement:document.querySelector('[aria-label=\"Chat announcements\"]').textContent})");
