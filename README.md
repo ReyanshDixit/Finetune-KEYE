@@ -6,6 +6,34 @@ A small, local supervised fine-tuning experiment for a candid, concise, helpful 
 
 Read [verified first-run results](docs/RESULTS.md) and [system architecture](docs/SYSTEM_ARCHITECTURE.md). Model training succeeded, but the observed factual and safety failures mean this is an experimental prototype, not production-ready.
 
+## Multilingual production-readiness work (experimental)
+
+The current candidate plan uses Qwen3-4B-Instruct-2507 with a shared
+[language-neutral prompt and bounded conversation history](docs/RUNTIME_PROMPT_SYSTEM.md),
+a [71-label multilingual dataset](docs/PRODUCTION_DATA.md), and an
+[optional reviewed OASST1 multi-turn extension](docs/OASST1_MULTITURN_EXTENSION.md).
+The expanded frozen dataset has 25,216 training records (287 multi-turn
+dialogues), 736 validation and 737 holdout records. These are data counts,
+not verified model fluency in those languages. The exact
+[1,024-token preflight](docs/QWEN3_4B_PREFLIGHT.md) retains 25,002 training
+and 734 validation records. The 4B QLoRA run requires a compatible free
+CUDA GPU; it has **not** been run. See the
+[training and independent evaluation instructions](docs/QWEN3_4B_QLORA.md).
+
+Test the existing quantized 4B package locally without changing the default:
+
+```bash
+./run.sh interactive --model qwen3-4b
+python3 src/train_qwen3_4b.py check-data --data .cache/datasets/production-multilingual-oasst
+```
+
+The second command requires the generated, checksum-verified local data.
+The [baseline dialogue report](docs/PRODUCTION_DIALOGUE_BASELINE_RESULTS.md)
+records incorrect language matching, truncation and formatting failures.
+There is no production model promotion or public deployment. Per-language
+quality and operational gates remain mandatory. Never upload private
+conversations, credentials or the entire private repository.
+
 ## Model and approach
 
 - Base: [HuggingFaceTB/SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct), Apache-2.0, pinned to commit `12fd25f77366fa6b3b4b768ec3050bf629380bac`.

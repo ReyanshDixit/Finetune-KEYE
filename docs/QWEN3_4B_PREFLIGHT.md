@@ -1,6 +1,6 @@
 # Qwen3-4B multilingual context-budget diagnostic
 
-## Hypothesis and scope
+## Change and motivation
 
 The initial 768-token budget was pre-registered with at least 85% retention in
 **every** represented training and validation language. The purpose of this
