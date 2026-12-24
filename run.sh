@@ -45,6 +45,11 @@ case "${1:-}" in
     ;;
   interactive)
     shift
+    # The explicitly selected Ollama mode runs on the host because its only
+    # endpoint is host loopback. Other models retain offline Docker isolation.
+    if [ "$#" -eq 2 ] && [ "$1" = "--model" ] && [ "$2" = "qwen3-4b" ]; then
+      exec python3 src/interactive.py "$@"
+    fi
     terminal_flags=(-i)
     if [ -t 0 ] && [ -t 1 ]; then terminal_flags+=(-t); fi
     docker run --rm "${terminal_flags[@]}" --network none --cpus=4 --memory=6g --pids-limit=128 \
@@ -57,5 +62,5 @@ case "${1:-}" in
   chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual]|chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|serve|interactive [--model auto|general|candidate|coding|multilingual-base|multilingual|qwen3-4b]|chat PROMPT|audit|versions}"; exit 2 ;;
 esac
