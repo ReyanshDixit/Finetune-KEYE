@@ -46,3 +46,26 @@ it('does not strip ambiguous, malformed, or unsafe source text', () => {
   expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
   expect(screen.getByText(/Answer.*Sources:/)).toBeTruthy();
 });
+
+it('preserves a source-looking literal inside an unfinished code fence without creating a citation', () => {
+  render(<MarkdownMessage text={'```text\nSources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'} />);
+  const code = screen.getByRole('region', { name: 'text code block' });
+  expect(code.textContent).toContain('Sources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).');
+  expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
+});
+
+it('keeps semicolons inside real source URLs and recognizes a suffix outside a closed fence', () => {
+  render(<MarkdownMessage text={'```text\nexample\n```\n\nSources: https://example.com/path;parameter (retrieved 2026-12-24T00:00:00Z); https://example.com/two (retrieved 2026-12-24T00:00:00Z).'} />);
+  expect(screen.getByRole('region', { name: 'text code block' }).textContent).toContain('example');
+  const sources = screen.getByRole('region', { name: 'Response sources' });
+  expect(within(sources).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['https://example.com/path;parameter', 'https://example.com/two']);
+});
+
+it('keeps indented code and quoted source-looking text literal', () => {
+  const { rerender } = render(<MarkdownMessage text={'    Sources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'} />);
+  expect(screen.getByRole('region', { name: 'Code block' }).textContent).toContain('Sources: https://example.com/code');
+  expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
+  rerender(<MarkdownMessage text={'> Sources: https://example.com/quoted (retrieved 2026-12-24T00:00:00Z).'} />);
+  expect(screen.getByText(/Sources: https:\/\/example.com\/quoted/)).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
+});

@@ -19,7 +19,11 @@ const fake = createServer((req, res) => {
     const prompt = JSON.parse(raw).messages.at(-1).content;
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
     const frames = [frame('message.start', { request_id: 'visual', message_id: 'sample', role: 'assistant', model: 'model-one' })];
-    if (prompt.includes('malformed')) {
+    if (prompt.includes('source-literal')) {
+      frames.push(delta('```text\nSources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'interrupted' }));
+    } else if (prompt.includes('source-list')) {
+      frames.push(delta('Verified fixture source list. Sources: https://example.com/path;parameter (retrieved 2026-12-24T00:00:00Z); https://example.com/two (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    } else if (prompt.includes('malformed')) {
       frames.push(delta('This valid prefix is preserved.'), frame('message.delta', { message_id: 'sample', delta: 9 }),
         delta('This tail must not appear.'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     } else {
@@ -75,6 +79,25 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === '4') {
+      await prompt('Show source-literal example');
+      await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('.code-block pre'))"));
+      const literal = await evaluate("({code:document.querySelector('.code-block pre').textContent,links:document.querySelectorAll('.source-list .citation').length})");
+      assert.ok(literal.code.includes('Sources: https://example.com/code')); assert.equal(literal.links,0);
+      await evaluate("document.querySelector('.code-head button').focus()");
+      await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await send('Input.dispatchKeyEvent', {type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      const focus = await evaluate("({tag:document.activeElement.tagName,label:document.activeElement.getAttribute('aria-label'),outline:getComputedStyle(document.activeElement).outlineWidth})");
+      assert.equal(focus.tag,'PRE'); assert.equal(focus.label,'text code block'); assert.equal(focus.outline,'3px');
+      await capture('ui-loop-4-code-literal');
+      await evaluate("document.querySelector('.new-chat').click()");
+      await prompt('Show source-list example');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelectorAll('.source-list .citation').length===2)"));
+      const urls = await evaluate("[...document.querySelectorAll('.source-list .citation')].map(a=>({href:a.getAttribute('href'),name:a.getAttribute('aria-label')}))");
+      assert.equal(urls[0].href,'https://example.com/path;parameter'); assert.equal(urls[1].href,'https://example.com/two'); assert.ok(urls[0].name.includes(urls[0].href));
+      await capture('ui-loop-4-sources');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,literal,focus,urls,errors})); return;
+    }
     if (cycle === '3') {
       for (let i=0; i<12; i++) {
         await prompt('History turn ' + i);
