@@ -16,4 +16,4 @@ After training, `adapter_manifest.json` stores SHA-256 checksums for every adapt
 
 ## Offline tests
 
-`python -m unittest discover -s training -v` covers config validation, seeding, resume resolution, assistant-only masking, the VRAM guard, and manifest/report checksums. Live GPU QLoRA training is out of scope for CPU-only environments.
+`python -m unittest discover -s training -v` covers config validation, seeding, resume resolution, assistant-only masking, the VRAM guard, and manifest/report checksums. Live GPU QLoRA training is out of scope for CPU-only environments. `--validate-only` still runs the VRAM guard and fails closed when no GPU is present.
