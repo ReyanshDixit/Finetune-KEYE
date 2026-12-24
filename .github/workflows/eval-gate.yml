@@ -28,17 +28,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Fail closed unless frozen holdout and eval report exist
+      - name: Fail closed unless frozen holdout is distinct from training data
         run: |
           python - <<'PY'
           from pathlib import Path
           holdout = Path("data/phase1/holdout.jsonl")
           train = Path("data/phase1/train.jsonl")
-          report = Path("reports/phase1-eval-report.json")
-          missing = [str(path) for path in (holdout, report) if not path.is_file()]
-          if missing:
-              raise SystemExit("RC full eval fail-closed; missing artifacts: " + ", ".join(missing))
+          if not holdout.is_file():
+              raise SystemExit("RC full eval fail-closed; missing frozen holdout")
           if train.exists() and holdout.resolve() == train.resolve():
               raise SystemExit("RC full eval must not use training data as holdout")
-          print("RC artifacts present. Full GPU eval remains a gated stub in Phase 1.")
+          print("Frozen holdout is distinct from training data.")
           PY
+      - name: Fail-closed release gate
+        run: |
+          python -m eval.release_gate \
+            --report reports/phase1-eval-report.json \
+            --thresholds eval/thresholds.yaml \
+            --out-json reports/release-gate-decision.json \
+            --out-md reports/release-gate-decision.md
