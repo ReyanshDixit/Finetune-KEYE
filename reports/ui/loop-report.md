@@ -9,3 +9,13 @@ Baseline `4a807d3f35fb4ed6248eca2f04cebcc9a759f7f9`: the decoder could skip a ma
 Checks from `apps/web`: `npm run typecheck` (0), `npm run test` (0, 25 tests), `npm run build` (0), `npm run test -- tests/runtime.e2e.test.jsx` (0, 8), `npm run test -- tests/accessibility.test.tsx` (0, 2), `npm run lint` (0). Baseline typecheck/test/build passed (23 tests). Root browser check: `node apps/web/e2e/loop-preview.cjs "$PWD" http://127.0.0.1:4180/` (0), with `npm run dev -- --mode fixture --port 4180 --strictPort`. Valid prefix retained; Retry enabled; polite cut-off status; keyboard skip focuses composer, 3px focus ring, transcript focusable, reduced motion none, zero browser exceptions. [2026-12-24 14:00:56 UTC screenshot](evidence/20261224T140056Z-ui-loop-1-partial.png).
 
 Rollback: revert the scoped stream integrity change. No resume cursor is invented.
+
+Merged [PR #85](https://github.com/ReyanshDixit/assistant-finetune/pull/85); exact merge `10ae60617289b776157a87dcf65ad137769fc752`, push/PR and main CI passed.
+
+## Cycle 2 — conversation isolation (P1)
+
+Re-scan of merged main: creating a new chat during generation implicitly stopped the old response; switching discarded unsent and edit-mode drafts. Both targeted HTTP regressions failed first (exit 1). I keep draft/edit state per conversation and bind the active request to its originating conversation. New chat no longer aborts it. A background-running notice makes the workspace's single-request limit explicit, permits a deliberate Stop other response, and enables Send again on completion. Retry does not clear an unrelated unsent draft.
+
+Checks from `apps/web`: `npm run typecheck` (0); `npm run test` (0, 27); `npm run build` (0); `npm run test -- tests/runtime.e2e.test.jsx` (0, 10); `npm run test -- tests/accessibility.test.tsx` (0, 2); `npm run lint` (0). Root `node apps/web/e2e/loop-preview.cjs "$PWD" http://127.0.0.1:4180/ 2` (0). Browser verified background notice and disabled Send, explicit status announcement, keyboard skip focus with 3px ring and independently restored draft with enabled Send; zero exceptions. [Background](evidence/20261224T140557Z-ui-loop-2-background.png) and [restored draft](evidence/20261224T140557Z-ui-loop-2-draft-restored.png) at 14:05:57 UTC.
+
+Rollback: revert the conversation-isolation PR. No contracts, backend, dependencies or cross-owner changes.

@@ -11,9 +11,9 @@ function activeTool(tools: readonly Tool[] = []) {
 }
 type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
 type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[] };
-type Conversation = { id: string; title: string; messages: Message[] };
+type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean };
 const uid = () => crypto.randomUUID();
-const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [] });
+const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false });
 const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
 
 type MarkdownRenderer = ComponentType<{ text: string }>;
@@ -44,15 +44,19 @@ function Bubble({ message: m, formatter: Formatter }: { message: Message; format
 export function App({ transport = runtimeTransport }: { transport?: ChatTransport } = {}) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [blank()]);
   const [active, setActive] = useState(() => conversations[0]!.id);
-  const [draft, setDraft] = useState('');
   const [formatter, setFormatter] = useState<MarkdownRenderer | null>(null);
   const formatterLoading = useRef(false);
-  const [busy, setBusy] = useState(false); const [editing, setEditing] = useState(false);
+  const [runningConversation, setRunningConversation] = useState<string | null>(null);
+  const busy = runningConversation !== null;
+  const busyHere = runningConversation === active;
   const stopControl = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null), list = useRef<HTMLDivElement>(null), pinned = useRef(true);
   const run = useRef<AbortController | null>(null);
   const current = conversations.find(c => c.id === active)!;
   const messages = current.messages;
+  const { draft, editing } = current;
+  const background = busy && !busyHere ? conversations.find(c => c.id === runningConversation) : undefined;
+  const setDraft = (text: string, edit = editing) => setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: text, editing: edit } : c));
   const lastAssistant = messages.findLast(m => m.role === 'assistant');
   const lastUser = messages.findLast(m => m.role === 'user');
   const virtualized = messages.length > 20;
@@ -81,11 +85,11 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       }
     }
     request.push({ role: 'user', content: prompt });
-    const controller = new AbortController(); run.current = controller; setBusy(true); setEditing(false); setDraft(''); pinned.current = true; input.current?.focus();
+    const controller = new AbortController(); run.current = controller; setRunningConversation(conversation); pinned.current = true; input.current?.focus();
     setConversations(cs => cs.map(c => {
       if (c.id !== conversation) return c;
       const prefix = kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)));
-      return { ...c, title: c.messages.length && kind !== 'edit' ? c.title : prompt.slice(0, 38), messages: [...prefix, { id: userId, role: 'user', text: prompt, status: 'complete' }, { id: assistantId, role: 'assistant', text: '', status: 'loading' }] };
+      return { ...c, ...(kind === 'retry' ? {} : { draft: '', editing: false }), title: c.messages.length && kind !== 'edit' ? c.title : prompt.slice(0, 38), messages: [...prefix, { id: userId, role: 'user', text: prompt, status: 'complete' }, { id: assistantId, role: 'assistant', text: '', status: 'loading' }] };
     }));
     let wireId: string | undefined; let terminal = false; let received = false;
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
@@ -121,24 +125,25 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received || wireId !== undefined ? 'partial' : 'error', tools: [], ...(controller.signal.aborted ? {} : { error: error instanceof TransportError ? error.message : 'The stream ended unexpectedly.', retryable: error instanceof TransportError ? error.retryable : true }) }));
     } finally { batch.discard(); if (run.current === controller) {
       if (document.activeElement === stopControl.current) input.current?.focus();
-      run.current = null; setBusy(false);
+      run.current = null; setRunningConversation(null);
     } }
   }
   const stop = () => run.current?.abort();
-  function newChat() { stop(); const c = blank(); setConversations(cs => [c, ...cs]); setActive(c.id); setEditing(false); setDraft(''); pinned.current = true; input.current?.focus(); }
-  function select(id: string) { setActive(id); setDraft(''); setEditing(false); pinned.current = true; }
+  function newChat() { const c = blank(); setConversations(cs => [c, ...cs]); setActive(c.id); pinned.current = true; input.current?.focus(); }
+  function select(id: string) { setActive(id); pinned.current = true; }
   function submit(event: FormEvent) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); }
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); } }
-  function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && busy) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
+  function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
   return <div className="shell" onKeyDown={keyboard}>
     <a className="skip-link" href="#composer" onClick={e => { e.preventDefault(); input.current?.focus(); }}>Skip to message composer</a>
-    <aside className="sidebar" aria-label="Conversations"><div className="brand"><div>Rey <small>Local workspace</small></div></div><button className="new-chat" onClick={newChat}>+ New chat</button><h2>Conversations</h2><nav aria-label="Conversation list">{conversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => select(c.id)} key={c.id}>{c.title}</button>)}</nav><div className="sidebar-footer">Local research preview</div></aside>
-    <main className="main" aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools)].filter(Boolean).join(' ') : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><div className="model-meta"><span className="model-badge" title={lastAssistant?.model ? `Runtime model identifier: ${lastAssistant.model}` : 'Runtime model identifier not yet received'}>Model One · 0.1</span><span className="adapter">Adapter: not provided</span></div></header>
+    <aside className="sidebar" aria-label="Conversations"><div className="brand"><div>Rey <small>Local workspace</small></div></div><button className="new-chat" onClick={newChat}>+ New chat</button><h2>Conversations</h2><nav aria-label="Conversation list">{conversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => select(c.id)} key={c.id}>{c.title}{runningConversation === c.id && <span className="conversation-running"> · Running</span>}</button>)}</nav><div className="sidebar-footer">Local research preview</div></aside>
+    <main className="main" aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><div className="model-meta"><span className="model-badge" title={lastAssistant?.model ? `Runtime model identifier: ${lastAssistant.model}` : 'Runtime model identifier not yet received'}>Model One · 0.1</span><span className="adapter">Adapter: not provided</span></div></header>
       <div className="transcript" ref={list} onScroll={() => { const e = list.current; if (e) pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; }} role="region" tabIndex={0} aria-label="Chat transcript">
         {!messages.length ? <div className="empty"><h2>How can I help?</h2><p>Start a conversation, or try a code example. Responses from the local runtime may be incomplete.</p><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
-      <section className="compose-area" aria-label="Message composer"><div className="action-row"><span>{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text); setEditing(true); input.current?.focus(); }}>Edit last</button></>}</div></div>
-        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={2} placeholder={editing ? 'Edit your last message…' : 'Message Rey…'} /><div className="composer-actions"><span>{editing ? 'Editing last message' : 'Enter to send · Shift+Enter for new line'}</span>{busy ? <button className="primary stop" ref={stopControl} type="button" onClick={stop}>Stop</button> : <button className="primary" type="submit" disabled={!draft.trim()}>Send</button>}</div></form>
+      <section className="compose-area" aria-label="Message composer"><div className="action-row"><span>{transport.label}</span><div>{lastUser && <><button disabled={busy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
+        {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
+        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={2} placeholder={editing ? 'Edit your last message…' : 'Message Rey…'} /><div className="composer-actions"><span>{editing ? 'Editing last message' : 'Enter to send · Shift+Enter for new line'}</span>{busyHere ? <button className="primary stop" ref={stopControl} type="button" onClick={stop}>Stop</button> : <button className="primary" type="submit" disabled={busy || !draft.trim()}>Send</button>}</div></form>
         <p className="disclaimer">Local research preview. Esc to stop · Ctrl/⌘+Alt+N for new chat.</p>
       </section>
     </main></div>;
