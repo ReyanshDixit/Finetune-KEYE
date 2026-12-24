@@ -2,19 +2,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ReyanshDixit/assistant-finetune/contracts/eval-report.schema.json",
   "title": "EvalReport",
-  "description": "Versioned evaluation report contract. schema_version 1.0.0.",
+  "description": "Evaluation report consumed by the release gate. Top-level fields are fixed so a report can be compared across runs.",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schema_version", "model_revision", "adapter_revision", "dataset_hash",
-    "judge_model_revision", "overall_score", "per_language", "per_category",
-    "confidence_intervals", "failures", "token_budget"
+    "model_revision",
+    "adapter_revision",
+    "dataset_hash",
+    "judge_model_revision",
+    "per_language",
+    "per_category",
+    "confidence_intervals",
+    "failure_list",
+    "token_budget_metrics"
   ],
   "properties": {
-    "schema_version": { "type": "string", "const": "1.0.0" },
-    "model_revision": { "type": "string", "minLength": 1, "description": "Pinned base model id and revision." },
+    "model_revision": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Pinned base model identifier and revision used for this evaluation run."
+    },
     "adapter_revision": {
-      "description": "Null for a base-model run; otherwise a revision string or object with revision and optional SHA-256.",
+      "description": "Adapter identity for this run. Null when the run scores the base model only.",
       "oneOf": [
         { "type": "null" },
         { "type": "string", "minLength": 1 },
@@ -29,36 +38,51 @@
         }
       ]
     },
-    "dataset_hash": { "$ref": "#/$defs/sha256" },
-    "judge_model_revision": { "type": "string", "minLength": 1, "description": "Pinned judge model revision." },
-    "overall_score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "dataset_hash": {
+      "$ref": "#/$defs/sha256",
+      "description": "SHA-256 of the frozen holdout split used for scoring. Training data must not be hashed here."
+    },
+    "judge_model_revision": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Pinned judge model revision recorded so rubric scores can be reproduced."
+    },
     "per_language": {
-      "type": "object", "minProperties": 1,
+      "type": "object",
+      "minProperties": 1,
+      "description": "Score, sample count, and confidence interval for each language label in the holdout.",
       "additionalProperties": { "$ref": "#/$defs/metric" }
     },
     "per_category": {
-      "type": "object", "minProperties": 1,
+      "type": "object",
+      "minProperties": 1,
+      "description": "Score, sample count, and confidence interval for each task category in the holdout.",
       "additionalProperties": { "$ref": "#/$defs/metric" }
     },
-    "confidence_intervals": { "$ref": "#/$defs/confidenceInterval" },
-    "failures": { "type": "array", "items": { "$ref": "#/$defs/failure" } },
-    "regressions": {
+    "confidence_intervals": {
+      "$ref": "#/$defs/confidenceInterval",
+      "description": "Overall confidence interval for the holdout score at the recorded confidence level."
+    },
+    "failure_list": {
+      "type": "array",
+      "description": "Failed items from functional, judge, fluency, or safety checks, including unresolved safety probes.",
+      "items": { "$ref": "#/$defs/failure" }
+    },
+    "token_budget_metrics": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Token usage copied from chat-stream message.usage frames. The usage object matches contracts/usage.schema.json and must not add fields.",
+      "required": ["transcript_event", "usage"],
       "properties": {
-        "per_language": { "type": "object", "additionalProperties": { "type": "number" } },
-        "per_category": { "type": "object", "additionalProperties": { "type": "number" } }
-      }
-    },
-    "token_budget": {
-      "type": "object",
-      "additionalProperties": true,
-      "required": ["full_context_tokens", "compressed_context_tokens", "quality_delta"],
-      "description": "Provisional full vs compressed context quality delta and token usage metrics. Alignment with contracts/chat-stream.schema.json and contracts/usage.schema.json is pending #36 and #37.",
-      "properties": {
-        "full_context_tokens": { "$ref": "#/$defs/tokenUsage" },
-        "compressed_context_tokens": { "$ref": "#/$defs/tokenUsage" },
-        "quality_delta": { "type": "number", "description": "Compressed-context score minus full-context score. Provisional pending #36 and #37." }
+        "transcript_event": {
+          "type": "string",
+          "const": "message.usage",
+          "description": "Chat-stream event that carries usage, as defined in contracts/chat-stream.schema.json."
+        },
+        "usage": {
+          "$ref": "#/$defs/usage",
+          "description": "Usage payload referenced by chat-stream message.usage and defined by contracts/usage.schema.json."
+        }
       }
     }
   },
@@ -97,15 +121,43 @@
         "summary": { "type": "string", "minLength": 1 }
       }
     },
-    "tokenUsage": {
+    "usage": {
       "type": "object",
-      "additionalProperties": true,
-      "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
-      "description": "Provisional token usage metrics pending contracts/usage.schema.json (#37).",
+      "additionalProperties": false,
+      "required": [
+        "prompt_tokens",
+        "completion_tokens",
+        "cached_tokens",
+        "retrieval_tokens",
+        "compression_ratio"
+      ],
       "properties": {
-        "prompt_tokens": { "type": "integer", "minimum": 0 },
-        "completion_tokens": { "type": "integer", "minimum": 0 },
-        "total_tokens": { "type": "integer", "minimum": 0 }
+        "prompt_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Prompt tokens consumed after context assembly. Matches contracts/usage.schema.json."
+        },
+        "completion_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tokens generated in the completion. Matches contracts/usage.schema.json."
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Prompt tokens served from cache. Matches contracts/usage.schema.json."
+        },
+        "retrieval_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tokens from retrieved snippets in the assembled prompt. Matches contracts/usage.schema.json."
+        },
+        "compression_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "compressed_retrieval_tokens / raw_retrieval_tokens, or 1.0 when retrieval is unused. Matches contracts/usage.schema.json."
+        }
       }
     }
   }
