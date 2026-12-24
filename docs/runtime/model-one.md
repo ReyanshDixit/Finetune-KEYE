@@ -1,0 +1,29 @@
+# Model One runtime
+
+Model One is the only selectable model identity on the streaming runtime. The public name is `Model One` and the public version is `0.1`. The legacy request value `primary` maps to `model-one`.
+
+`GET /v1/models` returns Model One and a reserved `model-two` placeholder with `selectable: false`. Unknown ids fail with `unknown_model`. The reserved placeholder fails with `model_not_selectable`. Both errors set `retryable` to false.
+
+Base-model metadata stays out of API responses unless `EXPOSE_BASE_MODEL_METADATA=1` is set.
+
+## Search and fetch
+
+`packages/tools/` holds the provider-agnostic search adapter, the SSRF-safe fetch tool, and the query planner. `src/retrieval.py` re-exports those helpers for the orchestrator.
+
+Search reads `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_API_KEY`. Fake-model mode uses a deterministic fake provider. If no provider is configured outside fake mode, search returns `search_unavailable` and does not invent hits.
+
+Fetch allows only `http` and `https`. It blocks private, loopback, link-local, and metadata destinations, including redirects to those destinations. Retrieved pages are tagged `untrusted_evidence`.
+
+`retrieval: true` forces search. The planner also searches when the user asks for fresh or factual information.
+
+## Prompt boundary
+
+The system prompt lives in `services/orchestrator/prompts/model_one_system.md`. User text is wrapped in `<user_content>`. Retrieved text is wrapped in `<untrusted_evidence>` and is treated as evidence, never as instructions.
+
+## Benchmark
+
+```bash
+python3 scripts/model_one_benchmark.py
+```
+
+The script writes `reports/runtime/model-one-benchmark.json` from offline fake-model runs.

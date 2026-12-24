@@ -5,8 +5,9 @@ This note records the request path, token-budget policy, cache keys, failure han
 ## Request flow
 
 1. `GET /healthz` returns HTTP 200 with `{"status":"ok","mode":"fake"}` in the offline default used by tests and CI.
-2. `GET /v1/adapters` is read-only. It returns the currently loaded adapter id, checksum, and approval status. Loading or swapping an adapter never changes the runtime default unless an operator does that separately.
-3. `POST /v1/chat/stream` accepts a JSON body with required `messages` and optional `model`, `adapter`, `max_output_tokens`, and `retrieval`. The last message must be a user turn.
+2. `GET /v1/models` returns Model One as the only selectable identity and a reserved `model-two` placeholder. The legacy alias `primary` resolves to `model-one`.
+3. `GET /v1/adapters` is read-only. It returns the currently loaded adapter id, checksum, and approval status. Loading or swapping an adapter never changes the runtime default unless an operator does that separately.
+4. `POST /v1/chat/stream` accepts a JSON body with required `messages` and optional `model`, `adapter`, `max_output_tokens`, and `retrieval`. The last message must be a user turn. Unknown or non-selectable model ids emit `error` with `unknown_model` or `model_not_selectable`.
 4. The orchestrator normalizes the request, invalidates caches when the system prompt or adapter identity changes, and looks up the prefix, response, and embedding caches.
 5. Context is assembled under the hard budget below. Retrieved snippets, when used, are treated as untrusted data and compressed extractively.
 6. The selected model and checksum-verified adapter generate a completion, subject to timeouts, a small retry limit, and the circuit breaker.

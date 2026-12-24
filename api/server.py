@@ -13,11 +13,18 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
         sys.path.insert(0, str(extra))
 
 from orchestrator.adapters import AdapterRegistry
+from orchestrator.models import (
+    ModelSelectionError,
+    expose_developer_metadata,
+    list_public_models,
+    resolve_model_id,
+)
 from orchestrator.runtime import Runtime
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
 from orchestrator.sse import error_event
-from context.builder import ContextBudgetExceeded
+from context.builder import ContextBudgetExceeded, ContextBuilder
 from context.budget import BudgetError
+from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY_BYTES = 32 * 1024
 ALLOWED_FIELDS = frozenset(
@@ -88,6 +95,10 @@ def validate_chat_request(payload):
     model = payload.get("model", "primary")
     if model is not None and (not isinstance(model, str) or not model.strip()):
         raise RequestError("invalid_request", "model must be a non-empty string")
+    try:
+        resolve_model_id(model or "primary")
+    except ModelSelectionError as exc:
+        raise RequestError(exc.code, exc.message, False) from exc
     adapter = payload.get("adapter")
     if adapter is not None and (not isinstance(adapter, str) or not adapter.strip()):
         raise RequestError("invalid_request", "adapter must be a non-empty string")
@@ -126,6 +137,8 @@ def load_default_registry(trusted_root=None):
 
 def build_runtime(adapters=None, **kwargs):
     registry = adapters if adapters is not None else load_default_registry()
+    kwargs.setdefault("model_one_mode", True)
+    kwargs.setdefault("builder", ContextBuilder(retrieval_token_cap=256, top_k=4))
     runtime = Runtime(adapters=registry, fake_mode=True, **kwargs)
     runtime.default_adapter_id = registry.default_adapter_id or "runtime-default"
     return runtime
@@ -182,6 +195,10 @@ class RuntimeAPI:
             self.runtime.note_request(error=True)
             yield error_event("circuit_open", "model provider circuit breaker is open", True)
             return
+        except ModelSelectionError as exc:
+            self.runtime.note_request(error=True)
+            yield error_event(exc.code, exc.message, False)
+            return
         except ValueError as exc:
             self.runtime.note_request(error=True)
             yield error_event("invalid_request", str(exc), False)
@@ -212,19 +229,31 @@ def make_handler(api):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path == "/healthz":
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
+            if path == "/healthz":
                 self._send_json(200, api.health())
                 return
-            if self.path == "/v1/adapters":
+            if path == "/v1/models":
+                include_developer = expose_developer_metadata(query)
+                payload = list_public_models(include_developer=include_developer)
+                encoded = json.dumps(payload)
+                if not include_developer and ("Qwen" in encoded or "Qwen3-4B-Instruct-2507" in encoded):
+                    self._send_json(500, {"error": "model_metadata_blocked"})
+                    return
+                self._send_json(200, payload)
+                return
+            if path == "/v1/adapters":
                 self._send_json(200, api.adapters())
                 return
-            if self.path == "/v1/metrics":
+            if path == "/v1/metrics":
                 self._send_json(200, api.metrics())
                 return
             self._send_json(404, {"error": "not_found"})
 
         def do_POST(self):
-            if self.path != "/v1/chat/stream":
+            if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
                 return
             length_header = self.headers.get("Content-Length", "0")

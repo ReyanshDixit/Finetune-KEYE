@@ -15,6 +15,7 @@ That starts `api/server.py` on `http://127.0.0.1:8091`. Useful routes:
 | Route | Purpose |
 | --- | --- |
 | `GET /healthz` | Liveness. Fake-model mode returns `{"status":"ok","mode":"fake"}`. |
+| `GET /v1/models` | Public Model One identity plus the reserved `model-two` placeholder. |
 | `GET /v1/adapters` | Read-only adapter id, checksum, and approval status. |
 | `GET /v1/metrics` | Aggregate counts only. |
 | `POST /v1/chat/stream` | Contracted SSE chat stream. |
@@ -42,6 +43,7 @@ curl -sN http://127.0.0.1:8091/v1/chat/stream \
 
 ```bash
 python3 scripts/runtime_benchmark.py
+python3 scripts/model_one_benchmark.py
 ```
 
 The script runs the offline fake model, checks the 55-turn hard budget, and writes `reports/runtime-benchmark.json`. Token counts use the runtime whitespace splitter.
