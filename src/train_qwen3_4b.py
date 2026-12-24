@@ -399,7 +399,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path(".cache/qwen3-4b"))
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-length", type=int, default=768)
+    parser.add_argument("--max-length", type=int, default=1024)
     parser.add_argument("--accumulate", type=int, default=16)
     parser.add_argument("--max-train-examples", type=int, default=2048,
                         help="Balanced pilot cap; 0 uses all accepted training rows")

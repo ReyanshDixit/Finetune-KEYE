@@ -70,7 +70,7 @@ and tokenize the training and validation set without downloading model weights
 ```bash
 DATA=.cache/datasets/production-multilingual
 python src/train_qwen3_4b.py check-data --data "$DATA"
-python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 768
+python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 1024
 ```
 
 Run a bounded GPU pilot under a unique local ignored run directory. The default
@@ -89,7 +89,7 @@ settings are part of the report. No loss or checkpoint is reported on failure.
 ```bash
 python src/train_qwen3_4b.py train --data "$DATA" \
   --output runs/qwen3-4b-sft-v1 --seed 42 --epochs 1 \
-  --max-length 768 --lr 0.00008 --accumulate 16 --max-train-examples 2048
+  --max-length 1024 --lr 0.00008 --accumulate 16 --max-train-examples 2048
 ```
 
 QLoRA uses NF4 double quantization, CUDA-only loading, BF16 on supported
@@ -141,7 +141,7 @@ operational load, recovery and security evidence is separate.
 
 There is no live GPU test, no fine-tuned 4B checkpoint, no measured semantic
 quality gain, no assurance a free provider can schedule a GPU, and no assurance
-of universal language fluency. Longer dialogs may be excluded at 768-token
+of universal language fluency. Longer dialogs may be excluded at 1,024-token
 training context, and small/imbalanced language sets may fail to generalize.
 Template/role validation prevents malformed input, not all prompt injection;
 the model cannot itself establish a trust boundary. Weight/code checks detect
