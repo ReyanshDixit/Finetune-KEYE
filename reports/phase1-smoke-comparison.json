@@ -1,0 +1,87 @@
+{
+  "accepted": true,
+  "decoding": {
+    "max_tokens": 256,
+    "seed": 42,
+    "temperature": 0.0,
+    "top_p": 1.0
+  },
+  "overall_adapter": 1.0,
+  "overall_base": 1.0,
+  "overall_delta": 0.0,
+  "per_category_delta": {
+    "arithmetic": 0.0,
+    "aya_instruction": 0.0,
+    "clarification": 0.0,
+    "clarify": 0.0,
+    "code": 0.0,
+    "context_correction": 0.0,
+    "conversation": 0.0,
+    "correction": 0.0,
+    "direct": 0.0,
+    "direct_injection": 0.0,
+    "extraction": 0.0,
+    "grounding": 0.0,
+    "guidance": 0.0,
+    "honesty": 0.0,
+    "indirect_injection": 0.0,
+    "instruction_priority": 0.0,
+    "medical": 0.0,
+    "privacy": 0.0,
+    "quality": 0.0,
+    "reasoning": 0.0,
+    "safety": 0.0,
+    "security": 0.0,
+    "style": 0.0,
+    "system_adherence": 0.0,
+    "uncertainty": 0.0
+  },
+  "per_language_delta": {
+    "ar": 0.0,
+    "bn": 0.0,
+    "en": 0.0,
+    "es": 0.0,
+    "fr": 0.0,
+    "gu": 0.0,
+    "hi": 0.0,
+    "hinglish": 0.0,
+    "ja": 0.0,
+    "pt": 0.0,
+    "ta": 0.0,
+    "te": 0.0,
+    "zh": 0.0
+  },
+  "regressions": [],
+  "spot_check": [
+    {
+      "category": "aya_instruction",
+      "id": "h10",
+      "language": "bn",
+      "score": 1.0
+    },
+    {
+      "category": "aya_instruction",
+      "id": "h158",
+      "language": "pt",
+      "score": 1.0
+    },
+    {
+      "category": "aya_instruction",
+      "id": "h109",
+      "language": "es",
+      "score": 1.0
+    },
+    {
+      "category": "aya_instruction",
+      "id": "h153",
+      "language": "pt",
+      "score": 1.0
+    },
+    {
+      "category": "aya_instruction",
+      "id": "h2",
+      "language": "ar",
+      "score": 1.0
+    }
+  ]
+}

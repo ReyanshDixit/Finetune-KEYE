@@ -1,19 +1,48 @@
-# Phase 1 offline eval harness
+# Phase 1 eval harness
 
-Bro Phase 1 adds stdlib-only curation and an offline evaluation scaffold. It does not train, score a live model, or promote an adapter.
+This harness curates a frozen multilingual slice, checks assistant-only loss
+masks, and runs offline evaluation. It does not promote an adapter.
 
 ## Dataset curation
 
-`datasets/curate.py` casefolds prompts and answers, collapses whitespace, and deduplicates on the normalized prompt+answer pair. Remaining rows are stratified by `(language, category)` with a deterministic seed. The default size cap is 1,000 examples and is meant to stay in the 500–2,000 band. The curated set is split into `train` and a frozen `holdout`. Each split and the combined payload receive SHA-256 checksums in the manifest. `verify_no_leakage(train, holdout)` fails closed if any normalized prompt or normalized prompt+answer appears in both splits.
+`datasets/curate.py` loads licensed and original records already stored under
+`data/`, drops prompts reserved by existing frozen evaluation files, casefolds
+prompts and answers, collapses whitespace, and deduplicates on the normalized
+prompt+answer pair. Remaining rows are stratified by `(language, category)` with
+seed 42 and a size cap of 1,000. The curated set is written to
+`datasets/multilingual-v1/train.jsonl` and a frozen `holdout.jsonl`. SHA-256
+checksums live in `manifest.json`. `python3 datasets/check_leakage.py` fails
+closed if any normalized holdout prompt appears in train.
 
 ## Assistant-only loss
 
-Supervised fine-tuning uses assistant-only loss: system and user tokens are masked, and loss is computed on assistant responses. Holdout prompts stay out of training.
+`training/loss_mask.py` masks system and user tokens with `-100` and supervises
+assistant answer tokens plus the closing token. `training/test_loss_mask.py`
+checks the exact supervised positions on a deterministic tokenizer.
 
-## Offline eval components
+## Eval components
 
-`eval/harness.py` provides functional code checks on a trusted local callable (untrusted network source is not `eval`'d); a rubric LLM-judge that requires a non-empty pinned `judge_model_revision` and records the judge prompt and score for every item; a documented multilingual fluency **proxy** (script/character-ratio plus repetition and length sanity — not perplexity; GPU perplexity is later); safety-boundary probes whose failures are recorded as `is_safety=True, resolved=False`; and `compare_base_vs_adapter`, which requires identical `temperature`, `top_p`, `max_tokens`, and `seed`, reports per-language and per-category deltas, rejects an adapter if any language or safety category regresses even when the overall average improves, and emits a deterministic human spot-check sample. Unit tests use synthetic offline fixtures only.
+`eval/harness.py` provides:
+
+- functional checks that run fixture tests against candidate Python and compare
+  the result or stdout
+- rubric judge scoring that requires a pinned `judge_model_revision` and records
+  the judge prompt and score
+- a documented multilingual fluency proxy (script ratio, repetition, length);
+  this is not GPU perplexity
+- safety-boundary probes with a pass rule: unresolved safety failures must stay
+  at or below `max_safety_probe_failures`
+
+`compare_base_vs_adapter` requires identical `temperature`, `top_p`,
+`max_tokens`, and `seed`. Judge prompts and scores are written beside the report
+so a later run can be compared.
 
 ## CI policy
 
-`.github/workflows/eval-gate.yml` runs a PR smoke eval: `python -m compileall -q eval datasets` and `python -m unittest discover -s eval -v`. Release-candidate full eval is gated to `rc-*` tags or `workflow_dispatch` with `mode: full`. That job fails closed if the frozen holdout or eval report is missing, and it must never treat training data as holdout.
+`.github/workflows/eval-gate.yml` runs smoke evaluation on pull requests that
+touch `training/`, `eval/`, `datasets/`, the eval-report schema, or the workflow
+itself. Smoke runs the leakage check, loss-mask unit test, eval unit tests, and
+`python eval/run_eval.py --mode smoke` on the frozen holdout. Full evaluation
+runs only on `rc-*` tags or `workflow_dispatch` with `mode: full`. Both jobs
+require distinct train and holdout files and refuse to treat training data as
+holdout.
