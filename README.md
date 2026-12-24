@@ -247,7 +247,7 @@ For vulnerability reporting, see [SECURITY.md](SECURITY.md) and the [privacy rul
 | Architecture and research | [System architecture](docs/SYSTEM_ARCHITECTURE.md), [research decisions](docs/RESEARCH.md) |
 | Data provenance and preparation | [Dataset card](docs/DATASET_CARD.md), [multilingual dataset](docs/PRODUCTION_DATA.md), [OASST1](docs/OASST1_MULTITURN_EXTENSION.md), [OASST2](docs/OASST2_MULTITURN_EXTENSION.md) |
 | Current dataset and training | [Prompt migration](docs/CRITICAL_ANALYST_PROMPT.md), [merged data](docs/TECHNICAL_MERGED_DATASET.md), [QLoRA runbook](docs/QWEN3_4B_QLORA.md) |
-| Evaluation and comparisons | [General model](docs/RESULTS.md), [coding workflow](docs/CODING_MODEL.md), [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md), [VS Code data comparison](docs/DATASET_COMPARISON.md) |
+| Evaluation and comparisons | [General model](docs/RESULTS.md), [coding workflow](docs/CODING_MODEL.md), [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md), [multilingual boundary holdout](data/multilingual/safety-holdout.jsonl), [VS Code data comparison](docs/DATASET_COMPARISON.md) |
 | Runtime and retrieval | [Rey beta](docs/REY_BETA.md), [local API](docs/API.md), [public retrieval](docs/WEB_SEARCH.md) |
 | Security and deployment | [Security audit](docs/SECURITY_AUDIT.md), [iteration audit](docs/AUDIT_ITERATION.md), [safety dataset](docs/SAFETY_DATASET.md), [deployment preparation](docs/DEPLOYMENT.md) |
 

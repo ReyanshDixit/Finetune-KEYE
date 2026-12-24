@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import unicodedata
 import expansion_adapters as adapters
+from privacy import contains_sensitive
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "data/production/expansion-sources.json"
@@ -56,7 +57,7 @@ def clean(value, role):
     if (MARKER.search(normalized) or RESERVED.search(normalized) or "\ufffd" in value or
         any(unicodedata.category(c).startswith("C") and c not in "\n\t\u200c\u200d" for c in value)):
         raise ValueError("marker")
-    if PII.search(normalized):
+    if PII.search(normalized) or contains_sensitive(normalized):
         raise ValueError("pii")
     if RISK.search(normalized):
         raise ValueError("risk")

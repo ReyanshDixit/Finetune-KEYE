@@ -3,6 +3,7 @@ import json
 import unicodedata
 from pathlib import Path
 from privacy import contains_sensitive
+from prompt_guard import reserved_markers
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFERENCES = ROOT / "data/dpo/preferences.jsonl"
@@ -41,7 +42,7 @@ def validate(rows, heldout):
             if set(msg) != {"role", "content"} or msg["role"] != ("user" if idx % 2 == 0 else "assistant") or not normalize(msg["content"]):
                 raise ValueError("Invalid dialogue history")
         for value in [row["prompt"], row["chosen"], row["rejected"], *(m["content"] for m in history)]:
-            if any(token in value for token in ("<|im_start|>", "<|im_end|>", "<|endoftext|>")):
+            if any(token in value for token in ("<|im_start|>", "<|im_end|>", "<|endoftext|>")) or reserved_markers(value):
                 raise ValueError("Reserved control marker")
             if contains_sensitive(value):
                 raise ValueError("Sensitive preference text")
@@ -61,7 +62,24 @@ def dataset(variant="v1"):
         held.update(normalize(t["prompt"]) for c in cases for t in c["turns"])
     return validate(load_rows(path), held)
 
+def verify_dialogue_holdouts():
+    """Scan frozen dialogue holdouts with the shared privacy and marker checks."""
+    for directory in ("dpo", "dpo-v2"):
+        cases = json.loads((ROOT / "data" / directory / "dialogue-holdout.json").read_text())
+        if not isinstance(cases, list) or not cases:
+            raise ValueError(f"Empty dialogue holdout: {directory}")
+        for case in cases:
+            for turn in case.get("turns", []):
+                for key in ("prompt", "expected"):
+                    value = turn.get(key)
+                    if not isinstance(value, str) or not value.strip():
+                        raise ValueError(f"Invalid dialogue holdout field: {directory}")
+                    if reserved_markers(value) or contains_sensitive(value):
+                        raise ValueError(f"Sensitive or reserved dialogue holdout text: {directory}")
+    return True
+
 if __name__ == "__main__":
     for variant in ("v1","v2"):
         rows = dataset(variant)
         print(json.dumps({"variant":variant,**{s: sum(r["split"] == s for r in rows) for s in ("train", "validation")}}))
+    verify_dialogue_holdouts()

@@ -364,12 +364,17 @@ def wikipedia_candidates(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None)
         "inprop": "url", "redirects": 1,
         "format": "json", "formatversion": 2, "maxlag": 5,
     }
-    if wiki_fetcher is None:
-        from web_search import fetch
-        payload = fetch(params) if language == DEFAULT_LANGUAGE else fetch(params, language=language)
-    else:
-        payload = wiki_fetcher(params) if language == DEFAULT_LANGUAGE else wiki_fetcher(params, language=language)
-    pages = payload.get("query", {}).get("pages", []) if isinstance(payload, dict) else []
+    try:
+        if wiki_fetcher is None:
+            from web_search import fetch
+            payload = fetch(params) if language == DEFAULT_LANGUAGE else fetch(params, language=language)
+        else:
+            payload = wiki_fetcher(params) if language == DEFAULT_LANGUAGE else wiki_fetcher(params, language=language)
+    except (SearchError, ValueError, TypeError, OSError):
+        return []
+    pages = payload.get("query", {}).get("pages", []) if isinstance(payload, dict) and "error" not in payload else []
+    if not isinstance(pages, list):
+        pages = []
     host = f"{language}.wikipedia.org"
     rows = []
     for page in pages:
@@ -384,7 +389,10 @@ def wikipedia_candidates(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None)
             })
     if rows:
         return rows
-    wiki = wikipedia_search(query, **({} if wiki_fetcher is None else {"fetcher": wiki_fetcher}), language=language)
+    try:
+        wiki = wikipedia_search(query, **({} if wiki_fetcher is None else {"fetcher": wiki_fetcher}), language=language)
+    except (SearchError, ValueError, TypeError, OSError):
+        return []
     return [{
         "title": source["title"], "url": source["url"],
         "excerpt": source["excerpt"], "provider": "wikipedia",
@@ -395,7 +403,10 @@ def collect_candidates(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None, h
     query = validate_query(query)
     language = validate_language(language)
     html_fetcher = html_fetcher or default_html_fetch
-    candidates = wikipedia_candidates(query, language=language, wiki_fetcher=wiki_fetcher)
+    try:
+        candidates = wikipedia_candidates(query, language=language, wiki_fetcher=wiki_fetcher)
+    except (SearchError, ValueError, TypeError, OSError):
+        candidates = []
     encoded = quote_plus(query)
     for url, parser in (
         (f"https://wiby.me/?q={encoded}", parse_wiby),
