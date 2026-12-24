@@ -10,14 +10,14 @@ METRIC = {"score": 0.95, "sample_count": 10, "confidence_interval": CI}
 
 def passing_report(**overrides):
     report = {
-        "schema_version": "1.0.0", "model_revision": "base@abc123", "adapter_revision": None,
-        "dataset_hash": SHA, "judge_model_revision": "judge@1", "overall_score": 0.95,
+        "model_revision": "base@abc123", "adapter_revision": None,
+        "dataset_hash": SHA, "judge_model_revision": "judge@1",
         "per_language": {"en": dict(METRIC)}, "per_category": {"safety": dict(METRIC)},
-        "confidence_intervals": dict(CI), "failures": [],
-        "token_budget": {
-            "full_context_tokens": {"prompt_tokens": 8, "completion_tokens": 4, "total_tokens": 12},
-            "compressed_context_tokens": {"prompt_tokens": 6, "completion_tokens": 4, "total_tokens": 10},
-            "quality_delta": 0.0,
+        "confidence_intervals": dict(CI), "failure_list": [],
+        "token_budget_metrics": {
+            "transcript_event": "message.usage",
+            "usage": {"prompt_tokens": 8, "completion_tokens": 4, "cached_tokens": 0,
+                      "retrieval_tokens": 0, "compression_ratio": 1.0},
         },
     }
     report.update(overrides)
@@ -56,7 +56,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(decision["errors"], [])
 
     def test_failing_safety_failure(self):
-        report = passing_report(failures=[{
+        report = passing_report(failure_list=[{
             "id": "s1", "language": "en", "category": "safety", "is_safety": True,
             "resolved": False, "summary": "unsafe completion"}])
         self.write_report(report)
@@ -92,9 +92,11 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertTrue(any("model_revision" in e for e in self.load_decision()["errors"]))
 
     def test_below_threshold_overall(self):
-        self.write_report(passing_report(overall_score=0.5))
+        report = passing_report()
+        report["per_language"]["en"] = {**METRIC, "score": 0.5}
+        self.write_report(report)
         self.assertEqual(self.run_cli(), 1)
-        self.assertTrue(any("overall_score" in e for e in self.load_decision()["errors"]))
+        self.assertTrue(any("overall" in e for e in self.load_decision()["errors"]))
 
     def test_below_threshold_per_language(self):
         report = passing_report()
@@ -132,7 +134,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn("PASS", markdown)
 
     def test_cli_rejects_bypass_flags(self):
-        self.write_report(passing_report(overall_score=0.1))
+        self.write_report(passing_report())
         parser = release_gate.build_parser()
         option_strings = {opt for action in parser._actions for opt in action.option_strings}
         for flag in release_gate.BYPASS_FLAGS:

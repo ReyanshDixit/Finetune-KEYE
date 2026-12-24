@@ -1,6 +1,12 @@
 name: Eval gate
 on:
   pull_request:
+    paths:
+      - "training/**"
+      - "eval/**"
+      - "datasets/**"
+      - "contracts/eval-report.schema.json"
+      - ".github/workflows/eval-gate.yml"
   push:
     tags: ["rc-*"]
   workflow_dispatch:
@@ -17,10 +23,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m compileall -q eval datasets
+      - name: Confirm train and holdout are distinct files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          train = Path("datasets/multilingual-v1/train.jsonl").resolve()
+          holdout = Path("datasets/multilingual-v1/holdout.jsonl").resolve()
+          if train == holdout:
+              raise SystemExit("CI must never use training data as holdout")
+          if not train.is_file() or not holdout.is_file():
+              raise SystemExit("missing frozen train or holdout split")
+          print("train and holdout are distinct files")
+          PY
+      - run: python -m compileall -q training eval datasets
+      - run: python datasets/check_leakage.py --dataset datasets/multilingual-v1
+      - run: python -m unittest discover -s training -v
       - run: python -m unittest discover -s eval -v
+      - run: python eval/run_eval.py --mode smoke
   rc-full-eval:
-    # Gated RC full eval on the frozen holdout only; never training data.
+    # Full evaluation runs only for a release candidate and scores the frozen holdout.
     if: startsWith(github.ref, 'refs/tags/rc-') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'full')
     runs-on: ubuntu-latest
     steps:
@@ -28,18 +49,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Fail closed unless frozen holdout is distinct from training data
+      - name: Fail closed unless frozen holdout is distinct from train
         run: |
           python - <<'PY'
           from pathlib import Path
-          holdout = Path("data/phase1/holdout.jsonl")
-          train = Path("data/phase1/train.jsonl")
-          if not holdout.is_file():
-              raise SystemExit("RC full eval fail-closed; missing frozen holdout")
-          if train.exists() and holdout.resolve() == train.resolve():
+          train = Path("datasets/multilingual-v1/train.jsonl")
+          holdout = Path("datasets/multilingual-v1/holdout.jsonl")
+          missing = [str(path) for path in (train, holdout, Path("datasets/multilingual-v1/manifest.json")) if not path.is_file()]
+          if missing:
+              raise SystemExit("RC full eval fail-closed; missing artifacts: " + ", ".join(missing))
+          if train.resolve() == holdout.resolve():
               raise SystemExit("RC full eval must not use training data as holdout")
-          print("Frozen holdout is distinct from training data.")
+          print("RC holdout path is distinct from train")
           PY
+      - run: python datasets/check_leakage.py --dataset datasets/multilingual-v1
+      - run: python eval/run_eval.py --mode full
       - name: Fail-closed release gate
         run: |
           python -m eval.release_gate \

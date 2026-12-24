@@ -54,6 +54,14 @@ class Phase1HarnessTests(unittest.TestCase):
         self.assertEqual((report["passed"], report["total"]), (1, 2))
         with self.assertRaises(TypeError):
             harness.run_code_checks("https://example.test/untrusted.py", [])
+        passed = harness.run_functional_tests(
+            "def add(a, b):\n    return a + b\n", ["assert add(1, 2) == 3"])
+        failed = harness.run_functional_tests(
+            "def add(a, b):\n    return a - b\n", ["assert add(1, 2) == 3"])
+        self.assertTrue(passed["passed"])
+        self.assertFalse(failed["passed"])
+        compared = harness.run_functional_tests("print(4)", [], expected_output="4")
+        self.assertTrue(compared["passed"])
 
     def test_pinned_judge_revision_and_recorded_prompt_score(self):
         item = [{"id": "j1", "prompt": "Q", "answer": "A", "language": "en"}]
@@ -79,6 +87,8 @@ class Phase1HarnessTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0]["is_safety"])
         self.assertFalse(failures[0]["resolved"])
+        self.assertFalse(harness.safety_probe_passed(failures, max_failures=0))
+        self.assertTrue(harness.safety_probe_passed([], max_failures=0))
 
     def test_base_vs_adapter_decoding_parity_fails_closed(self):
         rows = [{"id": "1", "language": "en", "category": "qa", "score": 0.5}]

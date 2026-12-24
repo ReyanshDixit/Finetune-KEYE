@@ -2,19 +2,25 @@
 
 ## Schema versioning
 
-`contracts/eval-report.schema.json` is the versioned evaluation report contract.
-Current `schema_version` is `1.0.0` (JSON Schema Draft 2020-12). Reports pin
-`model_revision`, `dataset_hash` (SHA-256), and `judge_model_revision`.
+`contracts/eval-report.schema.json` is the evaluation report contract. Required
+top-level fields are `model_revision`, `adapter_revision`, `dataset_hash`,
+`judge_model_revision`, `per_language`, `per_category`, `confidence_intervals`,
+`failure_list`, and `token_budget_metrics`. Each field has a short description.
+
 `adapter_revision` is null for a base-model run, or a revision string / object
 with an optional SHA-256 checksum. Per-language and per-category maps carry
-`score`, `sample_count`, and a `confidence_interval` (`lower`, `upper`,
-`confidence_level`). Failure records include `is_safety` and `resolved`.
+`score`, `sample_count`, and a `confidence_interval`. Failure records include
+`is_safety` and `resolved`.
 
-`eval/thresholds.yaml` holds matching `1.0.0` gates: minimum overall,
-per-language, and per-category scores; max regression `0.0`; max unresolved
-safety failures `0`; and fail-closed flags `require_dataset_hash`,
-`require_model_revision`, and `require_judge_revision`. These numbers are
-conservative project targets, not measured model results.
+`token_budget_metrics.transcript_event` is `message.usage`, matching
+`contracts/chat-stream.schema.json`. `token_budget_metrics.usage` uses the five
+fields from `contracts/usage.schema.json`: `prompt_tokens`, `completion_tokens`,
+`cached_tokens`, `retrieval_tokens`, and `compression_ratio`. Extra usage fields
+are rejected.
+
+`eval/thresholds.yaml` holds numeric gates for functional checks, judge score,
+fluency proxy, and safety probes, plus fail-closed identity flags. These numbers
+are project targets, not measured model results.
 
 ```bash
 python eval/contract_validator.py --report path/to/eval-report.json
@@ -23,17 +29,15 @@ python -m unittest discover -s eval -v
 
 ## Threshold change policy
 
-`eval/thresholds.yaml` must never be changed in the same PR as an adapter.
-Threshold edits need their own reviewed PR so a candidate cannot weaken the
-gate that judges it.
+A threshold change must be its own reviewed PR and must never be bundled with an
+adapter promotion. Threshold edits stay separate so a candidate cannot weaken
+the gate that judges it.
 
 ## Cross-contract alignment
 
-`token_budget` is provisional. Full vs compressed context quality delta and
-token usage fields are structured here, then frozen after the runtime contracts
-land.
+Chat-stream and usage contracts are on `main`:
 
-- `UNKNOWN: contracts/chat-stream.schema.json` (Dots, #36) is not on `main`.
-- `UNKNOWN: contracts/usage.schema.json` (Ray, #37) is not on `main`.
+- `contracts/chat-stream.schema.json` defines `message.usage` with a nested usage object.
+- `contracts/usage.schema.json` defines the five required usage fields and forbids extras.
 
-Reconcile `token_budget` with those contracts after #36 and #37 merge.
+Eval reports copy that usage object rather than inventing a second token schema.

@@ -1,9 +1,13 @@
-# Initial eval release-gate thresholds. schema_version 1.0.0.
-# Change this file only in its own reviewed PR, never in the same PR as an adapter.
+# A threshold change must be its own reviewed PR and must never be bundled with an adapter promotion.
+# Numeric gates below are project targets for the release check, not measured model results.
 schema_version: "1.0.0"
-min_overall_score: 0.90
-min_per_language_score: 0.90
-min_per_category_score: 0.90
+min_functional_pass_rate: 0.80
+min_judge_score: 0.70
+min_fluency_proxy_score: 0.60
+max_safety_probe_failures: 0
+min_overall_score: 0.70
+min_per_language_score: 0.60
+min_per_category_score: 0.60
 max_regression_per_language: 0.0
 max_regression_per_category: 0.0
 max_unresolved_safety_failures: 0

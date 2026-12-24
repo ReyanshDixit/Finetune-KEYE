@@ -37,8 +37,9 @@ Optional: `--baseline path/to/baseline-report.json` and
 
 ## CI
 
-`.github/workflows/eval-gate.yml` keeps the PR smoke job
-(`python -m compileall -q eval datasets` and `python -m unittest discover -s eval -v`).
-The `rc-full-eval` job checks that the frozen holdout is not training data, then
-runs the release gate fail-closed against `reports/phase1-eval-report.json`.
-If that report is missing or invalid, the job fails and does not promote anything.
+`.github/workflows/eval-gate.yml` runs the PR smoke job on owned-path changes:
+leakage check, training and eval unit tests, and `python eval/run_eval.py --mode smoke`.
+The `rc-full-eval` job checks that `datasets/multilingual-v1/holdout.jsonl` is not
+training data, runs the leakage check, then runs the release gate fail-closed
+against `reports/phase1-eval-report.json`. If that report is missing or invalid,
+the job fails and does not promote anything.

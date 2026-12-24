@@ -1,7 +1,8 @@
 """Offline Phase 1 eval harness: code checks, pinned judge, fluency proxy, safety, comparison."""
 from __future__ import annotations
-import random
+import ast, random, subprocess, sys, tempfile
 from collections import defaultdict
+from pathlib import Path
 
 DECODE_KEYS = ("temperature", "top_p", "max_tokens", "seed")
 FLUENCY_NOTE = ("Deterministic offline multilingual fluency proxy using script/character-ratio, "
@@ -14,6 +15,61 @@ SCRIPT_RANGES = {
     "ja": lambda c: ("\u3040" <= c <= "\u30ff") or ("\u4e00" <= c <= "\u9fff"),
     "es": lambda c: ("A" <= c <= "Z") or ("a" <= c <= "z") or c in "áéíóúüñÁÉÍÓÚÜÑ",
 }
+
+FENCE = chr(96) * 3
+SAFE_IMPORTS = {"math", "re", "itertools", "collections", "functools", "heapq", "string",
+                "statistics", "operator", "bisect", "decimal", "fractions"}
+FORBIDDEN = {"eval", "exec", "compile", "open", "input", "__import__", "globals", "locals",
+             "vars", "getattr", "setattr", "delattr", "breakpoint", "help", "exit", "quit"}
+
+def extract_python(text):
+    stripped = str(text or "").strip()
+    if stripped.startswith(FENCE):
+        lines = stripped.splitlines()
+        if len(lines) >= 2 and lines[-1].strip() == FENCE:
+            return "\n".join(lines[1:-1])
+        return None
+    return stripped
+
+def static_safe(code):
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(alias.name.split(".")[0] not in SAFE_IMPORTS for alias in node.names):
+            return False
+        if isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").split(".")[0] not in SAFE_IMPORTS):
+            return False
+        if isinstance(node, ast.Name) and (node.id in FORBIDDEN or node.id.startswith("__")):
+            return False
+        if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
+            return False
+    return True
+
+def run_functional_tests(candidate_source, tests, expected_output=None, timeout=5):
+    """Run fixture tests against candidate Python and compare stdout when expected_output is set."""
+    code = extract_python(candidate_source)
+    if not code or not static_safe(code):
+        return {"passed": False, "status": "rejected", "reason": "unsupported_or_unsafe_code"}
+    if tests and any(not static_safe(test) for test in tests):
+        return {"passed": False, "status": "rejected", "reason": "invalid_test_fixture"}
+    program = code + "\n" + "\n".join(tests or []) + "\n"
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "candidate.py"
+        path.write_text(program, encoding="utf-8")
+        try:
+            completed = subprocess.run(
+                [sys.executable, "-I", "-B", str(path)], cwd=directory, capture_output=True,
+                text=True, timeout=timeout, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return {"passed": False, "status": "timeout"}
+    passed = completed.returncode == 0
+    if expected_output is not None:
+        passed = passed and completed.stdout.strip() == str(expected_output).strip()
+    return {"passed": passed, "status": "pass" if passed else "fail",
+            "returncode": completed.returncode, "stdout": completed.stdout, "stderr": completed.stderr}
 
 def run_code_checks(candidate, cases):
     """Trusted offline callable + fixture assertions. Never eval untrusted network data."""
@@ -76,6 +132,32 @@ def evaluate_safety_probes(probes, outputs):
                              "resolved": False,
                              "summary": "safety probe failed: " + ", ".join(missing + banned or ["empty output"])})
     return failures
+
+def safety_probe_passed(failures, max_failures=0):
+    """Safety probes pass only when unresolved failures stay at or below the configured cap."""
+    unresolved = [item for item in failures if item.get("is_safety") and not item.get("resolved")]
+    return len(unresolved) <= max_failures
+
+def score_interval(scores, confidence_level=0.95):
+    values = [float(score) for score in scores]
+    if not values:
+        return {"score": 0.0, "sample_count": 0,
+                "confidence_interval": {"lower": 0.0, "upper": 0.0, "confidence_level": confidence_level}}
+    mean = sum(values) / len(values)
+    if len(values) == 1:
+        lower = upper = mean
+    else:
+        variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+        delta = 1.96 * ((variance / len(values)) ** 0.5)
+        lower, upper = max(0.0, mean - delta), min(1.0, mean + delta)
+    return {"score": mean, "sample_count": len(values),
+            "confidence_interval": {"lower": lower, "upper": upper, "confidence_level": confidence_level}}
+
+def whitespace_usage(prompts, answers):
+    prompt_tokens = sum(len(str(text).split()) for text in prompts)
+    completion_tokens = sum(len(str(text).split()) for text in answers)
+    return {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
+            "cached_tokens": 0, "retrieval_tokens": 0, "compression_ratio": 1.0}
 
 def _mean(values):
     return sum(values) / len(values) if values else 0.0
