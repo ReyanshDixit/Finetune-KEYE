@@ -1,0 +1,296 @@
+{
+  "version": "reviewed-expansion-v1",
+  "sources": [
+    {
+      "requested": "teknium/OpenHermes-2.5",
+      "id": "teknium/OpenHermes-2.5",
+      "sha": "b82037821055c377bed0d495e72e46de3bc72e84",
+      "gated": false,
+      "private": false,
+      "license": [],
+      "card_license": null,
+      "track": "sft",
+      "status": "blocked",
+      "reason": "No aggregate license; review individual upstream licenses and overlap."
+    },
+    {
+      "requested": "lmsys/lmsys-chat-1m",
+      "id": "lmsys/lmsys-chat-1m",
+      "sha": "200748d9d3cddcc9d782887541057aca0b18c5da",
+      "gated": "auto",
+      "private": false,
+      "license": [],
+      "card_license": null,
+      "track": "sft",
+      "status": "blocked",
+      "reason": "Gated custom agreement; real chats require consent and privacy review."
+    },
+    {
+      "requested": "allenai/WildChat-nontoxic",
+      "id": "allenai/WildChat-nontoxic",
+      "sha": "92797777fb123c41c45a93216a4abe7d30827bce",
+      "gated": "auto",
+      "private": false,
+      "license": [],
+      "card_license": null,
+      "track": "sft",
+      "status": "blocked",
+      "reason": "Gated AI2 ImpACT terms and residual personal data risk."
+    },
+    {
+      "requested": "openbmb/UltraChat",
+      "id": "openbmb/UltraChat",
+      "sha": "f220fe796ce3ed62fbe1681b45ce6cbc9c6cabe0",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:mit"
+      ],
+      "card_license": "mit",
+      "track": "sft",
+      "status": "candidate",
+      "reason": "MIT; synthetic alternating dialogue; inspect quality and provenance.",
+      "config": "default",
+      "split": "train",
+      "adapter": "ultrachat",
+      "target_weight": 0.4
+    },
+    {
+      "requested": "OpenAssistant/oasst2",
+      "id": "OpenAssistant/oasst2",
+      "sha": "179dd21fc55192153d94adb0e0ce8f69e222bf75",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:apache-2.0"
+      ],
+      "card_license": "apache-2.0",
+      "track": "sft",
+      "status": "existing",
+      "reason": "Already imported via pinned reviewed tree pipeline; no duplicate ingestion."
+    },
+    {
+      "requested": "Open-Orca/SlimOrca",
+      "id": "Open-Orca/SlimOrca",
+      "sha": "ce9ed009ef3292bac33d3520afaf5ec804066120",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:mit"
+      ],
+      "card_license": "mit",
+      "track": "sft",
+      "status": "candidate",
+      "reason": "MIT; ShareGPT dialogue, original system directions discarded.",
+      "config": "default",
+      "split": "train",
+      "adapter": "sharegpt",
+      "target_weight": 0.15
+    },
+    {
+      "requested": "QuixiAI/dolphin",
+      "id": "QuixiAI/dolphin",
+      "sha": "90758d48bb03f1c617a05a159a1caa9fc1ba9bda",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:apache-2.0"
+      ],
+      "card_license": "apache-2.0",
+      "track": "sft",
+      "status": "blocked",
+      "reason": "Uncensored and refusal-removal corpus; require safety/provenance review, do not remove legitimate refusals."
+    },
+    {
+      "requested": "microsoft/ms_marco",
+      "id": "microsoft/ms_marco",
+      "sha": "a47ee7aae8d7d466ba15f9f0bfac3b3681087b3a",
+      "gated": false,
+      "private": false,
+      "license": [],
+      "card_license": null,
+      "track": "rag",
+      "status": "blocked",
+      "reason": "No license tag; verify Microsoft data terms before ingestion."
+    },
+    {
+      "requested": "google-research-datasets/natural_questions",
+      "id": "google-research-datasets/natural_questions",
+      "sha": "e8103d566bef4154c2c12b17c6095ec5275840cc",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:cc-by-sa-3.0"
+      ],
+      "card_license": [
+        "cc-by-sa-3.0"
+      ],
+      "track": "rag",
+      "status": "candidate",
+      "reason": "CC BY-SA 3.0; annotated short-answer evidence and original source URL, separate RAG quarantine.",
+      "config": "default",
+      "split": "train",
+      "target_weight": 0.1,
+      "adapter": "nq_grounded"
+    },
+    {
+      "requested": "Salesforce/xlam-function-calling-60k",
+      "id": "Salesforce/xlam-function-calling-60k",
+      "sha": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+      "gated": "auto",
+      "private": false,
+      "license": [
+        "license:cc-by-4.0"
+      ],
+      "card_license": "cc-by-4.0",
+      "track": "tool",
+      "status": "blocked",
+      "reason": "Gated CC BY 4.0; user must accept access terms; no live tools in Rey."
+    },
+    {
+      "requested": "glaiveai/glaive-function-calling-v2",
+      "id": "glaiveai/glaive-function-calling-v2",
+      "sha": "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:apache-2.0"
+      ],
+      "card_license": "apache-2.0",
+      "track": "tool",
+      "status": "candidate",
+      "reason": "Apache 2.0; strict structured simulated tool-call trace, separate quarantine, no execution.",
+      "config": "default",
+      "split": "train",
+      "target_weight": 0.1,
+      "adapter": "glaive_trace"
+    },
+    {
+      "requested": "PeterJinGo/SearchR1-nq_hotpotqa_train-qwen2.5-7b-em-ppo",
+      "error": "HTTP Error 401: Unauthorized",
+      "track": "rag",
+      "status": "blocked",
+      "reason": "Metadata request returned HTTP 401; inaccessible or incorrect identifier."
+    },
+    {
+      "requested": "HuggingFaceFW/fineweb",
+      "id": "HuggingFaceFW/fineweb",
+      "sha": "9bb295ddab0e05d785b879661af7260fed5140fc",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:odc-by"
+      ],
+      "card_license": "odc-by",
+      "track": "pretrain",
+      "status": "review",
+      "reason": "ODC-BY web documents, not SFT; underlying document rights and privacy review required."
+    },
+    {
+      "requested": "HuggingFaceFW/fineweb-edu",
+      "id": "HuggingFaceFW/fineweb-edu",
+      "sha": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:odc-by"
+      ],
+      "card_license": "odc-by",
+      "track": "pretrain",
+      "status": "review",
+      "reason": "ODC-BY web documents, not SFT; avoid overlap with FineWeb."
+    },
+    {
+      "requested": "HuggingFaceFW/fineweb-2",
+      "id": "HuggingFaceFW/fineweb-2",
+      "sha": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:odc-by"
+      ],
+      "card_license": "odc-by",
+      "track": "pretrain",
+      "status": "review",
+      "reason": "ODC-BY multilingual raw text, not SFT; document-level review and per-language caps needed."
+    },
+    {
+      "requested": "HuggingFaceTB/cosmopedia",
+      "id": "HuggingFaceTB/cosmopedia",
+      "sha": "0ae6ec63f91742bd2d1eaef4f02232c55d719385",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:apache-2.0"
+      ],
+      "card_license": "apache-2.0",
+      "track": "pretrain",
+      "status": "review",
+      "reason": "Apache 2.0 synthetic long-form documents; source-seeded passages need privacy and fact review."
+    },
+    {
+      "requested": "open-thoughts/OpenThoughts-114k",
+      "id": "open-thoughts/OpenThoughts-114k",
+      "sha": "bd093c3994fd54d2390985b66988ddf282a55eb6",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:apache-2.0"
+      ],
+      "card_license": "apache-2.0",
+      "track": "reasoning",
+      "status": "candidate",
+      "reason": "Apache 2.0; final solution only, discard long thought trace; requires semantic review.",
+      "config": "default",
+      "split": "train",
+      "target_weight": 0.05,
+      "adapter": "openthoughts_final"
+    },
+    {
+      "requested": "open-thoughts/OpenThoughts2-1M",
+      "id": "open-thoughts/OpenThoughts2-1M",
+      "sha": "94d0ccf8474ad34e4ab5b235403755ff12e62826",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:apache-2.0"
+      ],
+      "card_license": "apache-2.0",
+      "track": "reasoning",
+      "status": "review",
+      "reason": "Apache 2.0; overlapping releases, long traces and schema review pending."
+    },
+    {
+      "requested": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+      "id": "nvidia/Llama-Nemotron-Post-Training-Dataset",
+      "sha": "ab2a40d258a6a4d9d4c277d702aeea445081766c",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:cc-by-4.0"
+      ],
+      "card_license": "cc-by-4.0",
+      "track": "reasoning",
+      "status": "blocked",
+      "reason": "Row-level source licenses and Llama redistribution terms; review per row."
+    },
+    {
+      "requested": "nvidia/HelpSteer2",
+      "id": "nvidia/HelpSteer2",
+      "sha": "990b2711a36180dd19d9c94b8627844866f8982a",
+      "gated": false,
+      "private": false,
+      "license": [
+        "license:cc-by-4.0"
+      ],
+      "card_license": "cc-by-4.0",
+      "track": "reasoning",
+      "status": "candidate",
+      "reason": "CC BY 4.0; use human helpfulness, correctness, coherence scores; retain attribution.",
+      "config": "default",
+      "split": "train",
+      "adapter": "helpsteer",
+      "target_weight": 0.2
+    }
+  ]
+}
