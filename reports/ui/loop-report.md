@@ -60,6 +60,8 @@ Checks from `apps/web`: `npm run typecheck` (0); `npm run test` (0, 38 across se
 
 Rollback: revert this scoped history PR. Local storage is unencrypted and browser-specific, so save only on a trusted device. The size cap and conflict guard avoid silent truncation/overwrite; simultaneous cross-tab transactions are not atomic. No contract, dependency or backend changes.
 
+Final cycle: [PR #91](https://github.com/ReyanshDixit/assistant-finetune/pull/91); its check and merge metadata records the final gated outcome.
+
 ## Final scan and remaining ideas
 
 I stop at the requested six-cycle cap. The scoped regressions are covered by 38 web tests, 13 HTTP e2e tests and six accessibility/history tests, plus actual browser fixture checks in every cycle. I did not assert model-quality improvements or run training. I kept compact virtualization by default, guarded source presentation, isolated drafts/active responses, bounded silent requests and made local persistence opt-in.
