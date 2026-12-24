@@ -41,3 +41,7 @@ npm run build
 ```
 
 The E2E test uses the existing test packages and Node's built-in HTTP module in JavaScript, avoiding a new Node type dependency. It exercises React rendering from real HTTP responses: delayed completion, UTF-8, usage, request history, partial/empty completion, retry, error, unknown fields, and abort. The earlier loopback Python contract tests also remain unchanged.
+
+## Actual browser evidence
+
+[Phase 2 captured screenshot and reproducible harness](evidence/README.md). The isolated browser rendered the fixture over the runtime transport; model quality and true server-side cancellation are not claimed.
