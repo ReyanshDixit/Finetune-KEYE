@@ -18,6 +18,8 @@ Search reads `WEB_SEARCH_PROVIDER` and `WEB_SEARCH_API_KEY`. Fake-model mode use
 
 Fetch allows only `http` and `https`. It blocks private, loopback, link-local, and metadata destinations, including redirects to those destinations. Retrieved pages are tagged `untrusted_evidence`.
 
+When search asks for page bodies, I fetch the ranked hits concurrently with at most four workers and a shared 8-second deadline. Results stay in the original hit order. A blocked, failed, or timed-out URL keeps the search snippet, records the miss in `fetch_errors`, and does not discard faster pages that already returned. Injected fetchers still receive only the URL.
+
 `retrieval: true` forces search. The planner also searches when the user asks for fresh or factual information.
 
 ## Prompt boundary

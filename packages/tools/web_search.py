@@ -3,15 +3,19 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 
-from .web_fetch import FetchError, fetch_page
+from .web_fetch import FETCH_TIMEOUT, FetchError, fetch_page
 
 MAX_QUERY = 200
 MAX_RESULTS = 5
+MAX_FETCH_WORKERS = 4
+DEFAULT_FETCH_TIMEOUT = FETCH_TIMEOUT
 USER_AGENT = "assistant-finetune/0.1 (https://github.com/ReyanshDixit)"
 
 FAKE_RESULTS = (
@@ -218,7 +222,107 @@ def configured_provider(fake_mode=False, provider=None, api_key=None):
     return name, key
 
 
-def search_web(query, *, fake_mode=False, provider=None, api_key=None, fetch_pages=False, fetcher=None):
+def _merge_page(item, page):
+    merged = dict(item)
+    merged["title"] = page.get("title") or item["title"]
+    merged["url"] = page.get("url") or item["url"]
+    merged["excerpt"] = page.get("excerpt") or item["excerpt"]
+    merged["retrieved_at"] = page.get("retrieved_at") or item["retrieved_at"]
+    merged["untrusted_evidence"] = True
+    merged["source_type"] = "untrusted_evidence"
+    return merged
+
+
+def _fetch_reason(exc):
+    text = str(exc).casefold()
+    if isinstance(exc, TimeoutError) or "deadline" in text or "timed out" in text:
+        return "fetch_timeout"
+    if "blocked" in text or "only http" in text or "credentials" in text:
+        return "blocked_url"
+    return "fetch_failed"
+
+
+def _invoke_fetch(fetch, url, timeout):
+    # Injected fetchers keep the historical url-only signature.
+    if fetch is fetch_page:
+        return fetch_page(url, timeout=timeout)
+    return fetch(url)
+
+
+def _fetch_hits(results, fetch, *, max_fetches, total_fetch_timeout):
+    """Fetch ranked hits concurrently and restore the original hit order."""
+    limit = max(0, int(max_fetches))
+    hits = list(results[:limit])
+    rest = list(results[limit:])
+    if not hits:
+        return list(results), []
+    workers = max(1, min(len(hits), MAX_FETCH_WORKERS, limit or 1))
+    deadline = time.monotonic() + float(total_fetch_timeout)
+    outcomes = [None] * len(hits)
+    reasons = [None] * len(hits)
+
+    def work(item):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("fetch deadline exceeded")
+        per_hit = min(FETCH_TIMEOUT, remaining)
+        return _invoke_fetch(fetch, item["url"], per_hit)
+
+    executor = ThreadPoolExecutor(max_workers=workers)
+    try:
+        future_map = {executor.submit(work, item): index for index, item in enumerate(hits)}
+        pending = set(future_map)
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for future in done:
+                index = future_map[future]
+                item = hits[index]
+                try:
+                    page = future.result()
+                except (FetchError, ValueError, OSError, TimeoutError) as exc:
+                    outcomes[index] = dict(item)
+                    reasons[index] = _fetch_reason(exc)
+                    continue
+                if not isinstance(page, dict):
+                    outcomes[index] = dict(item)
+                    reasons[index] = "fetch_failed"
+                    continue
+                outcomes[index] = _merge_page(item, page)
+        for future in pending:
+            index = future_map[future]
+            item = hits[index]
+            outcomes[index] = dict(item)
+            reasons[index] = "fetch_timeout"
+            future.cancel()
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    fetched = [row if row is not None else dict(hits[index]) for index, row in enumerate(outcomes)]
+    fetched.extend(rest)
+    errors = [
+        {"url": hits[index].get("url"), "reason": reason}
+        for index, reason in enumerate(reasons)
+        if reason
+    ]
+    return fetched, errors
+
+
+def search_web(
+    query,
+    *,
+    fake_mode=False,
+    provider=None,
+    api_key=None,
+    fetch_pages=False,
+    fetcher=None,
+    max_fetches=MAX_RESULTS,
+    total_fetch_timeout=DEFAULT_FETCH_TIMEOUT,
+):
     """Search the web or return search_unavailable. Never invents hits."""
     query = _clean_query(query)
     name, key = configured_provider(fake_mode=fake_mode, provider=provider, api_key=api_key)
@@ -238,33 +342,29 @@ def search_web(query, *, fake_mode=False, provider=None, api_key=None, fetch_pag
             return _unavailable("search provider unavailable")
     else:
         return _unavailable("unknown search provider")
-    fetched = []
+    fetch_errors = []
     if fetch_pages:
         fetch = fetcher or (
             (lambda url: _fake_fetch(url)) if name == "fake" else fetch_page
         )
-        for item in results:
-            try:
-                page = fetch(item["url"])
-            except (FetchError, ValueError, OSError):
-                fetched.append(item)
-                continue
-            merged = dict(item)
-            merged["title"] = page.get("title") or item["title"]
-            merged["url"] = page.get("url") or item["url"]
-            merged["excerpt"] = page.get("excerpt") or item["excerpt"]
-            merged["retrieved_at"] = page.get("retrieved_at") or item["retrieved_at"]
-            merged["untrusted_evidence"] = True
-            merged["source_type"] = "untrusted_evidence"
-            fetched.append(merged)
-        results = fetched
-    return {
+        results, fetch_errors = _fetch_hits(
+            results,
+            fetch,
+            max_fetches=max_fetches,
+            total_fetch_timeout=total_fetch_timeout,
+        )
+    payload = {
         "status": "ok" if results else "no_results",
         "code": "ok" if results else "no_results",
         "provider": name,
         "results": results,
         "retrieved_at": _now_utc(),
     }
+    if fetch_pages:
+        payload["fetch_errors"] = fetch_errors
+        payload["fetch_concurrency"] = min(MAX_FETCH_WORKERS, max(0, int(max_fetches)))
+        payload["total_fetch_timeout"] = float(total_fetch_timeout)
+    return payload
 
 
 def _fake_fetch(url):
