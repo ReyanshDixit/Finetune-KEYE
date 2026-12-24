@@ -29,18 +29,24 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
       throw new TransportError(`Runtime did not return an SSE stream (HTTP ${response.status}).`, response.status >= 500 || response.status === 408 || response.status === 429);
     }
     const reader = response.body.getReader();
-    const utf8 = new TextDecoder(); const decoder = new Decoder();
+    const utf8 = new TextDecoder('utf-8', { fatal: true }); const decoder = new Decoder();
+    const assertIntact = () => { if (decoder.damaged) throw new TransportError('The runtime returned an invalid stream.', true); };
+    const decode = (value?: Uint8Array) => {
+      try { return utf8.decode(value, { stream: value !== undefined }); }
+      catch { throw new TransportError('The runtime returned invalid text encoding.', true); }
+    };
     try {
       for (;;) {
         signal.throwIfAborted();
         const { done, value } = await reader.read();
         if (done) break;
-        for (const frame of decoder.push(utf8.decode(value, { stream: true }))) {
+        for (const frame of decoder.push(decode(value))) {
           signal.throwIfAborted(); yield frame;
         }
+        assertIntact();
       }
-      for (const frame of decoder.push(utf8.decode())) yield frame;
-      decoder.finish();
+      for (const frame of decoder.push(decode())) { signal.throwIfAborted(); yield frame; }
+      decoder.finish(); assertIntact();
     } finally {
       // Client cancellation releases the reader; it is not a guarantee of server-side cancellation.
       await reader.cancel().catch(() => undefined); reader.releaseLock();

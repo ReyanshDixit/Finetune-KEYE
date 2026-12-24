@@ -15,13 +15,23 @@ describe('merged stream contract', () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try { const decoder = new Decoder(); decoder.push('event: message.start'); decoder.finish(); expect(warning).toHaveBeenCalledTimes(1); } finally { warning.mockRestore(); }
   });
-  it('warns once, discards invalid events and projects only declared fields', () => {
+  it('warns once, discards unknown events and projects only declared fields', () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const parser = new Decoder();
-      const frames = parser.push('event: future\ndata: {"secret":"not logged"}\n\nevent: message.delta\ndata: {"message_id":"m","delta":9}\n\nevent: message.delta\ndata: {"message_id":"m","delta":"ok","undeclared":"ignored"}\n\nevent: message.usage\ndata: {"message_id":"m","usage":{"prompt_tokens":1,"completion_tokens":2,"cached_tokens":0,"retrieval_tokens":0,"compression_ratio":1,"extra":123}}\n\n');
+      const frames = parser.push('event: future\ndata: {"secret":"not logged"}\n\nevent: message.delta\ndata: {"message_id":"m","delta":"ok","undeclared":"ignored"}\n\nevent: message.usage\ndata: {"message_id":"m","usage":{"prompt_tokens":1,"completion_tokens":2,"cached_tokens":0,"retrieval_tokens":0,"compression_ratio":1,"extra":123}}\n\n');
       expect(frames).toEqual([{ event: 'message.delta', data: { message_id: 'm', delta: 'ok' } }, { event: 'message.usage', data: { message_id: 'm', usage: { prompt_tokens: 1, completion_tokens: 2, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } } }]);
       expect(warning).toHaveBeenCalledTimes(1); expect(warning.mock.calls[0]?.[0]).not.toContain('secret');
+    } finally { warning.mockRestore(); }
+  });
+  it('keeps a valid prefix but permanently rejects a malformed known frame and its tail', () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const parser = new Decoder();
+      expect(parser.push(': heartbeat\n\nevent: message.delta\ndata: {"message_id":"m","delta":"safe"}\n\nevent: message.delta\ndata: {"message_id":"m","delta":9}\n\nevent: message.completed\ndata: {"message_id":"m","finish_reason":"stop"}\n\n')).toEqual([{ event: 'message.delta', data: { message_id: 'm', delta: 'safe' } }]);
+      expect(parser.damaged).toBe(true);
+      expect(parser.push('event: message.delta\ndata: {"message_id":"m","delta":"ignored"}\n\n')).toEqual([]);
+      expect(warning).toHaveBeenCalledTimes(1);
     } finally { warning.mockRestore(); }
   });
   it('batches all deltas in one animation frame and safely flushes on termination', () => {
