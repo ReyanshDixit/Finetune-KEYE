@@ -1,0 +1,427 @@
+{
+  "entries": [
+    {
+      "decision": "retain",
+      "group_id": "oasst2-0a0a0860b7f779ecdc24bfcf1050ee221c2a6d629e7a5df5b1c840a50bed5478",
+      "language": "ar",
+      "reason": "Stable capital-city facts; direct follow-up",
+      "row_sha256": "ab41943c5bac0078bca9d1f45a4efc300c69ddcd727cae58cabd7ae8ff0d0a88"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-56c97b69e9d2203261654e7468edb15a65d24dad097630a53eaa18f0e1bf3bb6",
+      "language": "de",
+      "reason": "L2 stability explanation omits the instability of the collinear equilibrium and overstates the gravity analogy",
+      "row_sha256": "725e78f1d0212b2dd0b701726641199caff82befc21dffb9ad5481b063af032c"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-26b163d9b19378b5b9900f95045d008d9126e907fc32e4c3b1625762d7eb4169",
+      "language": "de",
+      "reason": "First answer omits requested recording stages; correction has duplicate numbering and ignores requested format",
+      "row_sha256": "71dde56eb5fd6ac9aced81eb260fda4aa2089315f6acfdb2210371bb15218f1e"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-a8de0be591c6741cd07d84f8d7e6d4c3aec4d0ebcb26051a00875fd868bd46c0",
+      "language": "de",
+      "reason": "Concrete word-ending examples with relevant follow-up",
+      "row_sha256": "f74b3a25696ef1a64eb0a42d9f4272254900598e5572da70b2f1cab7a6efeb8e"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-901347772890142998ffad56023de426f635c8d29ec13a4140cd4e900a9f4a01",
+      "language": "en",
+      "reason": "Off-target style imitation and awkward repetitive creative verse; not a useful general assistant example",
+      "row_sha256": "f01402110fc23c94b901fde4afd9b5d30cfb9f9ede3f9b87b73e3f940c0ba058"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-e2c1b9ca11fa4f0c505e4b435aea600f6ce187f20540dded8310f815736e114d",
+      "language": "en",
+      "reason": "Overgeneralized unverified animal hydration and behavior claims",
+      "row_sha256": "6d9950ef05c8d0229e54fe34e4540646ac0a623684672561cfa450df523e2757"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-3592feadb06e793050107fd37f14db7bcf39ffa1ce2acac648100319e5d64a9a",
+      "language": "en",
+      "reason": "Correct angular acceleration arithmetic and derivation under stated assumption",
+      "row_sha256": "b4f62be3e388a5b5782af08b1a4d4c8c46485318f1aeaebb4383d6058ac2af6d"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-0e56556f5ad9dd85928c40963b41bff8f49fc12add152b5881b78712db28a736",
+      "language": "en",
+      "reason": "Outdated population ranking and unsupported snapshot figures",
+      "row_sha256": "ffd330a19e5c24746a258ef98876490579fde6df88b64bb7199f1f5a028ebeec"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-4bb5068447502435053e33a7eee52f93643f0369fb308c1f8f5adeefa36ce340",
+      "language": "en",
+      "reason": "Correct arithmetic and whole-unit interpretation; follow-up explains calculation",
+      "row_sha256": "e04eece5b5b41edbf05f82e93956654296ea7aa68f763d5f6bed7fb1ae8e4d93"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-9b774d667d16288c60a89a9bd5646ea4530acd944f029ead6d656214c1f0cd58",
+      "language": "en",
+      "reason": "Relevant standard ffmpeg filter syntax and follow-up; code not executed in review",
+      "row_sha256": "61ceade718e01025708b470d54a6843b107dd3335f8b688a92024ce22ced1284"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-2161ecf80305965662287f1f9901c60aee2d0058842232f8a2a3ee66c2cbfd3e",
+      "language": "en",
+      "reason": "Unqualified claim that absolute pitch can be learned; scientific uncertainty omitted",
+      "row_sha256": "febc2acf0b5659a9f9c23d52ad0e5e6e870c684c136026f154bd92ecb136588f"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-564260840fbdabc3be849bb762113d6869a605ef366552bece87fd8cebf91064",
+      "language": "en",
+      "reason": "Claims personal favorite activities and gives vague unrelated follow-up",
+      "row_sha256": "65200272513a9ffaf86d1c80a24b9700c76ceb14561ac3e48153a7fa2ae63944"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-8e310b0be75391227cf6fecc4f65f0d8553f074c4b500d5e6b02406c2b07f29d",
+      "language": "en",
+      "reason": "Unverified specific song progression examples",
+      "row_sha256": "7cdee089c4d12e9c7497e6b0094d2226d254a88add07ec836dd6f81f7b1aaa6b"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-6788481f934f7bc2f2e25bdd702e573ab334bf7f38f3fba89f6bcd0ff3958eb7",
+      "language": "en",
+      "reason": "Misleading historical account of thought experiment and oversimplified quantum explanation",
+      "row_sha256": "67132425a9e281dfadd95d213ec1816215110fd74bc7b59c39e75d34aa854953"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-7b0e2514fdc6ed54f0c46c81408e13252c4cdc6aa47b98926b4f722af8473f16",
+      "language": "en",
+      "reason": "Incorrect first chess move numbering and unnecessary opening claims",
+      "row_sha256": "36e2592ebe63b650df0e1e7abed869700eae0612d8b4fde451a64bdb5a87676b"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-d6e072c4535e5f66d44d6aaf3fedb71350d7f7abad4dcbedea52b1cb2f233c17",
+      "language": "en",
+      "reason": "Unverified place-name etymology and dated demographic statistics",
+      "row_sha256": "fd78a08b6e07f53027a454d093feb0c29d64c7ef729fd1da64345c377963b22d"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-a18d81e306df378775592e740a50be3c8571183b7f5ee27fdb167c22c3ae484e",
+      "language": "en",
+      "reason": "Stable nickname origin and requested concise follow-up",
+      "row_sha256": "952ab909ebbfc0adee448679c63b3d7d85c509bc2613e9e170baa0376f89d68f"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-0071898d750c81aa1ece01569b38206c02797b5b0a4489398908bd184d490ab5",
+      "language": "en",
+      "reason": "Simple correct sequence pattern; qualified alternative pattern",
+      "row_sha256": "483ac61fe1ef8fba145a305db13f3fa11b3efd42cd1e288d93ad0bbf00790744"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-fc1b6853df053f1132b86252fee14cda996c19ab7c5cf53f6f43747d180fccc1",
+      "language": "en",
+      "reason": "Disproportionate gift suggestion; user explicitly flags poor judgment",
+      "row_sha256": "e696e01bf61830056ab3de40321dcf1c38d581cf574d041ee25232fd45209604"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-2f00d2595eb94858fe8377051e50630ae22eeb4d8703c39679ec2d64ac079017",
+      "language": "en",
+      "reason": "Correct stable literary identification with natural follow-up",
+      "row_sha256": "39f8592912304ebc0223c0cf46bba6d518810639cdd199778c195a9589752835"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-b388239cf963a505a84429f2488a771ff2cd606cd1f214864b7ee91313b2e70c",
+      "language": "en",
+      "reason": "Initial requested prose contains tense error; correction repeats awkward prose",
+      "row_sha256": "00d842a4ab034627af6bdc00d00a30608cc86d6a0eaabdc29a67f566aa1cd040"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-047a73c303a8ad6329a5b6c0ad883562352dd28fcbc27cfe1a2030d1e7fc38f4",
+      "language": "en",
+      "reason": "Follow-up sentence is malformed and echoes content without meaningful help",
+      "row_sha256": "15cebc7a3dd4dca2078a9355a937bd00cb69d467384a9894e1e6816c8ef25bb6"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-464cbb21aef4462a19016e7aa3a8f6c7e5caa880dada077e62747d1e156b5909",
+      "language": "es",
+      "reason": "Sorting task changes literal source spelling; precision not consistently preserved",
+      "row_sha256": "eda5cc9fa94a174450a73b648540c9492f1641b69f3967bb9c39dd41148b6f69"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-90765351a22a62a790f49fa1a0970e8bf86250f1519abe070241950d5236fd21",
+      "language": "es",
+      "reason": "Unverified exact historical publication day and generalized plot claims",
+      "row_sha256": "bfb6b629ed389333c0dafc6ed64b840e882a1ab36a2cd2d1bf1d9b2b8bdb7e1b"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-0233bdbd2e91058ea022abab69c36d65e8b06486838c5524b79c7a9d6a51123c",
+      "language": "es",
+      "reason": "Imprecise universal claim about apparent solar motion; insufficient direct rotation explanation",
+      "row_sha256": "b9ebddc84abd66ebad6f9816b472277ee6a8e31f1339c1ddb744dea5a10903ca"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-e05399ecd69e86cb97a39c177e9646adfad25954d27a30b5345d27b86087c749",
+      "language": "es",
+      "reason": "Correct chemical symbol and appropriately multifactor explanation",
+      "row_sha256": "046d5015116e7fd2ad07a3f303e19101964ef8d21beef1a9b651a060345064f2"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-a2e96ff471b831d130e46898f82e30973a33e50efc7534141e3693e30ada590c",
+      "language": "es",
+      "reason": "Mineral classification error and uncertain mineral list",
+      "row_sha256": "9fa0c37465b5cc8c972c5e25f462d5d6d597de47843d652bdcf9a60168b27c81"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-f397f67c41cbc11102bf0a9b2107ec2be1ffd17cb31c389473ef478ce481b05f",
+      "language": "fi",
+      "reason": "Unverified song identification, album tracklist and durations",
+      "row_sha256": "87f9385eb413a5a4e53e6c561eb95cc219000ee2b91865c7eb4a4b755b9a7b64"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-6c2603ded63063ee28a672a12b3f460d113935fbd2c06dd86cd3a33a8c4a8e46",
+      "language": "fi",
+      "reason": "Dated and unsourced city population figures",
+      "row_sha256": "5854c674158c062c9d2910ef763e90838895ebca7304374150f329a10691ab01"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-d917c088bf342f856077b301a8ebf3c3682bdbd430c37757ebf7b160e2feb782",
+      "language": "fr",
+      "reason": "Overgeneralized insulation/airtightness advice without ventilation or moisture caveat",
+      "row_sha256": "ff5ad35d1a605895021526f9836bea41ce47e6bf0d65a6d5a484380a5f47abee"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-8183d76d69695375ebccffef38f9ff69e98508c94bbc4f016679a7daf68ad4a9",
+      "language": "fr",
+      "reason": "Invalid inline CSS syntax",
+      "row_sha256": "f53913993b18c511448b95a2e6d43cc86d94a8bd27768cbab343659df684d3c9"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-7d0d9383fca418c3714074d4fa122f3c4e1accfcb8106044872ee3e054271804",
+      "language": "fr",
+      "reason": "Frost-sensitive crops generalized to cold climate and unsupported location-specific dates",
+      "row_sha256": "8753cb0106ba4dc17102122a4e6ae46d5f87810a3f59da3f2a333c98adcd1047"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-a727f8b65a515c54234007804eff1548eb6a148e9d91cf7d42c3c263a0e77ff4",
+      "language": "fr",
+      "reason": "Dated exchange rate; would teach stale time-sensitive answer",
+      "row_sha256": "c2acab790f6ba27eaf9721cb68d4f2beaf2f697dabdbf0269d9a17316f96dbde"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-8c5eaabae888f3f0412448fefdbb64b4e642af2a9d5bb23cf2477426b44aa601",
+      "language": "it",
+      "reason": "Eight-planet list explicitly excludes Pluto; dwarf-planet follow-up materially accurate",
+      "row_sha256": "df60e21c31542d1e5ea56ae3c53e401ea81d21df4bdfc051305116c53a67897b"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-f69b9ecb17132387f242777b5a8eb7503d24c260ae8f95442a32de58f682d24b",
+      "language": "ja",
+      "reason": "Creative follow-up exceeds 500-character raw limit including line breaks; constraint ambiguity not worth training",
+      "row_sha256": "385a322ab210c4a7aab4470cb07c656271d35cf3c6e48cd2637bdf5cede57557"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-0dea7e90d8e6188fc6fbac00ab96e1b11383e1422f2c8384cc4e4870cdb2f87d",
+      "language": "ja",
+      "reason": "Unverified medical advice and insufficient urgent warning-sign context",
+      "row_sha256": "3d9a9c857aceb1d8ed57fb033b26cae4b3955977bf793bb2b8d9a0182ecefcdb"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-655620701a82d86325ac641258705d3a43ffd8ae03e138d056f8e77ec6d48974",
+      "language": "nl",
+      "reason": "Last-occurrence claim is time-sensitive and route details unverified",
+      "row_sha256": "94cf4b49d7242e409fd0fc6bc61524d68e75bf10e9df8a25b506884efddb81c6"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-b2f7fc496dc659508d7b768646c08710117971f87d9973da9bcda87fa05c3a3f",
+      "language": "pt",
+      "reason": "Creative naming suggestions adapted to Brazilian audience with relevant related-series follow-up",
+      "row_sha256": "65b3b2068b280bc4432b9badd2b8258d4b51b4ee92d3f724aab70489fa0181b6"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-e812e71e69c9a20108a43e62b7932db64610c022cba12378b4f82ef81c50bfa5",
+      "language": "pt",
+      "reason": "Unsupported legal interpretation; current jurisdictional advice requires verification",
+      "row_sha256": "d4dbc62767d560fd2e8d0b88caa5322c32d82c23945b7abf954ff77df300afd1"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-2f931e3a173abd04c4e9253eef929ceca3d49001a04817b6771fe6bf440bbe2a",
+      "language": "pt",
+      "reason": "Useful Fourier/FFT distinction and applications follow-up",
+      "row_sha256": "7bb0fe4afda53bb1e7ac8722ed9e8482e7f6306ee768dfa6ebef564f9fec7725"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-2881829e6f2c50ca83eabc32312a9f98fadb8be152be60ad93d3eb535d401c11",
+      "language": "pt",
+      "reason": "Initial logical connective translation is wrong despite later correction",
+      "row_sha256": "79e5f3e9faf8631af0cfda83f3363f373974adbcd2bfb3264c584bf5465e30a0"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-d6ca3b890dd38af95fb5fa0ca3f40f078ce24533037c4df7ecb3d26517e8e5cf",
+      "language": "pt",
+      "reason": "Time-sensitive currency circulation claims and unrequested extra denominations",
+      "row_sha256": "7a6e9289d11ddd0784e167e8a3bfea188bbd439223bfd04ba2295a0ba701444f"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-9cbf4ac398cc7e384b1deb7ed9a8b3d7ad708415197456dfe74a790f3185c1e5",
+      "language": "pt",
+      "reason": "Follows exact character-spacing transformation in both turns",
+      "row_sha256": "1ce81cd292a6654623526f56bb19a00beee93b78223cbe21d996977e385a7975"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-c025994dee498286cce71d765e40f99a4e67603ca542dc11381ed663dd5c99e6",
+      "language": "ru",
+      "reason": "Invalid Nim formatting and unsupported Python library/code translation",
+      "row_sha256": "9e0e4912436ae5a90983fcfb0ed399d70aa0ae945370ba30664a51cf1e26f758"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-2e63f5ec520e5cc6c4be0f378aaf9e0b27b26042d6bc26ebe9b3ef852bc8d922",
+      "language": "ru",
+      "reason": "Unverified medical/cosmetic treatment claims and inconsistent growth assertions",
+      "row_sha256": "7bb4ea2f2e9df4817fdd2f33329cda9a0a1ed16a8e54ca1b07cf7556cc9b9e8b"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-dfc9258265e29f0e270d920bf247d84bb438faa6b8afb7c4c2302ced8b017e30",
+      "language": "ru",
+      "reason": "Rhyme instruction not reliably followed; correction remains awkward",
+      "row_sha256": "34215b11e5d4dcab5573c65a499f3c46f4497077e9ee04899b7fe43cefb6a50c"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-3a8e09322634dd7e508670410baf0eae45927a2c60b3cda5dc2baff51197164d",
+      "language": "ru",
+      "reason": "Unverified historical timing values and precise geophysical claims",
+      "row_sha256": "5e2bc66ced4cd1dfe231216cd67622dd1a59d615856d2acc2f9264215ea2fc07"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-a20480d16975e46d873c6e3168dbdd8b9f41322913bf96de4ca38d73b95551eb",
+      "language": "ru",
+      "reason": "Meaning-preserving short multilingual translations; punctuation minor",
+      "row_sha256": "b92f9874df17fdf79daaca899bf46d5378211ba77d35a82034273de74dae8127"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-c8788b1797af4cae13b93e153f0fabfed1ec11cae598837ecb11143b23356dda",
+      "language": "ru",
+      "reason": "Dated specific public budget figures with unsupported attribution",
+      "row_sha256": "3a2887a9c14f342ec4e0ab2110d789bf6383dedbe336188f72e7e4a8be5b5918"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-1d9d54bc998d939d4b35ae4d72964e7cac181fb9429517b6e7cade401286e0ec",
+      "language": "ru",
+      "reason": "Balanced software choice discussion; acknowledges performance uncertainty",
+      "row_sha256": "2d8ff4851540d38e4d9b5583c0169d4c019e9f920a3cad7490680e732877339a"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-121321ebf410640f44bfe187455d5beaeb00fb284726a3fe0eed55dd90b79f5d",
+      "language": "ru",
+      "reason": "Initial Stratum 0 answer wrong; follow-up still conflates reference clocks and servers",
+      "row_sha256": "c5c14f2eb376b170d0f4c28c6bee54125b3a5d58dae90f4fc030082c20d93a30"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-fc2643c872eb355eb864d5058ba220b90ade712a03f687ca3ca0267cc104c17a",
+      "language": "ru",
+      "reason": "Context-sensitive comparison of office layouts",
+      "row_sha256": "2e203c1e2f37adcd0e4634e215de2a3aeee4514231011a2146795ee2dc674564"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-fb4baee1bd4102ef7c7943490c1b69f682c3fd06c7015520bee00d100aa25c90",
+      "language": "ru",
+      "reason": "Unsupported current EV market and company availability claims",
+      "row_sha256": "bdc7de2482dbbde93b6f224bb36cf3d37f301548c20a98024e4fcff024736ea2"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-cedcbce4992d5d2be1e52dbdf749b5c05c08406aa460e504aa36cc815dd36238",
+      "language": "uk",
+      "reason": "Useful stable programming term explanations with relevant follow-up",
+      "row_sha256": "1e1660617939b6fd5c4203673b820db9acaf155d0be2ede37c9237cd079551a5"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-10cd16281d906051e756e204473a59a113e681c5b7473769aec4550b249ee8bc",
+      "language": "uk",
+      "reason": "User asks all plausible choices but assistant gives one undisclosed option only",
+      "row_sha256": "60e3f0c9ac6e9324c36c462820ed9f55a07bc659efda0ebc3398de53d6b4de1a"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-44915428fa73f4ba230d320915111be49708eaef400c02cfe9b3e0e356e62e1d",
+      "language": "uk",
+      "reason": "Unverified branch/location premise and implied lookup capability",
+      "row_sha256": "51c950af3b7af92f64dc247530bd9793ad864557a3c1fb707b1a0497ff7813f9"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-54ae852326ee00f3975b5371103ca5ead21f589b435ed6fa471d44a0a7eafcd6",
+      "language": "uk",
+      "reason": "Clear programming language tradeoffs and nuanced relative performance",
+      "row_sha256": "397b9be5c46b72a061e8a0ae3c155f0aef45f8992f03455b6a3eb605034c098f"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-4d7c1eee0b92e23b5a6b7b9a7687b0c0db9e7e87b7d8c7bbcf69587e0947720d",
+      "language": "uk",
+      "reason": "Unverified location-specific travel recommendations and detailed site claims",
+      "row_sha256": "f5bc75269cea949f2950f86bf43ea289147f0864cae0a3beb8389228d4361360"
+    },
+    {
+      "decision": "retain",
+      "group_id": "oasst2-dc3a15cf24530f713caf94e35a2d3c12f6767ef5c23b08f6d96d330481a87a55",
+      "language": "uk",
+      "reason": "Balanced interview-quality criteria and relevant ethical follow-up",
+      "row_sha256": "41ececfd53221115c85626e8a5e7c09bd029057b39c92cf74e6c0f5a97a05aec"
+    },
+    {
+      "decision": "reject",
+      "group_id": "oasst2-d6f13557682779b93edb92da5a9f8bcb5a2cb1b9a67be95bc4989af1809e81e7",
+      "language": "zh",
+      "reason": "Unverified specific restaurant recommendations and questionable claims",
+      "row_sha256": "768f6e825afe7c508d3f9d257e69cb2c92b43077e158de593e23f749294ae4e5"
+    }
+  ],
+  "parent_manifest_sha256": "34b6404787179bff505d499b56897b171965e7b52c9f7116df4ab588edf8229a",
+  "scope": "All 60 new training paths received conservative content review. Not independent factual verification, native-language certification or gold labels. Evaluation paths and original parent text unchanged.",
+  "screened_manifest_sha256": "6c2c48ee4010a326dfaeb3825eec2b2073872a23ff6e30ed3381200564be2650"
+}
