@@ -148,7 +148,7 @@ The latest prepared snapshot merges reviewed multilingual records and technical 
 
 The multilingual dataset combines [Aya](https://huggingface.co/datasets/CohereLabs/aya_dataset), [OpenAssistant OASST1](https://huggingface.co/datasets/OpenAssistant/oasst1), [OpenAssistant OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2), and locally authored or reviewed dialogue examples.
 
-The technical collection includes 35 licensed engineering documents and 3 reusable CC BY arXiv papers, plus bibliographic metadata from arXiv and OpenAlex. Sources include Transformers, TRL, PEFT, PyTorch, vLLM, llama.cpp, SGLang, OpenAI Cookbook and Anthropic Cookbooks.
+The technical collection includes 35 licensed engineering documents and 3 reusable CC BY arXiv papers, plus 45 arXiv and 9 OpenAlex bibliographic metadata records. Sources include Transformers, TRL, PEFT, PyTorch, vLLM, llama.cpp, SGLang, OpenAI Cookbook and Anthropic Cookbooks.
 
 | Technical cleaning step | Count |
 | --- | ---: |
@@ -160,7 +160,7 @@ The technical collection includes 35 licensed engineering documents and 3 reusab
 
 Only reviewed, source-grounded QA pairs are imported into training. Raw documents, provenance, quarantine data, and evaluation records remain separate. Pattern-based screening is not a guarantee that all private information or problematic content has been removed.
 
-The full generated dataset and base weights are excluded from Git. See [dataset provenance](docs/PRODUCTION_DATA.md), [merge and sampling details](docs/TECHNICAL_MERGED_DATASET.md), and the [machine-readable preflight](reports/technical-merged-preflight.json).
+The full generated dataset and base weights are excluded from Git. The separately staged [dataset expansion](docs/DATASET_EXPANSION.md) is quarantine-only and not part of the active training snapshot. See [dataset provenance](docs/PRODUCTION_DATA.md), [merge and sampling details](docs/TECHNICAL_MERGED_DATASET.md), and the [machine-readable preflight](reports/technical-merged-preflight.json).
 
 ## Measured results
 
@@ -249,7 +249,7 @@ For vulnerability reporting, see [SECURITY.md](SECURITY.md) and the [privacy rul
 | Current dataset and training | [Prompt migration](docs/CRITICAL_ANALYST_PROMPT.md), [merged data](docs/TECHNICAL_MERGED_DATASET.md), [QLoRA runbook](docs/QWEN3_4B_QLORA.md) |
 | Evaluation and comparisons | [General model](docs/RESULTS.md), [coding workflow](docs/CODING_MODEL.md), [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md), [VS Code data comparison](docs/DATASET_COMPARISON.md) |
 | Runtime and retrieval | [Rey beta](docs/REY_BETA.md), [local API](docs/API.md), [public retrieval](docs/WEB_SEARCH.md) |
-| Security and deployment | [Security audit](docs/SECURITY_AUDIT.md), [safety dataset](docs/SAFETY_DATASET.md), [deployment preparation](docs/DEPLOYMENT.md) |
+| Security and deployment | [Security audit](docs/SECURITY_AUDIT.md), [iteration audit](docs/AUDIT_ITERATION.md), [safety dataset](docs/SAFETY_DATASET.md), [deployment preparation](docs/DEPLOYMENT.md) |
 
 ## Development
 
