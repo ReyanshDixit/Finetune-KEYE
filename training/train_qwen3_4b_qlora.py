@@ -153,7 +153,10 @@ def write_adapter_manifest(adapter_dir, manifest_path, dataset_sha256, config_sh
     payload = {"files": _adapter_files(adapter_dir, manifest_path), "dataset_sha256": dataset_sha256,
                "config_sha256": config_sha256, "base_model": base_model, "base_revision": base_revision,
                "seed": seed, "resumed_from": resumed_from, "promotion_mode": "manual"}
-    Path(manifest_path).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path = Path(manifest_path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
     return payload
 
 def verify_adapter_manifest(manifest_path):
