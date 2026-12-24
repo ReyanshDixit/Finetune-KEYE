@@ -30,6 +30,13 @@ class QwenQLoRATests(unittest.TestCase):
         qlora.set_deterministic_seed(42)
         self.assertEqual(first, [random.random() for _ in range(4)])
         self.assertEqual(os.environ["PYTHONHASHSEED"], "42")
+        try:
+            import numpy as np
+            qlora.set_deterministic_seed(42); numpy_first = np.random.rand(3).tolist()
+            qlora.set_deterministic_seed(42)
+            self.assertEqual(numpy_first, np.random.rand(3).tolist())
+        except ImportError:
+            pass
 
     def test_resume_checkpoint_resolution(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +68,16 @@ class QwenQLoRATests(unittest.TestCase):
         after = qlora.load_config(CONFIG)
         self.assertEqual(CONFIG.read_text(encoding="utf-8"), before)
         self.assertEqual((after["base_model"], after["quantization"]), (cfg["base_model"], cfg["quantization"]))
+        qlora.assert_no_silent_fallback(cfg)
+        with self.assertRaises(RuntimeError):
+            qlora.assert_no_silent_fallback(cfg, requested_model="Qwen/Qwen3-1.7B")
+        with self.assertRaises(RuntimeError):
+            qlora.assert_no_silent_fallback(cfg, requested_precision="fp16")
+        broken = dict(cfg); broken["quantization"] = dict(cfg["quantization"]); broken["quantization"]["compute_dtype"] = "fp16"
+        with self.assertRaises(RuntimeError):
+            qlora.assert_no_silent_fallback(broken)
+        self.assertEqual(qlora.load_config(CONFIG)["base_model"], "Qwen/Qwen3-4B-Instruct-2507")
+        self.assertEqual(qlora.load_config(CONFIG)["quantization"]["compute_dtype"], "bf16")
 
     def test_adapter_manifest_and_report_detect_tamper(self):
         cfg = qlora.load_config(CONFIG)
@@ -76,10 +93,32 @@ class QwenQLoRATests(unittest.TestCase):
                 "status": "not_run", "base_model": cfg["base_model"], "base_revision": cfg["base_revision"],
                 "seed": cfg["seed"], "resumed_from": None, "summary": "Live GPU training was not executed."})
             self.assertFalse(report["runtime_defaults_modified"])
+            self.assertEqual(report["train_loss_curve"], [])
+            self.assertEqual(report["eval_loss_curve"], [])
+            self.assertIsNone(report["tokens_per_second"])
+            self.assertIsNone(report["peak_vram_gb"])
+            self.assertIsNone(report["wall_clock_seconds"])
+            qlora.validate_training_report(report)
+            with self.assertRaises(ValueError):
+                qlora.validate_training_report({"status": "not_run"})
             self.assertIn("manual", Path(tmp, "report.md").read_text(encoding="utf-8"))
             (adapter / "adapter_model.safetensors").write_bytes(b"tampered")
             with self.assertRaises(ValueError):
                 qlora.verify_adapter_manifest(manifest_path)
+
+    def test_rejects_unpinned_model_or_precision(self):
+        base = json.loads(CONFIG.read_text(encoding="utf-8"))
+        for key, value in (("base_model", "Qwen/Qwen2.5-3B-Instruct"), ("base_revision", "main")):
+            broken = dict(base); broken[key] = value
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "bad.json"; path.write_text(json.dumps(broken), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    qlora.load_config(path)
+        broken = dict(base); broken["quantization"] = dict(base["quantization"]); broken["quantization"]["compute_dtype"] = "fp16"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.json"; path.write_text(json.dumps(broken), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                qlora.load_config(path)
 
 if __name__ == "__main__":
     unittest.main()
