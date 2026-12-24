@@ -130,6 +130,23 @@ class TrainingDataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot retain"):
             training.select_training(data, 2, 42)
 
+    def test_imported_dialogue_sampling_is_bounded_and_retains_languages(self):
+        curated = row("authored")
+        data = [(curated, None)]
+        for category, language in (("aya_instruction", "ar"),
+                                   ("oasst1_dialogue", "hi"),
+                                   ("oasst1_dialogue", "de")):
+            for i in range(30):
+                example = row(f"{language}{i}", f"{language}{i}")
+                example["category"], example["language"] = category, language
+                data.append((example, None))
+        selected = training.select_training(data, 12, 42)
+        self.assertEqual(len(selected), 12)
+        self.assertIn((curated, None), selected)
+        self.assertEqual({r["language"] for r, _ in selected}, {"ar", "hi", "de"})
+        self.assertEqual(sum(r["category"] == "oasst1_dialogue" for r, _ in selected), 6)
+        self.assertEqual(len({r["group_id"] for r, _ in selected}), 12)
+
     def test_model_hash_verification(self):
         with tempfile.TemporaryDirectory() as path:
             folder = Path(path)

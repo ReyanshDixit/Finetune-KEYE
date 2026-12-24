@@ -154,33 +154,52 @@ def encode(tok, row, system, maximum):
 
 
 def select_training(accepted, maximum, seed):
-    """Bound free-GPU compute while retaining curated conversations and all languages."""
+    """Bound free-GPU compute while retaining authored conversations and all languages."""
     if not maximum or len(accepted) <= maximum:
         return accepted
-    curated = [(r, item) for r, item in accepted if r["category"] != "aya_instruction"]
-    buckets = defaultdict(list)
+    imported_categories = {"aya_instruction", "oasst1_dialogue"}
+    curated = [(r, item) for r, item in accepted if r["category"] not in imported_categories]
+    buckets = {category: defaultdict(list) for category in sorted(imported_categories)}
     for row, item in accepted:
-        if row["category"] == "aya_instruction":
-            buckets[row["language"]].append((row, item))
-    # Retain at least one accepted example of every language represented.
+        if row["category"] in imported_categories:
+            buckets[row["category"]][row["language"]].append((row, item))
     represented = {r["language"] for r, _ in curated}
-    missing = set(buckets) - represented
+    languages = set().union(*(set(by_language) for by_language in buckets.values()))
+    missing = languages - represented
     if maximum < len(curated) + len(missing):
         raise ValueError("Training limit cannot retain curated examples and all languages")
     rng = random.Random(seed)
-    for language in sorted(buckets):
-        rng.shuffle(buckets[language])
-        buckets[language] = deque(buckets[language])
+    for category, by_language in sorted(buckets.items()):
+        for language in sorted(by_language):
+            rng.shuffle(by_language[language])
+            by_language[language] = deque(by_language[language])
     selected = list(curated)
+    dialogues = buckets["oasst1_dialogue"]
+    instructions = buckets["aya_instruction"]
+    # Retain at least one example of every remaining language. Prefer an
+    # available real dialogue for this minimum, then balance across languages.
     for language in sorted(missing):
-        selected.append(buckets[language].popleft())
-    # Round-robin without replacement rather than replaying rare examples.
-    while len(selected) < maximum:
-        for language in sorted(buckets):
-            if len(selected) == maximum:
-                break
-            if buckets[language]:
-                selected.append(buckets[language].popleft())
+        bucket = dialogues.get(language) or instructions.get(language)
+        selected.append(bucket.popleft())
+
+    def fill(by_language, target):
+        while len(selected) < target and any(by_language.values()):
+            for language in sorted(by_language):
+                if len(selected) == target:
+                    break
+                if by_language[language]:
+                    selected.append(by_language[language].popleft())
+
+    # Dedicate up to half of the entire pilot to imported conversation
+    # paths, counting the initial language minimum. No duplicate replay.
+    already_dialogue = sum(r["category"] == "oasst1_dialogue" for r, _ in selected)
+    dialogue_target = min(maximum, len(selected) + max(0, maximum // 2 - already_dialogue))
+    fill(dialogues, dialogue_target)
+    fill(instructions, maximum)
+    # If the instruction pool was exhausted, use remaining dialogue paths.
+    fill(dialogues, maximum)
+    if len(selected) != maximum:
+        raise RuntimeError("Unable to fill the requested training pilot")
     return selected
 
 

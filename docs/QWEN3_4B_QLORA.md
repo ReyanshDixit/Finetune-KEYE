@@ -75,8 +75,10 @@ python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 768
 
 Run a bounded GPU pilot under a unique local ignored run directory. The default
 2,048-row training cap keeps every accepted curated row, at least one row per
-remaining language and an evenly round-robin seeded sample from Aya without
-replacement. The full dataset is validated and tokenized before selection.
+remaining language and an evenly round-robin seeded sample from licensed
+imports without replacement. If the optional real OASST1 dialogue extension
+is present, reserve up to half of the pilot for its multi-turn paths, then
+fill from Aya instructions (or remaining dialogue paths if Aya is exhausted). The full dataset is validated and tokenized before selection.
 **Dataset size and actual training sample size are reported separately.**
 Use `--max-train-examples 0` only after measuring pilot compute and quality and
 confirming enough free-session capacity. The
