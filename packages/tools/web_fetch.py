@@ -7,6 +7,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
@@ -186,18 +187,21 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
         self.sock = socket.create_connection((self._address, self.port), self.timeout, self.source_address)
 
 
-def _http_get(parsed, address):
+def _http_get(parsed, address, timeout=FETCH_TIMEOUT):
+    timeout = float(timeout)
+    if timeout <= 0:
+        raise FetchError("fetch deadline exceeded")
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     if parsed.scheme == "https":
         conn = _PinnedHTTPSConnection(
             parsed.hostname,
             address,
             port=port,
-            timeout=FETCH_TIMEOUT,
+            timeout=timeout,
             context=ssl.create_default_context(),
         )
     else:
-        conn = _PinnedHTTPConnection(parsed.hostname, address, port=port, timeout=FETCH_TIMEOUT)
+        conn = _PinnedHTTPConnection(parsed.hostname, address, port=port, timeout=timeout)
     try:
         path = parsed.path or "/"
         if parsed.query:
@@ -232,18 +236,25 @@ def _now_utc():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def fetch_page(url, *, opener=None, resolve=None, retrieved_at=None):
+def fetch_page(url, *, opener=None, resolve=None, retrieved_at=None, timeout=None):
     """Fetch a public page and return title, URL, time, excerpt, and trust tags."""
+    timeout = FETCH_TIMEOUT if timeout is None else float(timeout)
+    if timeout <= 0:
+        raise FetchError("fetch deadline exceeded")
+    deadline = time.monotonic() + timeout
     current = url
     resolve = resolve or resolve_public
     for _ in range(MAX_REDIRECTS + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise FetchError("fetch deadline exceeded")
         parsed = validate_fetch_url(current)
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         if opener is None:
             addresses = resolve(parsed.hostname, port)
             if not addresses:
                 raise FetchError("host could not be resolved")
-            status, headers, body, location = _http_get(parsed, addresses[0])
+            status, headers, body, location = _http_get(parsed, addresses[0], timeout=remaining)
         else:
             status, headers, body, location = opener(current)
         if status in {301, 302, 303, 307, 308}:
