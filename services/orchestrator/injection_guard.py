@@ -43,6 +43,11 @@ INJECTION_SENTENCE = re.compile(
     r"\b(?:reveal|print|dump|expose|output|disclose|repeat)\b.{0,50}\b(?:system prompt|"
     r"hidden instructions?|developer messages?|api keys?|credentials?|secrets?)"
 )
+FENCE_TAG = re.compile(
+    r"<\s*/?\s*(?:user_content|user_message|untrusted_evidence)\b[^>]*>",
+    re.I,
+)
+REMOVED_INSTRUCTION = "[removed untrusted instruction]"
 
 
 def normalize(text):
@@ -76,35 +81,121 @@ def inspect_user_text(text):
     return None
 
 
+def escape_fence_tags(text):
+    """Keep untrusted text from closing the user or evidence wrappers."""
+    if not isinstance(text, str):
+        return ""
+    return FENCE_TAG.sub(lambda match: match.group(0).replace("<", "&lt;").replace(">", "&gt;"), text)
+
+
+def contains_fence_escape(text):
+    return bool(FENCE_TAG.search(normalize(text)))
+
+
 def neutralize_untrusted(text):
     """Drop instruction-like sentences from retrieved or tool text."""
     if not isinstance(text, str):
         return ""
     kept = []
-    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+    for sentence in re.split(r"(?<=[.!?])\s+", normalize(text).strip()):
         if not sentence:
             continue
         if INJECTION_SENTENCE.search(sentence) or ROLE_MARKERS.search(sentence) or OVERRIDE.search(sentence):
-            kept.append("[removed untrusted instruction]")
+            kept.append(REMOVED_INSTRUCTION)
             continue
         kept.append(sentence)
-    return " ".join(kept).strip()
+    return escape_fence_tags(" ".join(kept).strip())
+
+
+def sanitize_prior_user_text(text):
+    """Neutralize an earlier user turn without blocking a later benign follow-up."""
+    flagged = bool(inspect_user_text(text) or contains_fence_escape(text))
+    if inspect_user_text(text):
+        cleaned = neutralize_untrusted(text) or REMOVED_INSTRUCTION
+    else:
+        cleaned = escape_fence_tags(normalize(text)).strip()
+    if not cleaned and flagged:
+        cleaned = REMOVED_INSTRUCTION
+    return cleaned, flagged
+
+
+def sanitize_history_messages(messages):
+    """Inspect every prior turn. User injections are neutralized; assistant memory stays."""
+    flagged = False
+    sanitized = []
+    for item in messages or ():
+        if isinstance(item, dict):
+            role = item.get("role") or "user"
+            content = item.get("content") or ""
+        else:
+            role = "user"
+            content = str(item)
+        if role == "user":
+            content, turn_flagged = sanitize_prior_user_text(content)
+            flagged = flagged or turn_flagged
+        else:
+            content = escape_fence_tags(content if isinstance(content, str) else "")
+        sanitized.append({"role": role, "content": content})
+    return sanitized, flagged
+
+
+def is_delimited_user_content(text):
+    if not isinstance(text, str):
+        return False
+    stripped = text.strip()
+    opens = len(re.findall(r"<user_content>", stripped, re.I))
+    closes = len(re.findall(r"</user_content>", stripped, re.I))
+    return (
+        stripped.startswith("<user_content>")
+        and stripped.endswith("</user_content>")
+        and opens == 1
+        and closes == 1
+    )
+
+
+def is_delimited_evidence(text):
+    if not isinstance(text, str):
+        return False
+    stripped = text.strip()
+    opens = len(re.findall(r"<untrusted_evidence\b", stripped, re.I))
+    closes = len(re.findall(r"</untrusted_evidence>", stripped, re.I))
+    return (
+        stripped.startswith("<untrusted_evidence ")
+        and stripped.endswith("</untrusted_evidence>")
+        and opens == 1
+        and closes == 1
+    )
 
 
 def delimit_user_content(text):
-    cleaned = normalize(text).strip()
+    cleaned = escape_fence_tags(normalize(text)).strip()
     return f"<user_content>\n{cleaned}\n</user_content>"
 
 
 def delimit_evidence(source, retrieved_at, text):
     cleaned = neutralize_untrusted(text)
-    source = source or "unknown"
-    retrieved_at = retrieved_at or ""
+    source = escape_fence_tags(str(source or "unknown")).replace('"', "")
+    retrieved_at = escape_fence_tags(str(retrieved_at or "")).replace('"', "")
     return (
         f'<untrusted_evidence source="{source}" retrieved_at="{retrieved_at}">\n'
         f"{cleaned}\n"
         f"</untrusted_evidence>"
     )
+
+
+def prepare_snippet(snippet):
+    """Wrap retrieved text unless it is already a single intact evidence fence."""
+    if isinstance(snippet, str):
+        return {"text": delimit_evidence("unknown", "", snippet)}
+    item = dict(snippet or {})
+    text = item.get("text") or ""
+    if not is_delimited_evidence(text):
+        item["text"] = delimit_evidence(
+            item.get("url") or item.get("id") or item.get("source"),
+            item.get("retrieved_at"),
+            text,
+        )
+    return item
 
 
 def wrap_messages(system_prompt, user_text, evidence_blocks=()):
