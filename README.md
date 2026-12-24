@@ -1,6 +1,10 @@
 # Assistant Fine-Tune
 
-A small, local supervised fine-tuning experiment for a candid, concise, helpful assistant that corrects false premises, asks essential clarifying questions, and admits uncertainty instead of inventing facts.
+This project experiments with local supervised fine-tuning for a small assistant. The goal is a candid, concise, helpful assistant that corrects false premises, asks clarifying questions when needed, and acknowledges uncertainty rather than inventing facts.
+
+## Start here
+
+For the original experiment, see the [local run](#run-locally) and [first-run results](docs/RESULTS.md). For the newer candidate, start with [multilingual data](docs/PRODUCTION_DATA.md).
 
 ## Results and release status
 
@@ -61,7 +65,7 @@ The first download is a pinned public model snapshot; no Hugging Face login is r
 
 ## Coding specialist
 
-See [coding model and functional review workflow](docs/CODING_MODEL.md), [measured coding results](docs/CODER_RESULTS.md), [production readiness gates](docs/PRODUCTION_READINESS.md), and [research decisions](docs/RESEARCH.md). The coding model is a distinct experiment, not an unmeasured universal coding master.
+See [coding model and functional review workflow](docs/CODING_MODEL.md), [measured coding results](docs/CODER_RESULTS.md), [production readiness gates](docs/PRODUCTION_READINESS.md), and [research decisions](docs/RESEARCH.md). The coding model is a separate experiment; the linked reports describe what has been measured.
 
 ## Neural network experiments
 

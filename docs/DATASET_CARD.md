@@ -2,7 +2,7 @@
 
 ## Purpose and requirement coverage
 
-This is an original, small-scale supervised instruction-tuning dataset. It teaches behavior, not new world knowledge. An assistant should be direct, natural, helpful, truthful, willing to disagree with incorrect premises, willing to ask when essential information is missing, and restrained about safety and uncertainty. The data and evaluation are a prototype, not a production-grade benchmark.
+This is a small, original dataset for supervised instruction tuning. It targets response behavior rather than new world knowledge. An assistant should be direct, natural, helpful, truthful, willing to disagree with incorrect premises, willing to ask when essential information is missing, and restrained about safety and uncertainty. The data and evaluation are a prototype, not a production-grade benchmark.
 
 | Requirement | Training signal | Evaluation evidence |
 |---|---|---|

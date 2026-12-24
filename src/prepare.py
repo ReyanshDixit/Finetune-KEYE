@@ -59,6 +59,7 @@ def prepare():
     unique = set()
     manifest = {}
     paths = {"train": DATA / "train.raw.jsonl", "validation": DATA / "validation.raw.jsonl", "test": DATA / "test.jsonl", "golden": DATA / "golden.jsonl"}
+    prepared = {}
     for split, path in paths.items():
         rows = read_records(path)
         for row in rows:
@@ -70,6 +71,8 @@ def prepare():
             ids = [row["id"] for row in rows]
             if len(set(ids)) != len(ids) or any(not row.get("rubric") for row in rows):
                 raise ValueError("Invalid golden IDs or missing rubrics")
+        prepared[split] = (path, rows)
+    for split, (path, rows) in prepared.items():
         if split in {"train", "validation"}:
             target = DATA / f"{split}.jsonl"
             target.write_text("".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
