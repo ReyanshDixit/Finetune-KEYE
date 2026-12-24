@@ -1,5 +1,7 @@
 # System architecture
 
+The first-run pipeline validates the data and pinned inputs, trains an adapter and classifier baselines, evaluates them, and loads the adapter for a local API.
+
 ```
 Original inputs (JSONL)       Public pinned model + CPU wheel
           |                              |

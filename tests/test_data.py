@@ -1,9 +1,12 @@
+import tempfile
+from unittest.mock import patch
 import sys
 import hashlib
 import json
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+import prepare
 from prepare import clean, read_records, norm, DATA
 
 class DatasetTests(unittest.TestCase):
@@ -45,3 +48,19 @@ class DatasetTests(unittest.TestCase):
             for row in read_records(DATA/name):
                 self.assertTrue(row["any"])
                 self.assertIsInstance(row["forbid"],list)
+
+    def test_rejected_split_leaves_existing_outputs_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            row = {"user": "same prompt", "assistant": "answer", "category": "test", "source": "test"}
+            (root / "train.raw.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            (root / "validation.raw.jsonl").write_text(json.dumps({**row, "user": "other prompt"}) + "\n", encoding="utf-8")
+            (root / "test.jsonl").write_text(json.dumps({**row, "any": ["answer"], "forbid": []}) + "\n", encoding="utf-8")
+            outputs = ("train.jsonl", "validation.jsonl", "manifest.json")
+            for name in outputs:
+                (root / name).write_text("sentinel", encoding="utf-8")
+            with patch.object(prepare, "DATA", root):
+                with self.assertRaisesRegex(ValueError, "Duplicate or leaked prompt"):
+                    prepare.prepare()
+            for name in outputs:
+                self.assertEqual((root / name).read_text(encoding="utf-8"), "sentinel")

@@ -14,6 +14,7 @@ SEED = 42
 MAX_TOKENS = 256
 
 def encode(tokenizer, row):
+    # Mask the prompt so the loss trains only on assistant tokens.
     prefix = tokenizer.apply_chat_template(messages(row["user"]), tokenize=False, add_generation_prompt=True)
     full = tokenizer.apply_chat_template(messages(row["user"], row["assistant"]), tokenize=False, add_generation_prompt=False)
     prompt = tokenizer(prefix, add_special_tokens=False).input_ids
@@ -36,6 +37,7 @@ def batchify(tokenizer, rows):
 
 @torch.inference_mode()
 def loss_on(model, tokenizer, samples):
+    # Weight each example's loss by its supervised token count.
     model.eval()
     weighted = tokens = 0
     for sample in samples:
@@ -54,7 +56,8 @@ def train(epochs, threads, variant="v1"):
     model = get_peft_model(base, LoraConfig(task_type="CAUSAL_LM", r=8, lora_alpha=16, lora_dropout=0.05, target_modules=["q_proj", "v_proj"], bias="none"))
     model.config.use_cache = False
     params = [p for p in model.parameters() if p.requires_grad]
-    assert params and sum(p.numel() for p in params) < sum(p.numel() for p in model.parameters())
+    if not params or sum(p.numel() for p in params) >= sum(p.numel() for p in model.parameters()):
+        raise RuntimeError("Expected some, but not all, model parameters to be trainable")
     optimizer = torch.optim.AdamW(params, lr=3e-4, weight_decay=0.01)
     dataset = ROOT/"data" if variant=="v1" else ROOT/"data/quality-v2"
     adapter = ADAPTER if variant=="v1" else ROOT/"artifacts/quality-v2-adapter"

@@ -2,7 +2,7 @@
 
 ## Change and motivation
 
-The previous multilingual trials used a narrow, mostly single-turn training sample. This build expands relevant language coverage without duplicating rows or copying the user's private conversations. It deliberately distinguishes **instruction records** from **multi-turn dialogue records**. The original dialogues teach context correction, language switching, concise explanations, uncertainty, instruction priority, and honest capability boundaries. The third-party examples teach broader instruction following; they are not presented as multi-turn dialogue.
+Earlier multilingual trials used a narrow, mostly single-turn training sample. This build broadens language coverage without duplicating rows or copying the user's private conversations. It deliberately distinguishes **instruction records** from **multi-turn dialogue records**. The original dialogues teach context correction, language switching, concise explanations, uncertainty, instruction priority, and honest capability boundaries. The third-party examples teach broader instruction following; they are not presented as multi-turn dialogue.
 
 Run locally using the pinned Aya reader environment and its previously verified train parquet:
 
@@ -14,6 +14,8 @@ python src/fetch_multilingual.py aya
 The reader is DuckDB 2.0.1, as recorded in `.cache/aya-reader-requirements.txt` in the local setup. Use the same pinned version for reproduction. The builder verifies the published training-file SHA-256 before loading, only requests columns containing input, target and language code, and disables automatic DuckDB extension installation. Override `--aya-file` or `--output-dir` if necessary. Output must not already exist. The default output is the ignored `.cache/datasets/production-multilingual` directory; the original dataset and generated Aya-containing JSONL are not committed.
 
 The published files are canonical JSONL with `messages` alternating user/assistant roles, `group_id`, `language`, `category`, and `source`. Aya records additionally include the license, source language code, immutable revision and hash of the unnormalized original input/target pair. The original, synthetic dialogues in `data/production/dialogues.jsonl` do not contain private user conversations and have assigned scenario group IDs and predetermined splits.
+
+Six additional train-only synthetic dialogues in English and Hinglish cover everyday guidance, correction, and context. The checked-in build report and earlier generated artifacts predate these additions; rebuild the dataset to include them.
 
 ## Metrics and verification
 
