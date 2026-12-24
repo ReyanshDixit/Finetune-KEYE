@@ -1,8 +1,15 @@
-"""Offline retrieval corpus. Snippets are local, extractive, and untrusted."""
+"""Offline retrieval corpus plus Model One web search wiring."""
 from __future__ import annotations
+
+import sys
+from pathlib import Path
 
 from .paths import PACKAGES  # noqa: F401
 from context.tokens import count_tokens
+
+_SRC = Path(__file__).resolve().parents[2] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 
 LOCAL_CORPUS = (
     {
@@ -58,3 +65,45 @@ def retrieve_snippets(query, caches=None, top_k=4):
         {"id": item["id"], "text": item["text"], "score": item["score"]}
         for item in ranked[: max(0, int(top_k))]
     ]
+
+
+def _src_retrieval():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[2] / "src" / "retrieval.py"
+    spec = importlib.util.spec_from_file_location("src_retrieval_module", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def search_and_fetch(query, *, fake_mode=True, fetch_pages=True):
+    """Run provider-agnostic search through src.retrieval and packages.tools."""
+    return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages)
+
+
+def web_results_to_snippets(payload):
+    snippets = []
+    if not isinstance(payload, dict):
+        return snippets
+    for index, item in enumerate(payload.get("results") or ()):
+        if not isinstance(item, dict):
+            continue
+        excerpt = item.get("excerpt") or ""
+        url = item.get("url") or ""
+        retrieved_at = item.get("retrieved_at") or ""
+        title = item.get("title") or url
+        text = f"{title}. {excerpt} Source: {url} Retrieved: {retrieved_at}."
+        snippets.append(
+            {
+                "id": f"web-{index}",
+                "text": text,
+                "score": 1.0 - (index * 0.05),
+                "url": url,
+                "retrieved_at": retrieved_at,
+                "title": title,
+                "untrusted_evidence": True,
+                "source_type": "untrusted_evidence",
+            }
+        )
+    return snippets

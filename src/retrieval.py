@@ -12,9 +12,11 @@ import json
 import re
 import socket
 import ssl
+import sys
 import time
 import unicodedata
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, unquote, urljoin, urlsplit
 
 from privacy import contains_sensitive
@@ -596,6 +598,41 @@ def grounded_user_prompt(prompt, retrieval):
         f"Retrieved excerpts:\n{evidence}"
     )
     return wrapped[:4096]
+
+
+def _ensure_tools_path():
+    packages = Path(__file__).resolve().parents[1] / "packages"
+    if str(packages) not in sys.path:
+        sys.path.insert(0, str(packages))
+
+
+def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None, api_key=None):
+    """Provider-agnostic Model One search wired through packages.tools."""
+    _ensure_tools_path()
+    from tools.web_search import search_web
+
+    return search_web(
+        query,
+        fake_mode=fake_mode,
+        fetch_pages=fetch_pages,
+        provider=provider,
+        api_key=api_key,
+    )
+
+
+def fetch_runtime_page(url, **kwargs):
+    """SSRF-safe page fetch wired through packages.tools."""
+    _ensure_tools_path()
+    from tools.web_fetch import fetch_page
+
+    return fetch_page(url, **kwargs)
+
+
+def plan_runtime_query(user_text, retrieval=None):
+    _ensure_tools_path()
+    from tools.planner import plan_query
+
+    return plan_query(user_text, retrieval=retrieval)
 
 
 if __name__ == "__main__":

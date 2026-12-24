@@ -11,8 +11,18 @@ from context.tokens import count_tokens
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .fake_model import FakeModel, TransientModelError
 from .ledger import TokenLedger
-from .retrieval import retrieve_snippets
+from .injection_guard import (
+    REFUSAL,
+    delimit_evidence,
+    delimit_user_content,
+    inspect_user_text,
+    load_system_prompt,
+    neutralize_untrusted,
+)
+from .models import ModelSelectionError, load_catalog, resolve_model_id
+from .retrieval import retrieve_snippets, search_and_fetch, web_results_to_snippets
 from .routing import ModelRouter
+from tools.planner import plan_query
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -56,6 +66,8 @@ class Runtime:
         safety_margin=16,
         default_adapter_id="runtime-default",
         system_prompt="You are a concise assistant.",
+        model_one_mode=False,
+        catalog=None,
     ):
         self.small_model = small_model or FakeModel("small")
         self.primary_model = primary_model or FakeModel("primary")
@@ -77,8 +89,21 @@ class Runtime:
         self.safety_margin = safety_margin
         self.default_adapter_id = default_adapter_id
         self.system_prompt = system_prompt
+        self.model_one_mode = bool(model_one_mode)
+        self.catalog = catalog
+        if self.model_one_mode:
+            self.catalog = catalog or load_catalog()
+            if system_prompt == "You are a concise assistant.":
+                self.system_prompt = load_system_prompt()
+            record = self.catalog["by_id"]["model-one"]
+            if model_context_window == 512:
+                self.model_context_window = int(record.get("context_window") or 8192)
+            if max_output_tokens == 32:
+                self.max_output_tokens = int(record.get("max_output_tokens") or 1024)
         self.warning_metrics = []
         self.last_tool_events = []
+        self.last_sources = []
+        self.last_search_status = None
         self.request_count = 0
         self.error_count = 0
         self.cache_hit_count = 0
@@ -177,23 +202,73 @@ class Runtime:
                 self.adapters.get(adapter)
             except AdapterSecurityError as exc:
                 raise ValueError("adapter is not loaded") from exc
+        model_name = request.get("model") or ("model-one" if self.model_one_mode else "primary")
+        if self.model_one_mode:
+            record = resolve_model_id(model_name, self.catalog)
+            model_name = record["id"]
+        snippets, sources, search_status, plan = self._collect_snippets(request, prompt)
+        self.last_sources = sources
+        self.last_search_status = search_status
+        user_prompt = prompt
+        if self.model_one_mode:
+            user_prompt = delimit_user_content(prompt)
         return {
-            "prompt": prompt,
+            "prompt": user_prompt,
+            "raw_prompt": prompt,
             "system_prompt": system_prompt,
             "messages": messages,
             "summary": request.get("summary") or "",
-            "snippets": self._snippets_for(request, request.get("query") or prompt),
+            "snippets": snippets,
             "query": request.get("query") or prompt,
             "task": request.get("task") or "answer",
-            "model": request.get("model") or "primary",
+            "model": model_name,
             "adapter": adapter,
             "retrieval": request.get("retrieval"),
+            "plan": plan,
+            "search_status": search_status,
+            "sources": sources,
             "max_output_tokens": request.get("max_output_tokens", self.max_output_tokens),
             "model_context_window": request.get(
                 "model_context_window", self.model_context_window
             ),
             "safety_margin": request.get("safety_margin", self.safety_margin),
         }
+
+    def _collect_snippets(self, request, prompt):
+        sources = []
+        search_status = None
+        plan = {"search": False, "fetch": False, "forced": False, "reasons": [], "query": prompt}
+        snippets = list(request.get("snippets") or ())
+        if snippets:
+            return snippets, sources, search_status, plan
+        local = []
+        if self._retrieval_enabled(request):
+            local = self._snippets_for(request, request.get("query") or prompt)
+        if not self.model_one_mode:
+            return local, sources, search_status, plan
+        plan = plan_query(prompt, retrieval=request.get("retrieval"))
+        web_snippets = []
+        if plan["search"]:
+            payload = search_and_fetch(
+                plan["query"] or prompt,
+                fake_mode=self.fake_mode,
+                fetch_pages=bool(plan.get("fetch")),
+            )
+            search_status = payload.get("status")
+            if search_status == "search_unavailable":
+                web_snippets = []
+            else:
+                for item in payload.get("results") or ():
+                    item = dict(item)
+                    item["excerpt"] = neutralize_untrusted(item.get("excerpt") or "")
+                    sources.append(item)
+                web_snippets = web_results_to_snippets({"results": sources})
+                for snippet in web_snippets:
+                    snippet["text"] = delimit_evidence(
+                        snippet.get("url"), snippet.get("retrieved_at"), snippet.get("text")
+                    )
+        combined = list(local) + web_snippets
+        return combined, sources, search_status, plan
 
     def _maybe_summarize(self, req):
         history = req["messages"]
@@ -239,6 +314,18 @@ class Runtime:
         return req, prefix, context
 
     def complete(self, request):
+        if self.model_one_mode and isinstance(request, dict):
+            prompt, _history = self._history_and_prompt(request)
+            refusal = inspect_user_text(prompt)
+            if refusal:
+                usage = {
+                    "prompt_tokens": count_tokens(prompt),
+                    "completion_tokens": count_tokens(refusal),
+                    "cached_tokens": 0,
+                    "retrieval_tokens": 0,
+                    "compression_ratio": 1.0,
+                }
+                return RuntimeResult(refusal, usage, "guard", False, None)
         req, prefix, context = self.assemble(request)
         cached = self.caches.response.get(
             req, req["model"], req["adapter"], context.prompt
@@ -310,14 +397,37 @@ class Runtime:
         self.caches.response.set(
             req, req["model"], req["adapter"], context.prompt, stored
         )
+        text = generated["text"]
+        if self.model_one_mode:
+            text = self._finalize_model_one_text(text, req)
+            usage["completion_tokens"] = count_tokens(text)
         return RuntimeResult(
-            generated["text"],
+            text,
             usage,
             generated.get("route"),
             False,
             context,
             fallback_used=bool(generated.get("fallback_used")),
         )
+
+    def _finalize_model_one_text(self, text, req):
+        if req.get("search_status") == "search_unavailable" and (req.get("plan") or {}).get("search"):
+            return (
+                "I don't know. Web search is unavailable, so I cannot confirm a current answer "
+                "from retrieved sources."
+            )
+        sources = req.get("sources") or []
+        if not sources:
+            return text
+        citations = []
+        for item in sources:
+            url = item.get("url") or ""
+            retrieved_at = item.get("retrieved_at") or ""
+            if url:
+                citations.append(f"{url} (retrieved {retrieved_at})")
+        if not citations:
+            return text
+        return text.rstrip() + " Sources: " + "; ".join(citations) + "."
 
     def stream(self, request):
         """Internal streaming generator used by unit tests."""
@@ -331,13 +441,31 @@ class Runtime:
         model = "primary"
         if isinstance(request, dict) and request.get("model"):
             model = str(request.get("model"))
+        search_on = False
+        if self.model_one_mode and isinstance(request, dict):
+            record = resolve_model_id(model, self.catalog)
+            model = record["id"]
+            prompt, _history = self._history_and_prompt(request)
+            plan = plan_query(prompt, retrieval=request.get("retrieval"))
+            search_on = bool(plan.get("search"))
+            retrieval_on = retrieval_on or search_on
         from .sse import start_event, tool_status_event
 
         yield start_event(request_id, message_id, "assistant", model)
         if retrieval_on:
             self.last_tool_events.append({"name": "retrieval", "state": "started"})
             yield tool_status_event("retrieval", "started")
+        if search_on:
+            self.last_tool_events.append({"name": "web_search", "state": "started"})
+            yield tool_status_event("web_search", "started")
+            self.last_tool_events.append({"name": "web_fetch", "state": "started"})
+            yield tool_status_event("web_fetch", "started")
         result = self.complete(request)
+        if search_on:
+            self.last_tool_events.append({"name": "web_fetch", "state": "completed"})
+            yield tool_status_event("web_fetch", "completed")
+            self.last_tool_events.append({"name": "web_search", "state": "completed"})
+            yield tool_status_event("web_search", "completed")
         if retrieval_on:
             self.last_tool_events.append({"name": "retrieval", "state": "completed"})
             yield tool_status_event("retrieval", "completed")
