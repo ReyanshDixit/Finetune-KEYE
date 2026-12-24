@@ -63,12 +63,12 @@ Audit the resolved dependency versions before using the environment. Do not
 substitute an unreviewed floating version or enable a paid fallback if the GPU
 is unavailable. GPU compatibility has not yet been executed end to end.
 
-The dataset builder outputs the following local directory. First integrity-check
+Use the reviewed dataset version described by the [pre-training audit](PRETRAINING_AUDIT_2026_12_24.md), not the older GPU bundle or screened-only snapshot. First integrity-check
 and tokenize the training and validation set without downloading model weights
 (tokenizer-only mode works on CPU):
 
 ```bash
-DATA=.cache/datasets/production-multilingual
+DATA=.cache/datasets/production-editorial-oasst2-reviewed-v1
 python src/train_qwen3_4b.py check-data --data "$DATA"
 python src/train_qwen3_4b.py check-tokenizer --data "$DATA" --max-length 1024
 ```

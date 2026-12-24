@@ -47,6 +47,7 @@ Read-only audit of the VS Code project checkout and its remote first:
 | Skydive editorial base | 25,009 | 80 | 693 | 693 |
 | Verified editorial plus previous OASST1 | 25,229 | 300 | 736 | 737 |
 | OASST2 label-filtered candidate (exploratory) | 25,289 | 360 | 753 | 756 |
+| OASST2 reviewed training candidate | 25,248 | 319 | 753 | 756 |
 
 The append-only reconciliation adds all 13 reviewed editorial records to the
 former expanded training set; both evaluation files remain byte identical.
@@ -95,6 +96,31 @@ thresholds alone cannot certify the dataset. Do not train the exploratory
 snapshot as if it were a gold dataset. Review and exclude poor paths while
 preserving the existing evaluation splits; evaluate any later model
 separately.
+
+A further pass inspected all 60 newly screened training paths. It retained
+only 19 conservative examples (40 supervised assistant answers before
+tokenization) across eight language labels; 41 were rejected, including
+unsupported or dated facts, wrong code, style problems and unclear answers.
+The original train prefix and all previous evaluation rows are preserved;
+newly added exploratory validation and holdout paths remain separated. The
+reviewed snapshot has 25,248 train records including 319 multi-turn, 753
+validation and 756 holdout, each with 71 language labels. It still covers
+34 multi-turn train language labels. Independent `check-data` passed and
+all three original expanded split byte prefixes were verified.
+
+Final reviewed data hashes:
+
+| File | SHA-256 |
+| --- | --- |
+| Train | `81fa245ad394c01b38a475137b866e543e635dc52e0dc113260a2c2043f036f3` |
+| Validation | `20004f65d76b984f9303c1d6c62768f9087d5bd6ab0d0f7547eeef39a06ca037` |
+| Holdout | `f407d251346be4978070fcbc8b04f9cffd6719ab3507412be29da9ff4431b9ce` |
+| Manifest | `5f7f7ea31645657fb64dd6c1741ab04a3d476f0bf1800f53366d4dfd3c28ec51` |
+
+This review addresses the 60 new paths only, not a native-language review
+of the entire previous 25,229-row corpus. The new evaluation references
+have not been certified as gold, and independent fixed dialogue evaluations
+remain the primary quality gate.
 
 ### Pilot sampler baseline
 
