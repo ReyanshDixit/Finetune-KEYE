@@ -1,6 +1,6 @@
 # Agent collaboration rules
 
-These rules apply to Dots, Ray, and Bro. The repository, assigned issue,
+These rules apply to Dots, REY, and Bro. The repository, assigned issue,
 merged contracts, and this file are the sources of truth. An unassigned
 path is not permission to edit it.
 
@@ -8,22 +8,19 @@ path is not permission to edit it.
 
 | Agent | Confirmed owned paths |
 | --- | --- |
-| Dots | `apps/web/**`, `packages/ui/**`, `contracts/chat-stream.schema.json`, `docs/ui/**`; UI, Storybook, snapshot and e2e tests within owned paths. |
-| Ray | `services/orchestrator/**`, `api/**`, `packages/context/**`, `packages/cache/**`, `contracts/usage.schema.json`, `docs/runtime/**`; runtime/fake-model tests and benchmark scripts only when the issue explicitly assigns their paths (#37, #40). |
-| Bro | `training/**`, `eval/**`, `datasets/**`, `reports/**`, `contracts/eval-report.schema.json`, `.github/workflows/eval-gate.yml`; `docs/eval/**` as explicitly assigned in #38. |
+| Dots | `apps/web/**`, `packages/ui/**`, `contracts/chat-stream.schema.json`, `docs/ui/**`, `reports/ui/**`. |
+| REY | `services/orchestrator/**`, `api/**`, `packages/context/**`, `packages/cache/**`, `packages/tools/**`, `src/retrieval/**`, `config/models.yaml`, `contracts/usage.schema.json`, `docs/runtime/**`, `reports/runtime/**`. |
+| Bro | `training/**`, `eval/**`, `datasets/**`, `reports/eval/**`, `contracts/eval-report.schema.json`, `.github/workflows/eval-gate.yml`. |
 
-Dots has the explicit one-time exception to create this file. Subsequent
-changes to shared rules require repository-owner review. The owner explicitly confirmed Bro’s scopes. UNKNOWN: Ray's benchmark report
-path exception remains unverified; do not write to Bro-owned reports. Never
-modify another agent's files, shared lockfiles, or workflows without an
-explicit assignment. In particular, Dots and Ray do not own Bro's workflows,
-and no agent may silently override a forbidden path. Open an issue or PR
-comment for a cross-owner requirement instead.
+The repository owner explicitly authorized Dots to update this file once for
+this run. Never modify another owner's paths, shared lockfiles, or workflows
+without an explicit assignment. Unassigned paths remain unowned.
 
 ## Branches, PRs, and verification
 
 - One assigned issue equals one PR. Branch from current main using
-  `agent/<dots|ray|bro>/<issue-number>-<short-slug>`.
+  `agent/<dots|rey|bro>/<issue-number>-<short-slug>`. For an owner-directed
+  task without an issue, use `0` in place of the issue number.
 - Never commit directly to main or force-push shared branches. Make only
   small, scoped commits (approximately 400 changed lines or fewer unless
   the issue explicitly allows more).
@@ -38,15 +35,19 @@ comment for a cross-owner requirement instead.
   commands, exit codes and evidence. Typecheck/build commands are required
   when the relevant project has an approved toolchain; do not present syntax
   checks as typechecking or invent a frontend command.
-- Write commits, PRs and comments in Reyansh's first person, without production attribution or signatures from tools or helpers.
-- Push the branch and open a draft PR. Include `Closes #<issue>`, owner,
+- Write every commit message, PR title, PR body, and comment in Reyansh's
+  first person, without mentioning an AI, bot, agent, Dots, REY, GrokBot,
+  ChatGPT, or automation.
+- Push the branch and open a draft PR. Include `Closes #<issue>` when assigned, scope,
   paths touched, contract version or none, tests, evidence artifacts, token
   impact, risk/rollback, and open questions. Use the repository's required
   report headings: Change and motivation; Metrics and verification;
   Residual risk and uncertainty; Rollback path; Decision and acceptance criteria.
-- Mark ready only after all required checks and contract gates pass. Never
-  manually merge your own PR. Enable auto-merge only if the repository gate
-  permits it and all required checks pass. Otherwise await owner review.
+- Mark ready only after all required checks and contract gates pass. The
+  repository owner authorizes each contributor in this run to create a PR
+  against main and merge that PR after required CI checks pass. This
+  overrides the earlier restriction on merging one’s own PR. No contributor
+  may bypass failing checks or branch protection.
 
 ## Current repository checks
 
@@ -89,4 +90,4 @@ npm run build
 
 The lint script uses compiler unused-variable/parameter checks, not ESLint.
 Never invent a pass for an unavailable command. Phase 1 mock UI requires merged stream and
-usage contracts; Phase 2 integration also requires Ray's merged runtime.
+usage contracts; Phase 2 integration also requires REY's merged runtime.

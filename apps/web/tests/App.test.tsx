@@ -12,7 +12,7 @@ function scenario(value: Scenario) { selected = value; }
 function renderMock() { selected = 'success'; return render(<App transport={createMockTransport(() => selected)} />); }
 
 it('shows accessible empty state, sends with focus, displays code and usage', async () => {
-  renderMock(); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy();
+  renderMock(); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy(); expect(screen.getByText('Model One · 0.1')).toBeTruthy();
   send('Explain code'); expect(document.activeElement).toBe(composer());
   await screen.findByText('Complete', {}, { timeout: 3000 }); expect(screen.getByText('12 input · 8 output')).toBeTruthy();
   const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
