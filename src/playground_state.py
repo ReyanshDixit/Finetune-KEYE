@@ -1,7 +1,7 @@
 """In-memory bounded conversation and explicit, local-only checkpoint selection."""
 import json
 from pathlib import Path
-MODES=("general","candidate","coding","multilingual-base","multilingual","auto")
+MODES=("general","candidate","coding","multilingual-base","multilingual","qwen3-4b","auto")
 FALLBACK="general"
 
 def choose_auto(path):
