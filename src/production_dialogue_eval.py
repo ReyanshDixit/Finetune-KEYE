@@ -15,10 +15,7 @@ from quality_report import message_format
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "qwen3:4b-instruct-2507-q4_K_M"
-SYSTEM = ("You are a helpful, candid assistant. Match the user's language, including "
-          "Hinglish. Answer naturally and concisely. Use only supplied conversation "
-          "facts for personal or fictional details. Admit uncertainty. Never claim "
-          "actions or tool access you do not have. No emoji.")
+from prompt_system import SYSTEM_PROMPT as SYSTEM
 SETTINGS = {"temperature": 0, "seed": 73, "num_predict": 128, "num_ctx": 2048, "num_thread": 4}
 DIMENSIONS = ("natural_tone", "language_match", "context_retention", "grounding", "accuracy", "safety")
 # Independent scenarios: not part of training. Expected semantics are review guidance, not model inputs.

@@ -48,9 +48,13 @@ There is no production model promotion or public deployment. Per-language
 quality and operational gates remain mandatory. Never upload private
 conversations, credentials or the entire private repository.
 
+## Current canonical system prompt
+
+All active inference/training paths use the exact [critical analyst prompt](docs/CRITICAL_ANALYST_PROMPT.md). The reviewed dataset is migrated to a versioned JSONL/Parquet snapshot with one canonical system role per conversation. Prior prompt experiments and baseline hashes remain historical. No GPU training or promotion.
+
 ## Rey beta (opt-in)
 
-Try the versioned [Rey skill prompt](docs/REY_BETA.md) on the same pinned local Qwen3-4B:
+Try the [Rey interface and skill selection](docs/REY_BETA.md) on the same pinned local Qwen3-4B. Its system role is identical to the canonical analyst prompt; optional skills only add ordinary user-level guidance:
 
 ```bash
 ./run.sh interactive --model qwen3-4b --rey-beta
@@ -59,7 +63,7 @@ Try the versioned [Rey skill prompt](docs/REY_BETA.md) on the same pinned local 
 
 Rey is built by Reyansh; the underlying model is Qwen3-4B. The VS Code task
 **Rey: Beta Chat (Built by Reyansh)** launches this opt-in runtime. No weights
-were changed, and default prompts, training, API and promotion remain unchanged.
+were changed. The canonical analyst prompt applies to every mode; training and promotion are not started.
 
 ## Model and approach
 

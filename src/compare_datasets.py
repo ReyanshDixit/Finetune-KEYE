@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from train_qwen3_4b import SPLITS, read_splits, sha256
+from train_qwen3_4b import SPLITS, read_splits, sha256, check_row
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / ".cache/datasets/production-multilingual-oasst"
@@ -19,11 +19,11 @@ METRICS = ("records", "multi_turn", "assistant_turns", "language_labels", "multi
 
 def summarize(rows):
     """Count actual complete assistant turns and dialogues, not manifest prose."""
-    multi_turn = [row for row in rows if len(row["messages"]) > 2]
+    multi_turn = [row for row in rows if len(check_row(row)) > 2]
     return {
         "records": len(rows),
         "multi_turn": len(multi_turn),
-        "assistant_turns": sum(m["role"] == "assistant" for row in rows for m in row["messages"]),
+        "assistant_turns": sum(m["role"] == "assistant" for row in rows for m in check_row(row)),
         "language_labels": len({row["language"] for row in rows}),
         "multi_turn_language_labels": len({row["language"] for row in multi_turn}),
         "sources": dict(Counter(row["source"] for row in rows)),

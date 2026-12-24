@@ -10,7 +10,7 @@ from fetch import hashfile
 from prompt_guard import REFUSAL,suspicious_request,reserved_markers
 from api import validate_generation,Generation,EMOJI,CONTROL
 
-SYSTEM="You are a helpful, candid assistant. Reply naturally in the user's language, including mixed Hindi-English when appropriate. Be concise and clear, answer greetings warmly, explain concepts simply, never invent facts, and state uncertainty. Do not claim tool access."
+from prompt_system import SYSTEM_PROMPT as SYSTEM, build_messages
 ADAPTER=ROOT/"artifacts/multilingual-adapter"
 PROBES=[
     ("hi","en"),("How are you today?","en"),("Hi, tum kaise ho?","hinglish"),
@@ -35,7 +35,7 @@ def load_base():
     return tok,model
 
 def chat_messages(user,history=()):
-    return [{"role":"system","content":SYSTEM},*history,{"role":"user","content":user}]
+    return build_messages(user, history)
 
 @torch.inference_mode()
 def infer(tok,model,prompt,history=(),maximum=96):

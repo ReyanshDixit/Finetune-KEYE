@@ -87,6 +87,11 @@ def check_row(row):
                                            for k in ("language", "category", "source", "group_id")):
         raise ValueError("Missing row metadata")
     messages = row.get("messages")
+    if isinstance(messages,list) and messages and isinstance(messages[0],dict) and messages[0].get("role")=="system":
+        from prompt_system import SYSTEM_PROMPT
+        if messages[0] != {"role":"system","content":SYSTEM_PROMPT}:
+            raise ValueError("Noncanonical system role")
+        messages = messages[1:]
     if not isinstance(messages, list) or not messages or len(messages) % 2:
         raise ValueError("Expected complete user/assistant pairs")
     for i, msg in enumerate(messages):
@@ -129,8 +134,26 @@ def read_splits(directory):
     return rows, hashes
 
 
+def require_current_system_snapshot(data, rows):
+    """Block stale prompt/data bundles before tokenization or GPU work."""
+    from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    migrated = manifest.get("system_prompt_migration", {})
+    expected = hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()
+    if migrated.get("version") != PROMPT_VERSION or migrated.get("system_prompt_sha256") != expected:
+        raise ValueError("Canonical system-prompt migration required")
+    for split in SPLITS:
+        if any(row["messages"][0] != {"role": "system", "content": SYSTEM_PROMPT} for row in rows[split]):
+            raise ValueError("Every sample must contain the canonical system role")
+    if migrated.get("records") != sum(len(rows[split]) for split in SPLITS):
+        raise ValueError("Migration record count mismatch")
+
+
 def encode(tok, row, system, maximum):
-    messages = [{"role": "system", "content": system}, *check_row(row)]
+    dialogue = check_row(row)
+    if row["messages"][0].get("role") == "system" and row["messages"][0]["content"] != system:
+        raise ValueError("Encoding system does not match migrated record")
+    messages = [{"role": "system", "content": system}, *dialogue]
     rendered = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
     # Validate the exact template instead of assuming arbitrary token offsets.
     # The pinned Instruct-2507 template has no thinking block or tool messages.
@@ -180,7 +203,7 @@ def imported_family(row):
             pinned = CURATED_OASST1_ROWS.get(row["group_id"])
             if pinned is not None:
                 digest = hashlib.sha256(json.dumps(
-                    row, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                    {**row, "messages":check_row(row)}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
                 ).encode("utf-8")).hexdigest()
                 if digest == pinned:
                     return None
@@ -190,7 +213,7 @@ def imported_family(row):
 
 def multi_turn(row):
     """An actual complete conversation with more than one user/assistant pair."""
-    return len(row["messages"]) > 2
+    return len(check_row(row)) > 2
 
 
 def select_training(accepted, maximum, seed):
@@ -385,6 +408,7 @@ def check_tokenizer(args):
     from prompt_system import SYSTEM_PROMPT
 
     rows, hashes = read_splits(args.data)
+    require_current_system_snapshot(args.data, rows)
     snapshot = Path(snapshot_download(BASE_ID, revision=REVISION, allow_patterns=list(TOKENIZER_FILES),
                                       cache_dir=args.cache, token=False, local_files_only=args.offline))
     model_hashes = verify_files(snapshot, TOKENIZER_FILES)
@@ -392,7 +416,7 @@ def check_tokenizer(args):
                                         use_fast=True)
     _, stats = preflight(tok, rows, SYSTEM_PROMPT, args.max_length, args.max_train_examples, args.seed)
     print(json.dumps({"preflight": stats, "data_sha256": hashes,
-                      "tokenizer_files_sha256": model_hashes}, ensure_ascii=False, indent=2))
+                      "tokenizer_files_sha256": model_hashes, "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()}, ensure_ascii=False, indent=2))
 
 
 def train(args):
@@ -414,6 +438,7 @@ def train(args):
     dtype = torch.bfloat16 if bf16 else torch.float16
     set_seed(args.seed)
     rows, hashes = read_splits(args.data)
+    require_current_system_snapshot(args.data, rows)
     cache = args.cache.resolve()
     snapshot = Path(snapshot_download(BASE_ID, revision=REVISION, allow_patterns=list(FILES),
                                       cache_dir=cache, token=False, local_files_only=args.offline))
@@ -532,7 +557,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path(".cache/qwen3-4b"))
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-length", type=int, default=1024)
+    parser.add_argument("--max-length", type=int, default=2048)
     parser.add_argument("--accumulate", type=int, default=16)
     parser.add_argument("--max-train-examples", type=int, default=2048,
                         help="Balanced pilot cap; 0 uses all accepted training rows")

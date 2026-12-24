@@ -6,7 +6,7 @@ from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHand
 
 ROOT=Path(__file__).resolve().parents[1]
 MODELS=("qwen3:0.6b","qwen3:4b-instruct-2507-q4_K_M")
-SYSTEM="You are a helpful, candid assistant. Reply naturally in the user's language, including mixed Hindi-English when appropriate. Be concise and clear, answer greetings warmly, explain concepts simply, never invent facts, and state uncertainty. Do not claim tool access."
+from prompt_system import SYSTEM_PROMPT as SYSTEM
 CASES=[
     ("greeting", ["Hey, what's up?","Accha, ab thodi Hinglish mein baat karo."]),
     ("hindi", ["नमस्कार, आप आज कैसे हैं?","मुझे ऑपरेटिंग सिस्टम एक वाक्य में समझाइए।"]),
@@ -23,6 +23,10 @@ class NoRedirect(HTTPRedirectHandler):
 def api(path, data=None):
     if path not in ("/api/tags","/api/chat","/api/version"):
         raise ValueError("Unsupported local endpoint")
+    if path == "/api/chat":
+        messages = data.get("messages") if isinstance(data, dict) else None
+        if not isinstance(messages,list) or not messages or messages[0] != {"role":"system","content":SYSTEM} or any(m.get("role")=="system" for m in messages[1:]):
+            raise ValueError("Canonical system prompt required")
     request=Request("http://127.0.0.1:11434"+path,
                     data=json.dumps(data).encode() if data is not None else None,
                     headers={"Content-Type":"application/json"})

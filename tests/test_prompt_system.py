@@ -32,7 +32,7 @@ class PromptSystemTests(unittest.TestCase):
         ]
         messages=build_messages("What is my project?",history)
         self.assertEqual(messages[0],{"role":"system","content":SYSTEM_PROMPT})
-        self.assertEqual(PROMPT_VERSION,"runtime-v1")
+        self.assertEqual(PROMPT_VERSION,"critical-analyst-v1")
         self.assertEqual(messages[1:-1],history)
         self.assertEqual(messages[-1]["role"],"user")
         messages[1]["content"]="changed"

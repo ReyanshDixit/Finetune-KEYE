@@ -10,7 +10,7 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from train_qwen3_4b import BASE_ID, REVISION, FILES, SPECIAL, read_splits, verify_files, sha256
+from train_qwen3_4b import check_row, BASE_ID, REVISION, FILES, SPECIAL, read_splits, verify_files, sha256
 
 
 def verify_adapter(run, training_report, data_hashes, prompt_hash):
@@ -128,7 +128,7 @@ def evaluate(args):
         history = [{"role": "system", "content": SYSTEM_PROMPT}]
         results = []
         blocked = False
-        for msg in row["messages"][::2]:
+        for msg in check_row(row)[::2]:
             if blocked:
                 results.append({"finish_reason": "prior_turn_failed", "answer": None})
                 continue
@@ -177,7 +177,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache", type=Path, default=Path(".cache/qwen3-4b"))
     parser.add_argument("--offline", action="store_true")
-    parser.add_argument("--context", type=int, default=1024)
+    parser.add_argument("--context", type=int, default=2048)
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--per-language", type=int, help="Optional smaller diagnostic, not full evaluation")
     args = parser.parse_args()
