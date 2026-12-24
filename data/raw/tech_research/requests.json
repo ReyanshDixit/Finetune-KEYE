@@ -1,0 +1,1103 @@
+[
+  {
+    "at": "2026-12-24T07:26:29.083327+00:00",
+    "detail": "HTTP 200",
+    "sha256": "c2507f03c34d4f5fe3621ce3802fd78fb6faa990c199969b29be2c33f89f93cf",
+    "status": "robots_checked",
+    "url": "https://export.arxiv.org/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:26:29.083455+00:00",
+    "detail": "robots.txt disallowed",
+    "status": "blocked",
+    "url": "https://export.arxiv.org/api/query"
+  },
+  {
+    "at": "2026-12-24T07:26:33.625671+00:00",
+    "detail": "HTTP 404",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": "robots_checked",
+    "url": "https://oaipmh.arxiv.org/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:26:41.569466+00:00",
+    "bytes": 4153021,
+    "detail": "HTTP 200",
+    "requested_url": "https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXiv&set=cs&from=2026-12-20&until=2026-12-24",
+    "sha256": "7dadad98cd10907c07ecfcff0b4ed662425a1e887df533c6bbe9eb99d4f9f485",
+    "status": "downloaded",
+    "url": "https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXiv&set=cs&from=2026-12-20&until=2026-12-24"
+  },
+  {
+    "at": "2026-12-24T07:26:48.972151+00:00",
+    "detail": "HTTP 200",
+    "sha256": "eda2bc852443f3f29d31eb04d37b26476654dc33b29256fb882819da23d189a5",
+    "status": "robots_checked",
+    "url": "https://arxiv.org/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:27:04.238725+00:00",
+    "bytes": 40520,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/abs/2612.31107",
+    "sha256": "3a3247fd37af76d59dffd151c4417bed16148bd151a693d213950aa8ebbd79f8",
+    "status": "downloaded",
+    "url": "https://arxiv.org/abs/2612.31107"
+  },
+  {
+    "at": "2026-12-24T07:27:19.183123+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://arxiv.org/html/2612.31107v1"
+  },
+  {
+    "at": "2026-12-24T07:27:19.183284+00:00",
+    "detail": "HTTP 404",
+    "status": "metadata_only",
+    "url": "https://arxiv.org/abs/2612.31107"
+  },
+  {
+    "at": "2026-12-24T07:27:36.977289+00:00",
+    "bytes": 41977,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/abs/2612.31092",
+    "sha256": "7b4b4b3eec0c06bad2d1f748e433921410779f738844f7815201c2180fc83881",
+    "status": "downloaded",
+    "url": "https://arxiv.org/abs/2612.31092"
+  },
+  {
+    "at": "2026-12-24T07:27:49.967793+00:00",
+    "bytes": 388592,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/html/2612.31092v1",
+    "sha256": "07c597ff0f01eefc1f2aed0c08f9a730a8df5efa14a095d28d0eef1e5b743f93",
+    "status": "downloaded",
+    "url": "https://arxiv.org/html/2612.31092v1"
+  },
+  {
+    "at": "2026-12-24T07:28:04.243167+00:00",
+    "bytes": 41750,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/abs/2612.31084",
+    "sha256": "fabf54f5ebb4dc1b7755081f60e7e25b812f29add6dd80f0a506c0980c4c4a21",
+    "status": "downloaded",
+    "url": "https://arxiv.org/abs/2612.31084"
+  },
+  {
+    "at": "2026-12-24T07:28:19.440861+00:00",
+    "bytes": 504867,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/html/2612.31084v1",
+    "sha256": "9c4afbb5695f03586a5b2733f550ca65ee1d6b446215a13d5415f6436385b2da",
+    "status": "downloaded",
+    "url": "https://arxiv.org/html/2612.31084v1"
+  },
+  {
+    "at": "2026-12-24T07:28:34.201534+00:00",
+    "bytes": 42120,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/abs/2612.31082",
+    "sha256": "76d9f02434b980c56966afcf9d6ce490b798fa005461c3c6b00e528e0466d37d",
+    "status": "downloaded",
+    "url": "https://arxiv.org/abs/2612.31082"
+  },
+  {
+    "at": "2026-12-24T07:28:49.216839+00:00",
+    "bytes": 127060,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/html/2612.31082v1",
+    "sha256": "c667ec0f45cb87160a71177416dc19883caaed06d56a22c4df0cdfb4a0f8f478",
+    "status": "downloaded",
+    "url": "https://arxiv.org/html/2612.31082v1"
+  },
+  {
+    "at": "2026-12-24T07:28:49.257239+00:00",
+    "detail": "Contact/credential-like text",
+    "status": "metadata_only",
+    "url": "https://arxiv.org/html/2612.31082v1"
+  },
+  {
+    "at": "2026-12-24T07:29:04.207623+00:00",
+    "bytes": 43468,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/abs/2612.31081",
+    "sha256": "9f6531b92fabb408af2a162d714022cc4131f08b254334f9a99efc02db35a594",
+    "status": "downloaded",
+    "url": "https://arxiv.org/abs/2612.31081"
+  },
+  {
+    "at": "2026-12-24T07:29:19.264766+00:00",
+    "bytes": 265087,
+    "detail": "HTTP 200",
+    "requested_url": "https://arxiv.org/html/2612.31081v1",
+    "sha256": "b002f6224d70d56066b4b00a0b08861b3bc7649f5c70889e65226eeee32b9543",
+    "status": "downloaded",
+    "url": "https://arxiv.org/html/2612.31081v1"
+  },
+  {
+    "at": "2026-12-24T07:29:25.973785+00:00",
+    "detail": "HTTP 404",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": "robots_checked",
+    "url": "https://api.semanticscholar.org/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:29:39.002749+00:00",
+    "detail": "ReadTimeout",
+    "status": "blocked",
+    "url": "https://api.semanticscholar.org/graph/v1/paper/search?query=large+language+model+fine-tuning+architecture&limit=30&year=2025-2026&fields=paperId%2Ctitle%2Cyear%2Curl%2CexternalIds%2CopenAccessPdf"
+  },
+  {
+    "at": "2026-12-24T07:29:39.005498+00:00",
+    "detail": "Network failure",
+    "status": "blocked",
+    "url": "https://api.semanticscholar.org/graph/v1/paper/search?query=large+language+model+fine-tuning+architecture&limit=30&year=2025-2026&fields=paperId%2Ctitle%2Cyear%2Curl%2CexternalIds%2CopenAccessPdf"
+  },
+  {
+    "at": "2026-12-24T07:29:51.021385+00:00",
+    "detail": "ReadTimeout",
+    "status": "blocked",
+    "url": "https://api.github.com/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:29:51.022419+00:00",
+    "detail": "Robots retrieval failed",
+    "status": "blocked",
+    "url": "https://api.github.com/repos/huggingface/transformers"
+  },
+  {
+    "at": "2026-12-24T07:30:03.584104+00:00",
+    "detail": "HTTP 404",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": "robots_checked",
+    "url": "https://api.github.com/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:30:08.835815+00:00",
+    "bytes": 6391,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/peft",
+    "sha256": "7131e4f5284e8fc42d7153a4d586cfca87a77f0ed4923306f13fca1f9c471d72",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/peft"
+  },
+  {
+    "at": "2026-12-24T07:30:09.343383+00:00",
+    "bytes": 7524,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/peft/commits/main",
+    "sha256": "a58ed1888b55efe0b39cec894e299bcc2e5aaf1308b39da781fa78165f548121",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/peft/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:30:10.640127+00:00",
+    "bytes": 16733,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/peft/license?ref=ffbece50fa9bb146853a28e92e5cc4cb9f4a31af",
+    "sha256": "a7f0277158dfdbf809efcd8f89d7fefa93a6189467aabd39a09a96e79692d71a",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/peft/license?ref=ffbece50fa9bb146853a28e92e5cc4cb9f4a31af"
+  },
+  {
+    "at": "2026-12-24T07:30:13.133449+00:00",
+    "detail": "HTTP 404",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": "robots_checked",
+    "url": "https://raw.githubusercontent.com/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:30:16.595998+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:30:16.819055+00:00",
+    "detail": "HTTP 200",
+    "sha256": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+    "status": "robots_checked",
+    "url": "https://api.openalex.org/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:30:19.197736+00:00",
+    "bytes": 12250,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/README.md",
+    "sha256": "bded606f05727a975a03625a7b0b561be8b048ffacafd78874e80242d981f2d2",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:19.198173+00:00",
+    "detail": "Document-specific rights require review",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:19.311823+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:30:19.311890+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:30:19.457287+00:00",
+    "bytes": 46155,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.openalex.org/works?search=large+language+model+fine+tuning&filter=from_publication_date%3A2025-01-01%2Cto_publication_date%3A2026-12-24%2Cis_oa%3Atrue&sort=publication_date%3Adesc&per-page=30&select=id%2Cdisplay_name%2Cdoi%2Cpublication_date%2Ctype%2Copen_access%2Cbest_oa_location",
+    "sha256": "c87f8368f6076ec714448307a53ecba357b14c4649c47acf8766bde3f276d202",
+    "status": "downloaded",
+    "url": "https://api.openalex.org/works?search=large+language+model+fine+tuning&filter=from_publication_date%3A2025-01-01%2Cto_publication_date%3A2026-12-24%2Cis_oa%3Atrue&sort=publication_date%3Adesc&per-page=30&select=id%2Cdisplay_name%2Cdoi%2Cpublication_date%2Ctype%2Copen_access%2Cbest_oa_location"
+  },
+  {
+    "at": "2026-12-24T07:30:22.753549+00:00",
+    "bytes": 20889,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/quantization.md",
+    "sha256": "5f4c16333ae5b211608938cef5280b9241211abf7be63cf8c4bc4212a03d5814",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/quantization.md"
+  },
+  {
+    "at": "2026-12-24T07:30:22.753762+00:00",
+    "detail": "Document-specific rights require review",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/quantization.md"
+  },
+  {
+    "at": "2026-12-24T07:30:22.871138+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/conceptual_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:30:22.871203+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/conceptual_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:30:26.175648+00:00",
+    "bytes": 76493,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md",
+    "sha256": "fd7c90bd33f77bc331cb0ee3fc1a7bbf70e1a6da20c0a4b7a577ded834735c14",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:30:26.176047+00:00",
+    "detail": "Document-specific rights require review",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:30:26.354112+00:00",
+    "bytes": 13951,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/checkpoint.md",
+    "sha256": "9fff92a556da5c5ae28eaa2e3f645a89d7b9382986c1b043a8f6ceacb286d6c2",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/checkpoint.md"
+  },
+  {
+    "at": "2026-12-24T07:30:26.354250+00:00",
+    "detail": "Document-specific rights require review",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/checkpoint.md"
+  },
+  {
+    "at": "2026-12-24T07:30:27.123161+00:00",
+    "bytes": 11697,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/trl",
+    "sha256": "1322d12608f43c6e95e78680b1aa26ad02751763bf67964339bd7d0b0dc36ca9",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/trl"
+  },
+  {
+    "at": "2026-12-24T07:30:27.862601+00:00",
+    "bytes": 7894,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/trl/commits/main",
+    "sha256": "7536916f829a95d3539d77cd180386c2a5a67a947f99d0e1e89291cf54dd2bc8",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/trl/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:30:28.963998+00:00",
+    "bytes": 16722,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/trl/license?ref=70c6715707239199309eb3d2c867541e1a524bf1",
+    "sha256": "db653e90bd16637f5ecb3bc44054b41a9ec0780761e49b78c5a558ae76db8047",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/trl/license?ref=70c6715707239199309eb3d2c867541e1a524bf1"
+  },
+  {
+    "at": "2026-12-24T07:30:29.126583+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:30:32.405051+00:00",
+    "bytes": 10013,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/README.md",
+    "sha256": "a8c0f79fc0c8449c58a8437d08e6a6545e3e80fac7138962c953e24865bc9a38",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:32.565147+00:00",
+    "bytes": 17748,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/sft_trainer.md",
+    "sha256": "6252afa9b0c370f1b6d61d8dabcbeac2a77bc87556af76e78a1e235db4cbd4ce",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/sft_trainer.md"
+  },
+  {
+    "at": "2026-12-24T07:30:33.602981+00:00",
+    "bytes": 20178,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/dpo_trainer.md",
+    "sha256": "6c97b5660d0e0727d35af547e302dc9b86d60b19910879e1dd2099dedb92b9f0",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/dpo_trainer.md"
+  },
+  {
+    "at": "2026-12-24T07:30:34.561570+00:00",
+    "bytes": 64473,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/grpo_trainer.md",
+    "sha256": "2311d78d16f2290550ebabab12a78284039f268564b24192f930f8e97a4a80d0",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/grpo_trainer.md"
+  },
+  {
+    "at": "2026-12-24T07:30:35.650850+00:00",
+    "bytes": 36314,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/dataset_formats.md",
+    "sha256": "5035e3cb38c43a5e3aa2926cefc229ca0f66d833d9b478e1b8973fbaec502ebd",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/dataset_formats.md"
+  },
+  {
+    "at": "2026-12-24T07:30:36.252136+00:00",
+    "bytes": 6215,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/pytorch/pytorch",
+    "sha256": "47c9a924cc884a8a9656caaf82bd6abd20d8a6c8bdeacd88d054870f390cfa39",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/pytorch/pytorch"
+  },
+  {
+    "at": "2026-12-24T07:30:36.252256+00:00",
+    "detail": "Repository license not permissive/verified",
+    "status": "blocked",
+    "url": "https://api.github.com/repos/pytorch/pytorch"
+  },
+  {
+    "at": "2026-12-24T07:30:37.375228+00:00",
+    "bytes": 6497,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/vllm-project/vllm",
+    "sha256": "10243f7c58a8303e8dfeb8110590fc773a83f82bd27349d8cd7f4965bcbe1f07",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/vllm-project/vllm"
+  },
+  {
+    "at": "2026-12-24T07:30:38.271968+00:00",
+    "bytes": 8377,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/vllm-project/vllm/commits/main",
+    "sha256": "798b138affa8bd1f94a63d97d4d1c276982e0362ee1a54529277514f702b32c7",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/vllm-project/vllm/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:30:39.210831+00:00",
+    "bytes": 16740,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/vllm-project/vllm/license?ref=76789fe9b6193ef4d24b2fbe0c941066d6548b11",
+    "sha256": "1a3253ec51c93a5f6a3eb830b4dd22bcba553ad051cb21c74a6172cd68b7df9f",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/vllm-project/vllm/license?ref=76789fe9b6193ef4d24b2fbe0c941066d6548b11"
+  },
+  {
+    "at": "2026-12-24T07:30:39.336383+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:30:42.721568+00:00",
+    "bytes": 5792,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/README.md",
+    "sha256": "ba4998a8520051250ec81c60187203745e6bc0b9c197af6e1b6a73143f5e575e",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:42.877496+00:00",
+    "bytes": 17025,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/arch_overview.md",
+    "sha256": "7a1def9175cfcbca9801e36ea431d54184ec3dd39b70961dafc307d8d8f36035",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/arch_overview.md"
+  },
+  {
+    "at": "2026-12-24T07:30:43.881487+00:00",
+    "bytes": 21272,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/paged_attention.md",
+    "sha256": "d3a77c4330c2fad5bdf7473df5f3fa0ca80def299d2f06f6a0a0750daef40fba",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/paged_attention.md"
+  },
+  {
+    "at": "2026-12-24T07:30:44.876085+00:00",
+    "bytes": 13916,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/prefix_caching.md",
+    "sha256": "67ee4e2b7bc23d40e9b366e4a9053ae4ecd0925ddef51f412ac5c16b9dc83a61",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/prefix_caching.md"
+  },
+  {
+    "at": "2026-12-24T07:30:45.840025+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/automatic_prefix_caching.md"
+  },
+  {
+    "at": "2026-12-24T07:30:45.840115+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/vllm-project/vllm/76789fe9b6193ef4d24b2fbe0c941066d6548b11/docs/design/automatic_prefix_caching.md"
+  },
+  {
+    "at": "2026-12-24T07:30:46.387605+00:00",
+    "bytes": 6187,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/ggml-org/llama.cpp",
+    "sha256": "a5a35128018de6bf146c7f05d3a44e596e536925e1b56159bf0d3757564b046b",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/ggml-org/llama.cpp"
+  },
+  {
+    "at": "2026-12-24T07:30:47.353240+00:00",
+    "bytes": 21473,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/ggml-org/llama.cpp/commits/master",
+    "sha256": "6af880aefa94eb6c3edc1a351a9d1838b7cbcc0d90c3f1e8a0b826da5c031429",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/ggml-org/llama.cpp/commits/master"
+  },
+  {
+    "at": "2026-12-24T07:30:48.368558+00:00",
+    "bytes": 2556,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/ggml-org/llama.cpp/license?ref=d5805a310531ead22814f7be4c148252bb0bcb4b",
+    "sha256": "5bb99fa9eb1cee270928665ca2128d30efdbe6600ad5e60f206fb74577dc01e3",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/ggml-org/llama.cpp/license?ref=d5805a310531ead22814f7be4c148252bb0bcb4b"
+  },
+  {
+    "at": "2026-12-24T07:30:51.196498+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:30:53.591498+00:00",
+    "bytes": 7221,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/README.md",
+    "sha256": "be153ae2e59848f7b4c8a61c5756bfb66900a1a397999ea20c4a3a1f815a39ff",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:53.783698+00:00",
+    "bytes": 48218,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/docs/build.md",
+    "sha256": "6ca703f81d4fbb3ce7eaf475fc3581307c32b44f1f2c72ec26d52d7b686e28cb",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/docs/build.md"
+  },
+  {
+    "at": "2026-12-24T07:30:54.773971+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/docs/backend/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:54.774065+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/docs/backend/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:58.448037+00:00",
+    "bytes": 164558,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/tools/server/README.md",
+    "sha256": "7e04c5582441be73a586bd9d7bc52b03b48f336009297402fec5b10a5553462f",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/tools/server/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:59.163190+00:00",
+    "bytes": 17141,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/tools/quantize/README.md",
+    "sha256": "4f84f75ce7fb75f639e8c82bcc4ad85a6ebd6f1167b7c188392376d9d2decaa0",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/tools/quantize/README.md"
+  },
+  {
+    "at": "2026-12-24T07:30:59.724670+00:00",
+    "bytes": 6533,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/sgl-project/sglang",
+    "sha256": "6909a73ecd92e6a9d6dd223d8c7f6f1c6f122cb050d004239c2db92821d3a700",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/sgl-project/sglang"
+  },
+  {
+    "at": "2026-12-24T07:31:00.678809+00:00",
+    "bytes": 27359,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/sgl-project/sglang/commits/main",
+    "sha256": "7afcd128a35c5b90cc5b5216506677ed08b3311eb010f390fdb1246083eff3ed",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/sgl-project/sglang/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:31:01.724224+00:00",
+    "bytes": 16731,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/sgl-project/sglang/license?ref=fe7e78dd898d5c7e98872328febe21174cc64734",
+    "sha256": "f352d37683b9a9e64aa12efce114534248c5be30d36b5feeff7511d52646399e",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/sgl-project/sglang/license?ref=fe7e78dd898d5c7e98872328febe21174cc64734"
+  },
+  {
+    "at": "2026-12-24T07:31:01.847230+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:31:06.109099+00:00",
+    "bytes": 9609,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/README.md",
+    "sha256": "fcb1b27deb3285449cd8100719a719b91231906182d02c2680c0ae856e68ded2",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:06.239280+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/docs/advanced_features/structured_outputs.md"
+  },
+  {
+    "at": "2026-12-24T07:31:06.239825+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/docs/advanced_features/structured_outputs.md"
+  },
+  {
+    "at": "2026-12-24T07:31:09.712125+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/docs/advanced_features/attention_backend.md"
+  },
+  {
+    "at": "2026-12-24T07:31:09.712194+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/sgl-project/sglang/fe7e78dd898d5c7e98872328febe21174cc64734/docs/advanced_features/attention_backend.md"
+  },
+  {
+    "at": "2026-12-24T07:31:10.250718+00:00",
+    "bytes": 6428,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/openai/openai-cookbook",
+    "sha256": "49c822d00a7a7eca7e7e745f8f6fde7d337e6e7b3c8189e162cca7376107b211",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/openai/openai-cookbook"
+  },
+  {
+    "at": "2026-12-24T07:31:11.446601+00:00",
+    "bytes": 81731,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/openai/openai-cookbook/commits/main",
+    "sha256": "400e433f96d36342c02c2080194b89b2758bafbdb09596b96f322f3c177b2d93",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/openai/openai-cookbook/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:31:12.285324+00:00",
+    "bytes": 2564,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/openai/openai-cookbook/license?ref=17ace9c7dbc7e26379fd22e6851609635c618ec4",
+    "sha256": "4300570433a7bfe2c0080a64de6a3b89528c39606e58dd431b43e18c70703811",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/openai/openai-cookbook/license?ref=17ace9c7dbc7e26379fd22e6851609635c618ec4"
+  },
+  {
+    "at": "2026-12-24T07:31:16.370622+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:31:19.170703+00:00",
+    "bytes": 1757,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/README.md",
+    "sha256": "5eedb59be56dcec3edda5cfc024d9e8c46a49b397e84e96c66512dbb7f80190e",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:19.314441+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/articles/techniques_to_improve_reliability.md"
+  },
+  {
+    "at": "2026-12-24T07:31:19.314510+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/articles/techniques_to_improve_reliability.md"
+  },
+  {
+    "at": "2026-12-24T07:31:22.601907+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/articles/how_to_work_with_large_language_models.md"
+  },
+  {
+    "at": "2026-12-24T07:31:22.601974+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/articles/how_to_work_with_large_language_models.md"
+  },
+  {
+    "at": "2026-12-24T07:31:25.485637+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/articles/how_to_format_inputs_to_ChatGPT_models.md"
+  },
+  {
+    "at": "2026-12-24T07:31:25.486155+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/openai/openai-cookbook/17ace9c7dbc7e26379fd22e6851609635c618ec4/articles/how_to_format_inputs_to_ChatGPT_models.md"
+  },
+  {
+    "at": "2026-12-24T07:31:26.029288+00:00",
+    "bytes": 7126,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/anthropics/claude-cookbooks",
+    "sha256": "08a4510a798d0eb70adfa05d4316e0f74d7e40e73045afe7b6bc4c8da147ca47",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/anthropics/claude-cookbooks"
+  },
+  {
+    "at": "2026-12-24T07:31:27.019865+00:00",
+    "bytes": 16990,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/anthropics/claude-cookbooks/commits/main",
+    "sha256": "e2792693d6d62c0d8f954198d8bfcaaac178deb4e8f7f9259b48d00f53332a1e",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/anthropics/claude-cookbooks/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:31:28.024226+00:00",
+    "bytes": 2599,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/anthropics/claude-cookbooks/license?ref=6456e20168a6041444f863c702f8b742497b27a1",
+    "sha256": "cccf33ad86bd96095cf8057388fc03f36c242535559d5550208c011494846370",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/anthropics/claude-cookbooks/license?ref=6456e20168a6041444f863c702f8b742497b27a1"
+  },
+  {
+    "at": "2026-12-24T07:31:32.019000+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:31:38.862596+00:00",
+    "bytes": 6250,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/README.md",
+    "sha256": "c163defae6a7d7d92b24d79f2817fdcf03c95a954d98305f28cd9dca87617bb0",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:39.020090+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/tool_use/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:39.020216+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/tool_use/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:42.820628+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/retrieval_augmented_generation/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:42.822763+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-cookbooks/6456e20168a6041444f863c702f8b742497b27a1/retrieval_augmented_generation/README.md"
+  },
+  {
+    "at": "2026-12-24T07:31:43.432998+00:00",
+    "bytes": 6123,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/blog",
+    "sha256": "f7364bb5e5d6ded26cc3ff06ec33b09c8a9ada5bc7bded294a382575f3b8f7ac",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/blog"
+  },
+  {
+    "at": "2026-12-24T07:31:43.433162+00:00",
+    "detail": "No verified public repository-wide license",
+    "status": "blocked",
+    "url": "https://api.github.com/repos/huggingface/blog"
+  },
+  {
+    "at": "2026-12-24T07:32:18.048611+00:00",
+    "detail": "HTTP 404",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": "robots_checked",
+    "url": "https://api.github.com/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:32:22.571074+00:00",
+    "bytes": 7734,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/transformers",
+    "sha256": "913773abba19f7d8ed256401d2ccf17af4f2025219d61ce12d3545f53bfa04f2",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/transformers"
+  },
+  {
+    "at": "2026-12-24T07:32:23.105747+00:00",
+    "bytes": 10342,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/transformers/commits/main",
+    "sha256": "8eb66493c6838310047879450beb90174596afb210e94b529b92ca8ac3718a41",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/transformers/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:32:24.256202+00:00",
+    "bytes": 16871,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/transformers/license?ref=c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70",
+    "sha256": "259edabeab6c83a390e305badd56cdbac62a727d8a789fd097f748b5f0f0ee4f",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/transformers/license?ref=c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70"
+  },
+  {
+    "at": "2026-12-24T07:32:26.143719+00:00",
+    "detail": "HTTP 404",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "status": "robots_checked",
+    "url": "https://raw.githubusercontent.com/robots.txt"
+  },
+  {
+    "at": "2026-12-24T07:32:32.514537+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:32:37.481202+00:00",
+    "bytes": 12937,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/README.md",
+    "sha256": "79d656bac5a82cca071d525fa18e807ecd0f1211e4c9fca539eda18848999e81",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/README.md"
+  },
+  {
+    "at": "2026-12-24T07:32:37.666589+00:00",
+    "bytes": 15675,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/llm_tutorial.md",
+    "sha256": "eff6d8e41b8fe3256fd19d8c30e3c6202fbd1942d0061305e80c7723c7284881",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/llm_tutorial.md"
+  },
+  {
+    "at": "2026-12-24T07:32:38.643600+00:00",
+    "bytes": 1762,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/trainer.md",
+    "sha256": "e7c5368c1223c2b195321468fcd1ac64c5cda52a1e44d4adf854a6473b6c9ee0",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/trainer.md"
+  },
+  {
+    "at": "2026-12-24T07:32:39.749990+00:00",
+    "bytes": 8862,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/training.md",
+    "sha256": "1a12e1548b0a0d05db5ea7bf2c117e76addbd875948e57a261dbeeee41a6ff48",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/training.md"
+  },
+  {
+    "at": "2026-12-24T07:32:40.635462+00:00",
+    "bytes": 12305,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/chat_templating.md",
+    "sha256": "9fdbfc07eca7619d7fd7730cd758cb6620d1edfffb23d2cbd522e5967c01c4fa",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/chat_templating.md"
+  },
+  {
+    "at": "2026-12-24T07:32:41.644611+00:00",
+    "bytes": 25910,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/kv_cache.md",
+    "sha256": "74ac229a583cb4d991a3b4096a65de6811884389b2d0196f531fe59cf89d305f",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/kv_cache.md"
+  },
+  {
+    "at": "2026-12-24T07:32:42.639622+00:00",
+    "bytes": 14910,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/quantization/bitsandbytes.md",
+    "sha256": "e34fd6f1daa0c1ba3d75ba932352042434dcd54c4135e1a90635750410e76a1a",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/quantization/bitsandbytes.md"
+  },
+  {
+    "at": "2026-12-24T07:32:43.655427+00:00",
+    "bytes": 23260,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/attention_interface.md",
+    "sha256": "56f1da28ca8af511fb0c3529b9386b5efdf517eb4e3b187b8489a8887f89c4d0",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/attention_interface.md"
+  },
+  {
+    "at": "2026-12-24T07:32:44.633259+00:00",
+    "bytes": 3103,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/model_doc/qwen3.md",
+    "sha256": "8b555c3674847d1d393fc2332685664613b494465deea7e0c03116a2f43d563b",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/model_doc/qwen3.md"
+  },
+  {
+    "at": "2026-12-24T07:32:45.644942+00:00",
+    "bytes": 19697,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/generation_strategies.md",
+    "sha256": "cf819920c69ab4734988aa5f049f4922667ee109e7c2150467b149bfa05df15a",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/generation_strategies.md"
+  },
+  {
+    "at": "2026-12-24T07:32:46.631852+00:00",
+    "bytes": 10375,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/peft.md",
+    "sha256": "97144da5d061bcec33640c4c5b9c56672838569e65abf5903842a940091369f4",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/peft.md"
+  },
+  {
+    "at": "2026-12-24T07:32:47.182583+00:00",
+    "bytes": 6391,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/peft",
+    "sha256": "7131e4f5284e8fc42d7153a4d586cfca87a77f0ed4923306f13fca1f9c471d72",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/peft"
+  },
+  {
+    "at": "2026-12-24T07:32:48.182069+00:00",
+    "bytes": 7524,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/peft/commits/main",
+    "sha256": "a58ed1888b55efe0b39cec894e299bcc2e5aaf1308b39da781fa78165f548121",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/peft/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:32:49.197347+00:00",
+    "bytes": 16733,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/huggingface/peft/license?ref=ffbece50fa9bb146853a28e92e5cc4cb9f4a31af",
+    "sha256": "a7f0277158dfdbf809efcd8f89d7fefa93a6189467aabd39a09a96e79692d71a",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/huggingface/peft/license?ref=ffbece50fa9bb146853a28e92e5cc4cb9f4a31af"
+  },
+  {
+    "at": "2026-12-24T07:32:49.337062+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:32:52.463363+00:00",
+    "bytes": 12250,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/README.md",
+    "sha256": "bded606f05727a975a03625a7b0b561be8b048ffacafd78874e80242d981f2d2",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/README.md"
+  },
+  {
+    "at": "2026-12-24T07:32:52.576737+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:32:52.576828+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:32:56.074174+00:00",
+    "bytes": 20889,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/quantization.md",
+    "sha256": "5f4c16333ae5b211608938cef5280b9241211abf7be63cf8c4bc4212a03d5814",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/quantization.md"
+  },
+  {
+    "at": "2026-12-24T07:32:56.215512+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/conceptual_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:32:56.215576+00:00",
+    "detail": "HTTP 404",
+    "status": "skipped",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/conceptual_guides/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:33:00.249050+00:00",
+    "bytes": 76493,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md",
+    "sha256": "fd7c90bd33f77bc331cb0ee3fc1a7bbf70e1a6da20c0a4b7a577ded834735c14",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md"
+  },
+  {
+    "at": "2026-12-24T07:33:00.380983+00:00",
+    "bytes": 13951,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/checkpoint.md",
+    "sha256": "9fff92a556da5c5ae28eaa2e3f645a89d7b9382986c1b043a8f6ceacb286d6c2",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/checkpoint.md"
+  },
+  {
+    "at": "2026-12-24T07:33:00.930445+00:00",
+    "bytes": 6236,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/pytorch/tutorials",
+    "sha256": "56a09389a84837fb78f161e7f456de9f3d69cd3eb01fbae3f4c5af1c77196cb7",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/pytorch/tutorials"
+  },
+  {
+    "at": "2026-12-24T07:33:01.980180+00:00",
+    "bytes": 17777,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/pytorch/tutorials/commits/main",
+    "sha256": "6c1314a9fa80628275fc6c95d35b4ce68c11bf4a3957b143844abf3bfc09d7e2",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/pytorch/tutorials/commits/main"
+  },
+  {
+    "at": "2026-12-24T07:33:02.916162+00:00",
+    "bytes": 3224,
+    "detail": "HTTP 200",
+    "requested_url": "https://api.github.com/repos/pytorch/tutorials/license?ref=1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23",
+    "sha256": "b454bd9bb64db29cb3612edee6047d7361304f27d8543b5427bb07ff76a709f5",
+    "status": "downloaded",
+    "url": "https://api.github.com/repos/pytorch/tutorials/license?ref=1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23"
+  },
+  {
+    "at": "2026-12-24T07:33:03.071858+00:00",
+    "detail": "HTTP 404",
+    "status": "blocked",
+    "url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/NOTICE"
+  },
+  {
+    "at": "2026-12-24T07:33:06.668462+00:00",
+    "bytes": 4979,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/README.md",
+    "sha256": "6262b38af2d7c3a101ba4c60b6dc2cc1e8d3e2a2cd856326507ad652cfd0a464",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/README.md"
+  },
+  {
+    "at": "2026-12-24T07:33:06.837650+00:00",
+    "bytes": 4062,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/beginner_source/ddp_series_theory.rst",
+    "sha256": "87623755e48446b5061d4741c6f819ca130dc20af993c6c2fd4b14d4330547dd",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/beginner_source/ddp_series_theory.rst"
+  },
+  {
+    "at": "2026-12-24T07:33:07.821464+00:00",
+    "bytes": 22148,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/intermediate_source/FSDP_tutorial.rst",
+    "sha256": "a8338c0a5b6d5d60b05b2b778582fde06ad171e35944ce2c63298cdc8ec3d9bc",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/intermediate_source/FSDP_tutorial.rst"
+  },
+  {
+    "at": "2026-12-24T07:33:08.815963+00:00",
+    "bytes": 22029,
+    "detail": "HTTP 200",
+    "requested_url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/intermediate_source/TP_tutorial.rst",
+    "sha256": "0cae640912a960768c52b1ee92f35b7ec9b10ad02c2e91ba90c26779457ce36b",
+    "status": "downloaded",
+    "url": "https://raw.githubusercontent.com/pytorch/tutorials/1e1809dbe63b5d49531bbf1dd8e58b2876d2bc23/intermediate_source/TP_tutorial.rst"
+  }
+]

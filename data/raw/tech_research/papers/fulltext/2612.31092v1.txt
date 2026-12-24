@@ -1,0 +1,856 @@
+GO-KGC: A Family of Compact Open LLMs for Knowledge Graph Extraction from Text
+Abstract
+Extracting knowledge from text is central to building and maintaining knowledge graphs. This requires a number of steps ranging from relation extraction to entity linking. However, extraction is challenging in practice because: (1) existing methods can be difficult to use, and usually cover only part of the task, leaving out, for example entity typing or entity linking; (2) many models are tied to a fixed schema; and (3) using frontier LLMs, while flexible, has issues in terms of costs and privacy. To address these challenges, we present
+GO-KGC, a family of compact open knowledge extraction models and a corresponding pipeline for their usage. GO-KGC can run locally, requiring only 8 GB of memory for the smallest model variant. Importantly, GO-KGC performs the entire knowledge extraction task including entity linking. Additionally, GO-KGC can be used with any input ontology allowing it to be used in different domains. We release the fine-tuned models (8B, 14B, 32B parameters) both full-precision and quantized, the corresponding pipeline, and the GO-KGC dataset. The dataset is an enriched version of the OSKGC dataset containing 10,171 texts with 19,763 triples that are anchored to text along with curated entity links to DBpedia, Wikipedia, and Wikidata. The models reach state-of-the-art performance. For example, on multi-sentence documents, the 4-bit 8B model achieves 87.5 F1 on triple extraction beating the best performing frontier model, Gemini 4 Neon, by 4.9 points.
+Keywords:
+Knowledge extraction Knowledge graph construction Ontology Entity linking Provenance Small language models Dataset
+Resource type:
+Software (pipeline, apps); fine-tuned models; dataset
+License:
+Code Apache-2.0; models and dataset CC BY-NC-SA 4.0
+DOI:
+https://doi.org/10.5281/zenodo.24691470
+(dataset)
+URL:
+https://github.com/FinaPolat/GO-KGC
+(code)
+URL:
+https://huggingface.co/collections/indelab/go-kgc
+(models)
+1
+Introduction
+Knowledge extraction (KE) from text
+[
+8
+,
+24
+,
+32
+]
+, i.e. the task of finding the entities a text mentions, what they are and how they relate, is central to building and maintaining knowledge graphs (KGs)
+[
+40
+]
+. As an illustration, Figure
+1
+shows an example record from the GO-KGC dataset showing the input text and expected result after knowledge extraction.
+While the introduction of large language models (LLMs) has made KE far easier
+[
+28
+,
+29
+,
+42
+]
+, practitioners and researchers who want to perform KE still face a number of challenges. First,
+existing models and methods cover only part of the KE task.
+For example, REBEL
+[
+14
+]
+generates triples as text, without types or links to entities. Other examples include GenIE
+[
+15
+]
+and ReLiK
+[
+27
+]
+both of which do not generate types according to an supplied ontology. Building a KG, therefore, means chaining separate systems for extraction, typing and linking together increasing complexity. Second,
+task-specific methods lack flexibility.
+For example, extractors such as REBEL and GenIE are trained on fixed schemas (e.g. 220 Wikidata relations for REBEL, 857 for GenIE). Hence, performing KE for a new domain requires creating new training data and retraining models. This lack of flexibility means that users instead employ frontier models through prompting. Schemas can be be provided as part of the prompt and these models have solid out-of-the-box performance in zero and few shot settings
+[
+6
+,
+22
+,
+23
+,
+32
+,
+45
+]
+. However, the
+reliance on frontier LLMs
+can become costly both monetarily and efficiency-wise
+[
+44
+]
+. Furthermore, the use of frontier models can preclude contexts that require that documents remain on local infrastructure, e.g. in the legal or clinical domains. It is also worth noting that frontier LLMs do not achieve state-of-the-art results when compared to task-specific fine-tuned models
+[
+7
+]
+.
+To address these challenges, we present GO-KGC (Grounded, Ontology-based KG Construction), a compact family of open knowledge extraction models and an associated pipeline that allows users to perform the full KE task locally. This includes extracting against the types and relations of an input ontology and linking to existing KGs while maintaining the provenance of extractions using NIF 2.0
+[
+12
+]
+and PROV-O
+[
+17
+]
+. The resource’s contributions are as follows:
+1.
+Knowledge extraction models
+(Sect.
+5
+). We release models of 8B, 14B and 32B parameters, fine-tuned from Qwen3
+[
+34
+]
+. These are released in full precision and as quantized GGUF files. The models cover the full KE task. Each model detects the anchors for triples, types subjects and objects with the most specific class of an input ontology, extracts relations and literals, and links entity mentions to a knowledge base.
+2.
+A
+knowledge extraction pipeline
+that executes the whole task to generate an RDF KG (Sect.
+6
+). The pipeline can be accessed both through command line applications and a user interface and is comprehensively documented.
+3.
+Experiments that demonstrate
+strong performance at a small size
+(Sect.
+7
+): on multi-sentence documents, the 4-bit 8B model reaches 87.5 exact triple F1 and 87.2 end-to-end entity linking outperforming frontier models such as GPT-6.2-astra and Gemini 4 Neon. On single texts, it outperforms the published OSKGC
+[
+39
+]
+baselines. We also show that quantization only has a small impact on performance. Our results also confirm that small fine-tuned models can outperform frontier models on ontology-based extraction
+[
+30
+]
+.
+4.
+The GO-KGC dataset
+[
+33
+]
+(Sect.
+4
+): An enriched version of the OSKGC
+[
+39
+]
+dataset. It includes 10,171 texts in 19 domains with 19,763 gold triples, in which each subject, relation and object are anchored to a character span. Additionally, subjects and objects are typed with DBpedia classes and entity mentions are linked to DBpedia, Wikipedia and Wikidata. This allows for the training and evaluation of triple extraction, grounding and entity linking, together.
+2
+Related Work
+We now discuss current approaches and systems for knowledge extraction as well as existing benchmarks. Table
+1
+provides an comparative overview.
+As mentioned,
+prompting LLMs for knowledge extraction
+is an increasingly popular approach for KE given its accessibility.
+Prompting methods for open knowledge extraction from text are studied and tested in
+[
+32
+]
+. Text2KGBench
+[
+22
+]
+established ontology-guided extraction by prompting LLMs. EDC
+[
+45
+]
+extracts open triples, defines their relations and maps them to a target schema, retrieving schema entries with a 7B embedding model. KGGen
+[
+23
+]
+extracts entities and relations in two calls and clusters them afterwards. Wikontic
+[
+6
+]
+types entities with Wikidata classes and deduplicates them with further LLM calls. OAK+MEND
+[
+20
+]
+corrects ontology violations after extraction. Some of these models accept a schema at run time, but rely on large, mostly proprietary models and several calls per text for the triples alone, and none links entities to an external KG (Table
+1
+).
+Another widely used approach is
+task-specific extractors
+.
+REBEL
+[
+14
+]
+and GenIE
+[
+15
+]
+cast extraction as sequence generation using BART
+[
+19
+]
+as the base model. GenIE constrains its output to Wikidata entities and relations, while REBEL generates the words of each triple element but does not say where in the input these words occur, so its triples cannot be traced back to the passage they came from. ReLiK
+[
+27
+]
+retrieves candidate entities and relations and links mentions and extracts relations in one pass. These models are small and fast, but tied to Wikidata’s relations (fixed sets of 220 and 857 for REBEL and GenIE; all Wikidata properties for ReLiK), and they do not type entities with the classes of an ontology. Kastor
+[
+35
+,
+36
+]
+fine-tunes a small BART model given a SHACL shape to generate the RDF graph of an article’s subject, writing DBpedia IRIs directly. However, each new shape requires a new model to be fine-tuned. Likewise, no spans or entity types are produced. ReLiK detects entity mentions, links them, and predicts relations between them as labels, whereas GO-KGC also anchors the relation and any literal of each triple to its own span within a given text. GO-KGC is about 20 times larger than these models in terms of parameters. In return, it remains an instruction-following model that reads the ontology and the linking candidates from its prompt. A new ontology therefore needs no new training data or model, unlike the fixed relation sets of REBEL and GenIE, or Kastor’s one model per shape. Instead, entities can be linked to any knowledge base, including the user’s own, and the 4-bit 8B model still runs locally on a laptop.
+GO-KGC follows an increasing common approach in the literature, namely,
+fine-tuning local LLMs.
+LettrIA
+[
+30
+]
+fine-tuned open models from 0.6B to 32B parameters on a refined Text2KGBench and found that they outperform proprietary models, but covers neither grounding nor entity linking tasks. Tiwari et al.
+[
+38
+]
+fine-tune Llama-3-8B with QLoRA and combine three prompting strategies with a validator that checks evidence spans, without entity linking.
+For many applications, it is important to know the provenance of an extraction. Hence, the ability to
+ground
+the extraction, i.e. to trace extractions back to specific text span is an important capability. AEVS
+[
+43
+]
+grounds every triple element in character spans by discovering anchors first and verifying triples against the text, with 2.8–4.3 API calls per text in its paper and two in its released code. GraphMERT
+[
+4
+]
+traces triples to their source sentence. GO-KGC models trained to return the grounding of its extractions to specific text spans (i.e anchors). Importantly, it makes this grounding available through standard vocabularies, specifically, NIF
+[
+12
+]
+and PROV-O
+[
+17
+]
+.
+Benchmarks
+play an important role in KE systems. Probably the most widely used benchmark is WebNLG
+[
+9
+,
+5
+]
+, which pairs DBpedia triples with crowd-sourced texts and is the source of most text-to-KG benchmarks. Text2KGBench
+[
+22
+]
+is an extension to WebNLG focused on knowledge extraction. LettrIA
+[
+30
+]
+refined Text2KGBench to include class hierarchies and triple types, but does not release the dataset publicly. OSKGC
+[
+39
+]
+also extends WebNLG category ontologies with hierarchies, domains and ranges, typed subjects and objects, and a structural similarity metric for types. We refine and exted OSKGC to also include grounding information and mention level entity linking information (Sect.
+4
+).
+Overall, there is a lack of an open resource that provides state of the art performance across a full range of KE tasks that can be easily used by researchers and practitioners in their own local compute environment.
+3
+Preliminaries
+Before detailing the GO-KGC resource, we first define the KE task and additional terminology we use. We refer the reader back to Figure
+1
+for a helpful overview.
+Specifically, we define the
+knowledge extraction task
+as follows. Given a text or document
+T
+T
+, an ontology
+O
+O
+with classes
+C
+C
+and relations
+R
+R
+, and a knowledge base
+K
+K
+, produce a set of all triples
+(
+s
+,
+r
+,
+o
+)
+(s,r,o)
+supported by
+T
+T
+such that:
+1.
+r
+∈
+R
+r\in R
+;
+2.
+s
+s
+is an entity and
+o
+o
+is an entity or a literal;
+3.
+each entity is assigned a most specific class in
+C
+C
+supported by
+T
+T
+, and each literal is assigned a datatype;
+4.
+the types of
+s
+s
+and
+o
+o
+are compatible with the domain
+and range of
+r
+r
+, respectively, taking into account the
+class hierarchy of
+O
+O
+;
+5.
+s
+s
+,
+r
+r
+and
+o
+o
+are each grounded in at least one
+anchor
+in
+T
+T
+;
+6.
+every
+s
+s
+or
+o
+o
+that is an entity is linked to a corresponding entity in
+K
+K
+, or marked
+nil
+if
+K
+K
+has no corresponding entity.
+An
+anchor
+consists of one or more, possibly discontinuous,
+spans of
+T
+T
+. Anchors may overlap or coincide. Entity anchors, including pronouns and other coreferent phrases, are termed
+entity mentions
+. A relation anchor is typically a phrase (e.g.,
+was founded on
+), possibly discontinuous (e.g.,
+with … employees
+). A relation may also be
+expressed through a syntactic construction, anchored by, for example, the comma of an apposition, a possessive
+’s
+or a modifier (e.g.,
+a
+jazz
+artist
+).
+We term the identification of anchors for relations, entities and literals
+anchor detection
+.
+For entities and literals, we distinguish between their textual expressions and their
+canonical values
+. Coreferential mentions are resolved to the same entity. A common noun may also ground
+a named concept (e.g.,
+bank
+grounds Banking). A literal’s value is normalized according to its datatype (e.g.,
+Aug. 16, 1920
+becomes
+1920-08-16
+).
+Our task definition builds on the ontology-guided knowledge
+extraction tasks of OSKGC
+[
+39
+]
+and Text2KGBench
+[
+22
+]
+. In particular, GO-KGC combines ontology-constrained triple extraction and fine-grained entity typing with explicit textual
+grounding, entity linking, coreference resolution and literal normalization.
+4
+The GO-KGC Dataset
+The GO-KGC dataset supports the training and evaluation of
+models for the knowledge extraction task defined in
+Sect.
+3
+. Its distinguishing feature
+is the combination of typed triples, explicit textual grounding
+of every triple component and mention-level entity links.
+4.1
+Dataset overview
+The GO-KGC dataset comprises 10,171 texts annotated with
+19,763 gold triples across 19 WebNLG domains and 57
+category-specific ontologies. Each text is associated with
+an ontology that specifies the classes and relations
+available for extraction. Table
+2
+summarizes
+the dataset and its training, development and test splits.
+Each gold triple is accompanied by character-span anchors
+for its subject, relation and object, together with the
+types and canonical values of its arguments. Entities are
+linked, where possible, to DBpedia, English Wikipedia and
+Wikidata. Of the 26,001 entity mentions, 2,775 (10.7%)
+are coreferential, allowing the evaluation of entity
+linking beyond explicit names. In addition to the individual texts,
+we provide 1,094 multi-sentence documents for end-to-end evaluation and a
+reference knowledge base of 96,715 Wikipedia pages for entity linking.
+4.2
+Construction
+We constructed GO-KGC by enriching and refining
+OSKGC
+[
+39
+]
+. Table
+3
+summarizes the changes, which we describe below. The full
+construction process is documented in the GO-KGC repository (
+dataset_construction/README.md
+1
+1
+1
+We use this notation to refer to files in the GitHub code repository.
+).
+Ontology alignment and refinement.
+To provide a common vocabulary across the 57 ontologies,
+we aligned their classes and relations with the DBpedia
+ontology
+[
+18
+]
+. We matched terms by
+name, requiring relations to additionally agree on whether
+they take entities or literals as values. We retained local
+IRIs for terms without a DBpedia counterpart.
+This alignment also revealed inconsistencies in the
+modeling of entities and literals in OSKGC. For example, OSKGC
+represents IATA codes and runway names as entities.
+We redefined 29 such relations as datatype properties,
+converting 1,064 objects to literals. We also corrected
+inconsistencies in the class hierarchy and relation
+constraints. Following these refinements, all gold triples
+satisfy the domain and range constraints of their
+ontologies.
+Entity linking and knowledge base construction.
+We validated the gold entity links in OSKGC against
+DBpedia. An annotator reviewed unresolved links, redirects
+and disambiguation pages in their textual context,
+correcting erroneous links, recovering missing links and
+marking entities without a corresponding resource as
+nil
+. Following this process, 99.4% of gold
+entities resulted having a corresponding DBpedia resource. As the data underlying OSKGC are approximately a decade old, we also mapped entities to their current English Wikipedia pages and Wikidata items.
+To support the evaluation of entity linking,
+we retrieved the top 50 Wikipedia search results for each
+entity mention. Together these results form a reference
+knowledge base of 96,715 pages, comprising their titles,
+short descriptions and introductory text. The candidate sets contain the gold page for 98.8% of linkable test mentions.
+Textual grounding.
+We enriched the gold triples with character-span anchors
+for their subjects, relations and objects, including
+coreferential mentions. We used GPT-6-luna to identify these anchors
+given the text, gold triples and entity types (prompt in
+docs/prompts.md
+).
+The model was restricted to identifying spans, leaving
+the underlying gold triples and types unchanged. We applied automatic validation checks and an annotator manually reviewed all flagged records as well as the entire development split.
+Document construction.
+To enable evaluation of end-to-end knowledge extraction
+beyond individual WebNLG texts, we constructed 1,094
+multi-sentence documents by concatenating up to ten
+texts from the same ontology category.
+5
+The GO-KGC Models
+As stated, our aim is to enable ontology-guided knowledge extraction
+using a single language model that can be run locally on
+commodity hardware. To this end, we jointly fine-tuned three
+variants of Qwen3
+[
+34
+]
+, with 8, 14 and 32 billion
+parameters, on the GO-KGC dataset. Each model performs both
+extraction and entity linking, with the ontology and candidate
+entities supplied at inference time. This allows the same model
+to be used across domains without requiring separate models
+for individual extraction tasks or ontologies. Table
+4
+summarizes the released models.
+A single model for extraction and linking.
+We formulate both extraction and entity linking as instruction-following tasks, distinguished by their prompts. Neither prompt contains in-context examples.
+For
+extraction
+, the model receives in its prompt a text, a verbalized
+ontology and instructions specifying the extraction task,
+including textual grounding, typing and coreference resolution.
+The ontology is expressed as a list of classes, relations with
+their domains and ranges, and the class hierarchy. The model generates
+a JSON object containing anchors and typed, grounded triples. See
+docs/prompts.md
+for details.
+For
+entity linking
+, the model receives an entity
+mention, its textual context, its resolved canonical name
+and types, and ten candidate entities with their descriptions,
+presented in random order. The model returns either a candidate
+identifier or
+None of the candidates
+.
+The resulting model retains its instruction-following
+capabilities, allowing us to use the same model for question
+answering over the extracted knowledge graph
+(Sect.
+6
+).
+Joint fine-tuning.
+We jointly fine-tuned each model on 7,080 extraction examples
+and 3,000 entity linking examples from the training split of
+GO-KGC (Sect.
+4
+). We shuffled the examples
+from both tasks together and computed the loss only over
+the response tokens.
+To emphasize disambiguation and abstention during training,
+we retained all entity linking examples for which none of
+the candidates was correct (645) and all examples for which
+the correct entity was present but was not the first search
+result (1,102). We supplemented these with 1,253 randomly
+sampled examples for which the first result was correct,
+limiting the sample to three such examples per entity to
+reduce the influence of frequent entities.
+We used LoRA
+[
+13
+]
+with rank 16 and
+α
+=
+32
+\alpha=32
+,
+applied to all attention and MLP projections. We disabled
+thinking and used a learning rate of
+10
+−
+4
+10^{-4}
+with a cosine
+schedule, a batch size of 16 and a maximum sequence length
+of 8,000 tokens.
+We trained the 8B model for seven epochs and selected the
+checkpoint at epoch four, at which both exact triple F1
+and end-to-end entity linking F1 peaked on the development
+set (Appendix
+0.A
+, Fig.
+3
+).
+Training took approximately 2.4 hours per epoch on a single
+NVIDIA A100 (40 GB), corresponding to approximately
+10 GPU-hours to reach the selected checkpoint. We trained
+the 14B and 32B models for one epoch using fully sharded
+data parallelism (FSDP) on two and four A100s, respectively,
+taking 3.1 and 2.5 hours of wall-clock time.
+Local deployment.
+To facilitate deployment on commodity hardware, we provide
+each model in BF16 and three GGUF quantizations (Q8_0,
+Q6_K and Q4_K_M), corresponding to approximately 8, 6
+and 4 bits per weight, respectively. We produced the GGUF
+files using
+llama.cpp
+, computing the importance
+matrix from the GO-KGC training prompts and responses.
+Each GGUF repository includes an Ollama template and the
+inference settings used in our evaluation (greedy decoding
+and a context window of 10,240 tokens). All models and intermediate training checkpoints are publicly available on the Hugging Face Hub.
+6
+The GO-KGC Pipeline
+The GO-KGC pipeline enables users to construct knowledge
+graphs from their own documents, ontologies and knowledge
+bases. It combines grounded extraction and entity linking
+using a single GO-KGC model and can run entirely on a local
+machine. In addition to the resulting knowledge graph,
+the pipeline produces a provenance graph that records
+the textual evidence for each extracted triple.
+Pipeline.
+Figure
+2
+shows the overall GO-KGC pipeline. Given a collection of documents and an OWL
+ontology, the pipeline segments each document into
+sentences and applies a sliding window over them.
+For each window, the model performs grounded extraction
+using the supplied ontology. The resulting anchors are
+resolved to character offsets in the original document
+and the results from overlapping windows are merged.
+For each entity mention, the pipeline retrieves candidate
+entities from the supplied knowledge base. The same model
+that performed extraction then selects the corresponding
+entity from the candidates or indicates that none of
+them is appropriate. Finally, the pipeline combines
+the results across documents into a single RDF knowledge
+graph and an accompanying provenance graph.
+Provenance.
+The provenance graph allows each extracted triple to be
+traced back to the text from where it was extracted.
+RDF is used reification to represent individual statements,
+PROV-O to describe their derivation and the extraction
+activity, and the NLP Interchange Format (NIF) to identify
+text spans and record their associated entities and types.
+Listing
+1
+illustrates this representation
+for the triple (
+Abraham A. Ribicoff
+,
+dbo:nationality
+,
+United States
+).
+The statement is supported by three textual occurrences,
+one of which is shown in detail. In this occurrence,
+the relation is expressed by the discontinuous anchor
+is a … national
+, while the object mention
+United States
+is linked to its Wikidata entity
+and assigned the type
+dbo:Country
+.
+Implementation.
+The pipeline is implemented in Python and supports models served through Ollama,
+llama.cpp
+’s
+llama-server
+,
+vLLM
+[
+16
+]
+or an OpenAI-compatible API.
+For entity linking, users can supply a local knowledge base as a JSON dictionary of entities or use the live
+Wikipedia API. For local knowledge bases, we use
+BM25
+[
+21
+,
+37
+]
+for candidate
+retrieval. This combination of lightweight retrieval
+and LLM-based disambiguation has previously been shown
+to be effective for entity linking
+[
+31
+]
+.
+Usage.
+We provide both a command-line interface (
+go-kgc run
+)
+and a graphical user interface for running the pipeline.
+An interactive demo allows users to upload documents,
+an ontology and a knowledge base, construct a knowledge
+graph and explore the results. Users can ask questions
+about the graph using the same GO-KGC model, with answers
+citing the triples on which they are based. Alternatively,
+they can inspect individual triples through a provenance
+view that highlights their anchors in the original text
+and displays the ontology type checks, entity linking
+candidates and RDF representation.
+7
+Evaluation
+We evaluate GO-KGC for the task of KE comparing against state of the art baselines including frontier models. As our goal is to have a resource that allows for construction of knowledge graphs from document corpora, we not only evaluate in a standard extraction setting with individual short texts but also in a long document setting. We now discuss these settings in more detail. Subsequently, we discuss the metrics we employ and then turn towards the results.
+Short text setting.
+This setting follows OSKGC
+[
+39
+]
+and measures extraction performance alone. Each of the 2,101 test texts is given to the model on its own, together with its category’s ontology, and the model returns its triples. This setting allows us to compare GO-KGC 8B directly with OSKGC’s published baselines, with AEVS and with six API models (Sect.
+7.1
+, Table
+5
+).
+Document setting.
+The second setting tests the whole pipeline of Sect.
+6
+on longer input (Sect.
+7.2
+, Table
+6
+). The 237 test documents join the test texts of each category into documents of up to ten texts. Although GO-KGC was trained only on short texts, the pipeline reads each document in windows and merges the resulting triples. Both the window size and the step by which it moves are configurable. In all experiments, windows of two sentences move one sentence at a time. Every entity mention is then linked against the dataset’s knowledge base. All models use the same parameters including prompts and candiate retrieval.
+Metrics.
+We score four aspects of the output. For
+triple extraction
+, i.e. end-to-end relation extraction, subject, relation and object must all be predicted. We report precision, recall and F1 with
+exact
+matching, where a predicted triple counts only if its subject, relation and object all equal those of a gold triple after WebNLG normalization. Because exact matching gives no credit for near-misses, we also report the token-level
+partial
+and
+strict
+matching following AEVS
+[
+43
+]
+. For
+ontology
+performance, we report entity typing F1 and the structural similarity (SS) of predicted and gold types over the class hierarchy, both from OSKGC
+[
+39
+]
+, and
+ontology conformance
+: the share of predicted triples whose relation is in the ontology and whose subject and object types fit its domain and range.
+For
+anchor detection
+, we report the F1 of the predicted anchors on short texts and, on documents, the recall of the gold entity, relation and literal anchors. Finally,
+entity linking
+is scored end to end: precision, recall and F1 over all gold entity mentions with a Wikipedia page, so a mention that extraction missed also counts as a linking error. Each configuration is run once, so we treat differences of up to one point as ties.
+7.1
+Results on Short Texts
+We compare GO-KGC 8B with three groups of systems (Table
+5
+). First, OSKGC published the answers of seven LLMs, each prompted with the category’s ontology and one training example. We score these answers against GO-KGC’s gold and show the three strongest, each in its best setting. We also run OSKGC’s prompt with Qwen3-8B, GO-KGC’s base model. Second, as a grounded baseline on the same base model, we run the released code of AEVS. Third, we give six current frontier models, two from each of three providers, the same zero-shot prompt as GO-KGC. We use GPT-6.2-astra
+[
+26
+]
+and GPT-6-luna
+[
+25
+]
+, Claude Opus 5.5
+[
+3
+]
+and Claude Haiku 5.5
+[
+2
+]
+, and Gemini 4 Neon
+[
+11
+]
+and Gemini 4 Hydrogen
+[
+10
+]
+.
+OSKGC and AEVS.
+Our finetuned GO-KGC 8B leads on every measure. It is worth noting that it receives no example at the inference time like the OSKGC baselines. The best OSKGC baseline, Claude 3.5 Sonnet, is 13 points behind in exact F1. On the same base model, fine-tuning adds 21 points of exact F1 over OSKGC’s prompt and 36 over AEVS. AEVS is only 10 points behind in partial F1 but 36 in exact F1. AEVS usually finds the right fact, but writes values as they appear in the text instead of normalizing them (dates, units), and sometimes chooses a similar but wrong relation from the ontology.
+Frontier models.
+The best performing model Gemini 4 Neon, reaches 82.8 exact F1, 8 points below GO-KGC 8B. The gap is largest for entity typing: no frontier model exceeds 72.6 typing F1, against 93.4 for GO-KGC 8B. The frontier models do conform slightly better to the ontology (99.5–100, against 98.2).
+7.2
+Results on Documents
+In this evaluation, we compare the fine-tuned GO-KGC models with two groups of models, all given the same prompts and run through the same pipeline (Table
+6
+). The comparison to off-the-shelf Qwen3 models of the same sizes show the benefits of fine-tuning. We also compare to the six frontier models of Sect.
+7.1
+. Costs for this evaluation are given in
+docs/api_costs.md
+.
+Fine-tuning impact.
+Fine-tuning matters more than model size. Without fine-tuning, even the 32B Qwen3 model reaches only 56.4 exact triple F1, while every fine-tuned model, including the 8B one after a single epoch, reaches at least 85.0. The largest gain is in entity typing: the structural similarity of predicted and gold types rises from at most 25.3 to at least 65.4. Fine-tuning also teaches the models to find literal values, whose anchor recall rises from at most 74.5 to at least 92.0, and to stay within the ontology, as ontology conformance rises from at most 83.1 to at least 95.1.
+Frontier models.
+Every fine-tuned GO-KGC model outperforms all six frontier models in both exact triple F1 and entity linking F1. The main GO-KGC 8B model is 5.0 points ahead of the best frontier model, Gemini 4 Neon, on triple extraction and 4.6 points ahead of the best model, Claude Opus 5.5, on entity linking F1. Much of this gap comes from annotation conventions that these models have not learned. First, they often include more or less of a name than the gold does, e.g.
+Fulton County, Georgia
+where the gold has
+Fulton County
+. Such a boundary difference makes the whole triple count as wrong, and it occurs between 217 and 323 times per frontier model, compared to just 34 times for our 8B model. Second, frontier models often choose a more general type than the gold, e.g.
+Place
+for a
+Town
+: 13.7–39.7% of their types, against 0.6% for the main 8B model, which lowers their structural similarity to 32–54, against 68.1. In return, the frontier models conform best to the ontology (99.1–100).
+Quantization.
+Quantization costs almost nothing in terms of performance. Table
+6
+includes the 4-bit version (Q4_K_M) of each model, and Appendix
+0.A
+gives all three GGUF versions. Each model stays within 0.4 points of exact triple F1 and 0.6 points of entity linking F1 of its full-precision model, well within the one point that we treat as a tie. This makes the 4-bit 8B model the practical choice: at 5 GB, it is 13 times smaller than the 32B model in full precision, yet only 0.5 points of exact triple F1 behind it.
+Generalization across domains.
+To investigate the ability of GO-KGC to extract knowledge in domains unseen during fine-tuning, we additionally trained each model for one epoch excluding the three domains held out in WebNLG+ 2020: Film, MusicalWork and Scientist. On these domains, excluding their training
+examples reduced exact triple F1 by 2.8 and 1.1 points for the 8B and 32B models. In constrast, the 14B model improved by 4.0 points. These results suggest that the models can transfer extraction capabilities across domains. See Appendix
+0.A
+Table
+8
+for the full results table.
+8
+Conclusion: A Reusable Resource for KE
+We presented GO-KGC, a family of compact open models and a pipeline that performs the knowledge extraction task locally, from grounded triple extraction to entity linking, resulting in an RDF knowledge graph with provenance. The GO-KGC models are compact and deliver high-performance: the 4-bit 8B model outperforms frontier models such as GPT-6.2-astra and Gemini 4 Neon. Furthermore, GO-KGC has been designed for reuse. As discussed in Section
+6
+, we provide interfaces to use the pipeline. We follow best practices in making resources reusable:
+Availability and licences.
+The dataset is archived on Zenodo with a DOI
+[
+33
+]
+and mirrored on the Hugging Face Hub, the models are on the Hub with model cards. The code is available on GitHub. Data and models are CC BY-NC-SA 4.0, as they adapt the non-commercial OSKGC and WebNLG, and the knowledge base’s Wikipedia text is CC BY-SA 4.0. The code is Apache-2.0 and can be reused freely with other data and models.
+FAIR and reproducibility.
+Following the FAIR principles
+[
+41
+]
+, the dataset has a persistent identifier and machine-readable metadata using a Croissant
+[
+1
+]
+standard. Both the ontologies and the pipeline’s RDF reuse standard vocabularies and IRIs (DBpedia, NIF, PROV-O, ITS 2.0). Within the code repository, we provide extensive documentation for reproducibility (see
+docs/reproducing.md
+).
+Usage and community sustainability.
+The GGUF models have been downloaded more than 7,300 times since their release (Table
+4
+). In terms of sustainability, we see this as a community project that can be broadly supported. Issues and contributions are welcome on GitHub.
+In future work, we aim to test GO-KGC on more diverse ontologies and domains, and extend the dataset to longer, more complex documents. We see GO-KGC as a key resource for making it it easier to build knowledge graphs from text efficiently.
+Acknowledgements
+This work is funded by the European Union’s Horizon Europe research and innovation programme within the ENEXA project (grant agreement no. 101070305).
+Disclosure of Interests.
+The authors have no competing interests to declare that are relevant to the content of this article.
+Use of Generative AI
+Claude (Anthropic) and ChatGPT (OpenAI) were used to generate sections of this work including: text (language editing, rewriting and stylistic improvements), code (assistance with code improvement), and tables and figures (generating and formatting their
+L
+a
+T
+e
+X
+code). GPT-6-luna (OpenAI) was used to generate data annotation: the anchor spans of the GO-KGC dataset, for which the triples, types and anchor types were fixed in the prompt; every answer was checked automatically, and flagged records and the development split were reviewed by hand (Sect.
+4
+). All research ideas, experimental design, data analyses, interpretation of results, and scientific conclusions are the sole responsibility and work of the authors.
+Appendix 0.A
+Additional Results
+Table
+7
+, Fig.
+3
+and Table
+8
+give the full results summarized in Sect.
+7
+, on the 237 test documents with the same pipeline settings as Table
+6
+.
