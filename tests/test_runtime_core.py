@@ -250,7 +250,18 @@ class CacheTests(unittest.TestCase):
             "default",
             "ctx",
         )
-        self.assertEqual(key_a, key_b)
+        # Response keys keep internal spacing so indented or wrapped prompts
+        # cannot reuse another request's stored completion.
+        self.assertNotEqual(key_a, key_b)
+        self.assertEqual(
+            key_a,
+            response_cache_key(
+                {"prompt": "Hello  world", "system_prompt": SYSTEM, "messages": []},
+                "primary",
+                "default",
+                "ctx",
+            ),
+        )
         bundle.embedding.set("Hello World", {"tokens": 2})
         self.assertEqual(bundle.embedding.get("hello   world")["tokens"], 2)
         self.assertEqual(embedding_cache_key("Hello World"), embedding_cache_key("hello world"))

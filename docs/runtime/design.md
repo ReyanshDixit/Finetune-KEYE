@@ -28,7 +28,7 @@ This note records the request path, token-budget policy, cache keys, failure han
 
 A successful stream emits `message.start`, optional `tool.status`, one or more `message.delta`, `message.usage`, then `message.completed`. Validation, budget overflow, timeout, and provider or circuit-breaker failures emit `error`.
 
-Each `message.delta` carries a contiguous slice of the completion. Concatenating every `delta` in order must reproduce the original text exactly, including spaces, tabs, newlines, indentation, and multilingual characters. Fake-mode and cached-replay streams use the same lossless chunker. Live Ollama streams emit the backend token pieces unchanged, then append only a citation suffix when sources were retrieved. Trailing spaces or newlines already sent to the client stay in the completion. If search was required and unavailable, the stream holds the model tokens and emits the fail-closed rewrite instead of appending a second full answer. The response cache stores that same finalized text, so a cache hit replays `"".join(deltas)` byte-for-byte.
+Each `message.delta` carries a contiguous slice of the completion. Concatenating every `delta` in order must reproduce the original text exactly, including spaces, tabs, newlines, indentation, and multilingual characters. Fake-mode and cached-replay streams use the same lossless chunker. Live Ollama streams emit the backend token pieces unchanged, then append only a citation suffix when sources were retrieved. Trailing spaces or newlines already sent to the client stay in the completion. If search was required and unavailable, the stream holds the model tokens and emits the fail-closed rewrite instead of appending a second full answer. That fail-closed completion is not stored in the response cache, so the next request searches again once a provider is available. Other finalized completions are stored, and a cache hit replays `"".join(deltas)` byte-for-byte.
 
 ## Hard context budget
 
@@ -49,9 +49,9 @@ If the assembled prompt is still over budget, the builder compresses or drops th
 
 | Cache | Key material | Notes |
 | --- | --- | --- |
-| Prefix / KV | Hash of the canonical system prompt | Invalidated by `invalidate_on_prompt_change` when the system prompt bytes change. |
-| Response | Normalized request + model id + adapter id + assembled-context hash | Hit returns the stored completion and usage; miss proceeds to generation. Invalidated on prompt or adapter change. |
-| Embedding / retrieval | Hash of the retrieval query and of each candidate document | Stores embeddings and ranked snippet ids. Query embeddings are dropped on prompt change. |
+| Prefix / KV | Hash of the canonical system prompt after whitespace collapse | Invalidated by `invalidate_on_prompt_change` when the system prompt bytes change. Leading and trailing space still share a prefix entry. |
+| Response | Exact request prompt and message text + model id + adapter id + exact assembled-context hash | Newlines, indentation, and internal spacing stay in the key, so two code prompts cannot share a completion. Hit returns the stored completion and usage; miss proceeds to generation. Invalidated on prompt or adapter change. Search-unavailable fail-closed completions are not stored. |
+| Embedding / retrieval | Hash of the retrieval query and of each candidate document after whitespace collapse and case folding | Stores embeddings and ranked snippet ids. Query embeddings are dropped on prompt change. |
 
 TTL defaults are small and explicit: prefix 3600s, response 300s, embedding 600s. Cache entries must not store API keys, bearer tokens, or unredacted private prompts in logs.
 

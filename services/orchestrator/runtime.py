@@ -510,9 +510,7 @@ class Runtime:
             "usage": usage,
             "route": generated.get("route"),
         }
-        self.caches.response.set(
-            req, req["model"], req["adapter"], context.prompt, stored
-        )
+        self._store_cached_completion(req, context, stored)
         return RuntimeResult(
             text,
             usage,
@@ -525,6 +523,15 @@ class Runtime:
     def _search_required_unavailable(self, req):
         return req.get("search_status") == "search_unavailable" and bool(
             (req.get("plan") or {}).get("search")
+        )
+
+    def _store_cached_completion(self, req, context, stored):
+        # A fail-closed search miss must not occupy the 300s response cache.
+        # The next request should search again as soon as a provider is available.
+        if self.model_one_mode and self._search_required_unavailable(req):
+            return
+        self.caches.response.set(
+            req, req["model"], req["adapter"], context.prompt, stored
         )
 
     def _citation_clause(self, req):
@@ -712,11 +719,9 @@ class Runtime:
                     "warning_metrics": len(context.warning_metrics),
                 },
             )
-            self.caches.response.set(
+            self._store_cached_completion(
                 req,
-                req["model"],
-                req["adapter"],
-                context.prompt,
+                context,
                 {"text": text, "usage": usage, "route": "primary"},
             )
             yield usage_event(message_id, usage)

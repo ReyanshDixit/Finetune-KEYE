@@ -64,7 +64,7 @@ MODEL_ONE_BACKEND=fake python3 -m api
 curl -s http://127.0.0.1:8091/healthz
 ```
 
-Fake-model mode is deterministic and offline. `api/server.py` loads the checksum-verified fixture adapter `runtime-default`. Automated tests leave `MODEL_ONE_BACKEND` unset at the library boundary, so `make_server()` stays on `fake`. Fake-mode and cached-replay `message.delta` frames are contiguous slices of the stored completion, so a client can rebuild the answer with `"".join(deltas)`. Live Ollama streams keep every backend character, including trailing whitespace, and append only a missing citation suffix. When search was required and unavailable, the client receives the fail-closed rewrite once, and the cached completion matches that same text.
+Fake-model mode is deterministic and offline. `api/server.py` loads the checksum-verified fixture adapter `runtime-default`. Automated tests leave `MODEL_ONE_BACKEND` unset at the library boundary, so `make_server()` stays on `fake`. Fake-mode and cached-replay `message.delta` frames are contiguous slices of the stored completion, so a client can rebuild the answer with `"".join(deltas)`. Live Ollama streams keep every backend character, including trailing whitespace, and append only a missing citation suffix. When search was required and unavailable, the client receives the fail-closed rewrite once. That rewrite is not stored in the response cache. Response-cache keys keep the exact prompt whitespace, including newlines and code indentation.
 
 ## Benchmark
 
