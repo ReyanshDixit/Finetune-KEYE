@@ -5,6 +5,8 @@ on:
       - "training/**"
       - "eval/**"
       - "datasets/**"
+      - "reports/eval/**"
+      - "docs/eval/**"
       - "contracts/eval-report.schema.json"
       - ".github/workflows/eval-gate.yml"
   push:
@@ -45,9 +47,14 @@ jobs:
       - run: python datasets/check_leakage.py --dataset datasets/model-one-v1
       - run: python -m unittest discover -s training -v
       - run: python -m unittest discover -s datasets -v
+      - run: python -m unittest eval/test_regression_rule.py -v
       - run: python -m unittest discover -s eval -v
       - run: python eval/run_eval.py --mode smoke
       - run: python eval/run_eval.py --mode smoke --suite model-one
+      - run: python eval/run_eval.py --mode transcripts --transcripts eval/fixtures/redacted-transcripts.jsonl
+      - run: python eval/run_eval.py --mode token-budget --pairs eval/fixtures/token-budget-pass.jsonl
+      - run: python eval/run_eval.py --mode compare-model-one --pairs eval/fixtures/model-one-compare-pass.jsonl
+      - run: python eval/select_failures.py --mode smoke
   rc-full-eval:
     # Full evaluation runs only for a release candidate and scores the frozen holdout.
     if: startsWith(github.ref, 'refs/tags/rc-') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'full')
