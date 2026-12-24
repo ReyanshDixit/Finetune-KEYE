@@ -20,6 +20,10 @@ The optional tool event only carries `name` and `state`. For the runtime's obser
 
 At the initial baseline the runtime buffered the complete response before writing SSE (#60), so progressive tool/error screenshot states were captured through a separate explicit development mode (`npm run dev -- --mode fixture --port 4177 --strictPort`), which proxies to port 8092 and is labelled fixture preview. The browser evidence harness starts and stops its own fixture endpoint. The actual runtime was tested in its documented offline mode and rendered source chips. After the runtime update merged, the same UI was verified streaming and completing real local Ollama output, without a model download or training. See [Phase 2 report](../../reports/ui/model-one-integration.md).
 
+## Local chat history
+
+Chats and drafts are session-only by default. Save chats locally is an explicit opt-in to browser-local, unencrypted storage (bounded to two million serialized characters); it restores conversation and draft state after reload, and in-progress messages become partial rather than triggering a new request. Turning it off removes only the saved chat key. Failed writes preserve the current in-memory chat and display an error; an observed external tab change disables stale saves rather than replacing that snapshot. Use a trusted device. No server history or automatic synchronization is introduced.
+
 ## Streaming UX
 
 | State | What the user sees |

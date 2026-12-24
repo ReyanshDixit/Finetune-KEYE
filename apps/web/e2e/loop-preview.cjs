@@ -82,6 +82,39 @@ async function until(fn, timeout=15000) {
     };
     await send('Page.navigate', { url });
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Fixture preview')"));
+    if (cycle === '6') {
+      const reload = async () => { const before = await evaluate('performance.timeOrigin'); await send('Page.reload'); await until(() => evaluate(`performance.timeOrigin !== ${before} && document.readyState !== 'loading'`)); };
+      assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);
+      await prompt('Keep this fixture conversation');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('form button[type=submit]'))"));
+      assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Save chats locally').click()");
+      await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,'Reload-safe draft');box.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      await until(() => evaluate("localStorage.getItem('rey.chat.history.v1')?.includes('Reload-safe draft')"));
+      await reload();
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('#composer').value==='Reload-safe draft')"));
+      const restored = await evaluate("({draft:document.querySelector('#composer').value,answer:document.querySelector('.message.assistant .message-content').innerText,pressed:[...document.querySelectorAll('button')].find(b=>b.textContent==='Save chats locally').getAttribute('aria-pressed')})");
+      assert.equal(restored.draft,'Reload-safe draft'); assert.equal(restored.answer,'A complete response from the local fixture.'); assert.equal(restored.pressed,'true');
+      await evaluate("document.querySelector('.skip-link').focus()");
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      const focus = await evaluate("({id:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineWidth})");
+      assert.equal(focus.id,'composer'); assert.equal(focus.outline,'3px');
+      await capture('ui-loop-6-restored');
+      await prompt('Show idle-stall restore');
+      await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent.includes('prefix arrived'))"));
+      await reload();
+      await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('form button[type=submit]'))"));
+      const partial = await evaluate("({text:[...document.querySelectorAll('.message.assistant .message-content')].at(-1).innerText,stop:Boolean(document.querySelector('.stop')),retry:[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry').disabled})");
+      assert.ok(partial.text.includes('This prefix arrived before the connection stalled.')); assert.equal(partial.stop,false); assert.equal(partial.retry,false);
+      await capture('ui-loop-6-restored-partial');
+      await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Save chats locally').click()");
+      assert.equal(await evaluate("localStorage.getItem('rey.chat.history.v1')"),null);
+      await reload();
+      await until(() => evaluate("Boolean(document.querySelector('.empty') && document.querySelectorAll('.message').length===0)"));
+      await capture('ui-loop-6-opt-out');
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,restored,focus,partial,storageCleared:true,errors})); return;
+    }
     if (cycle === '5') {
       await prompt('Show idle-stall example');
       await until(() => evaluate("Boolean(document.querySelector('.status.partial') && document.querySelector('[role=alert]')?.textContent.includes('stopped sending data') && document.querySelector('form button[type=submit]'))"));
