@@ -8,9 +8,17 @@ The chat uses a Google Sans-first stack (`"Google Sans", "Google Sans Text", "Pr
 
 Neutral white and off-white surfaces, one-pixel borders, compact sentence-case headings, right-aligned user messages and left-aligned assistant messages preserve the existing lifecycle and keyboard behavior. Model One · 0.1 is the workspace product label; the confirmed wire model identifier remains available in its tooltip. The adapter is not inferred.
 
-The final Markdown renderer supports complete pipe-delimited tables with header separators (including escaped pipes and inline cell Markdown). Tables are keyboard-scrollable and bounded by the transcript; malformed or ambiguous table syntax stays ordinary Markdown. Only explicit HTTP(S) Markdown source links with a numeric or `Source:` label receive citation styling. No source fields or citations are invented; the current contract does not have structured citations.
+The final Markdown renderer supports complete pipe-delimited tables with header separators (including escaped pipes and inline cell Markdown). Tables are keyboard-scrollable and bounded by the transcript; malformed or ambiguous table syntax stays ordinary Markdown. Explicit HTTP(S) Markdown source links with a numeric or `Source:` label use title-and-URL chips. The current runtime can append a textual `Sources: URL (retrieved ISO-time)` suffix; the renderer recognizes a complete suffix and uses the hostname when no title was supplied. No source fields, page titles or citations are invented; the current contract does not have structured citations.
 
 Visual evidence and verification: [Phase 1 visual refresh](../../reports/ui/google-sans-chat.md).
+
+## Model One runtime integration
+
+From the repository root run `python3 -m api` (documented offline fake-model mode); from `apps/web` run `npm run dev -- --port 4176 --strictPort`. The local UI is http://127.0.0.1:4176/ and uses same-origin `POST /v1/chat/stream` proxied to 127.0.0.1:8091. The default transport never silently falls back to a simulation. The transport interface preserves the mock adapter for tests.
+
+The optional tool event only carries `name` and `state`. For the runtime's observed `started` / `completed` states, `retrieval`, `web_search`, and `web_fetch` display quiet reading/searching activity. Concurrent known tools are tracked separately; terminal, aborted and interrupted streams clear them. The polite live region announces lifecycle and activity changes, not individual tokens. Terminal frames release the HTTP reader; retry restarts the same turn with a fresh request because v1 has no resume cursor. Partial text is preserved until the user retries.
+
+The default runtime currently buffers the complete response before writing SSE (#60), so progressive screenshot states were captured through a separate explicit development mode (`npm run dev -- --mode fixture --port 4177 --strictPort`), which proxies to port 8092 and is labelled fixture preview. The browser evidence harness starts and stops its own fixture endpoint. The actual runtime was also tested and rendered source chips in its documented offline mode. See [Phase 2 report](../../reports/ui/model-one-integration.md).
 
 ## Streaming UX
 
@@ -66,3 +74,5 @@ Raw evidence: [before](evidence/phase3-before.json), [after](evidence/phase3-aft
 - Runtime frame buffering and whitespace loss are tracked separately in [#60](https://github.com/ReyanshDixit/assistant-finetune/issues/60). The benchmark uses fake SSE; no inference latency or model-quality claim is made.
 - The adapter identity is not declared in the contract; the UI displays “not provided” rather than guessing.
 - Markdown formatting occurs at the terminal state. A failed lazy chunk leaves the plain-text response available.
+
+- The runtime cache-hit path can omit a source suffix even when retrieval tokens are present; tracked in [#74](https://github.com/ReyanshDixit/assistant-finetune/issues/74). The UI will not invent absent citations.

@@ -3,8 +3,14 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
 import { runtimeTransport, TransportError, type ChatMessage, type ChatTransport } from './transport';
 
+type Tool = 'retrieval' | 'web_search' | 'web_fetch';
+const toolLabels: Record<Tool, string> = { retrieval: 'Reading sources', web_search: 'Searching the web', web_fetch: 'Reading source' };
+function activeTool(tools: readonly Tool[] = []) {
+  const tool = (['web_fetch', 'web_search', 'retrieval'] as const).find(name => tools.includes(name));
+  return tool && toolLabels[tool];
+}
 type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
-type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean };
+type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[] };
 type Conversation = { id: string; title: string; messages: Message[] };
 const uid = () => crypto.randomUUID();
 const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [] });
@@ -19,15 +25,17 @@ function PlainMessage({ text }: { text: string }) { return <p className="stream-
 function Bubble({ message: m, formatter: Formatter }: { message: Message; formatter: MarkdownRenderer | null }) {
   const assistant = m.role === 'assistant';
   const streaming = m.status === 'streaming' || m.status === 'loading';
+  const activity = streaming && activeTool(m.tools);
   return <article className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
     <div className="message-meta"><span>{assistant ? 'Rey' : 'You'}</span>{assistant && <span className={`status ${m.status}`}>{statusLabels[m.status]}</span>}</div>
     <div className="message-content">
+      {activity && <p className="tool-status">{activity}…</p>}
       {m.status === 'loading' && <div className="skeleton" aria-label="Preparing response"><i /><i /><i /></div>}
       {m.text && (assistant ? streaming ? <PlainMessage text={m.text} /> : Formatter ? <Formatter text={m.text} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
       {m.status === 'streaming' && <span className="cursor" aria-hidden="true" />}
     </div>
     {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
-    {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved; retry to start again.</p>}
+    {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
     {m.status === 'aborted' && <p className="notice">Generation stopped. Retry to start a fresh response.</p>}
     {m.usage && <span className="usage" role="group" title={`${m.usage.cached_tokens} cached; ${m.usage.retrieval_tokens} retrieved; compression ${m.usage.compression_ratio}`} aria-label={`Usage: ${m.usage.prompt_tokens} prompt and ${m.usage.completion_tokens} completion tokens`}>{m.usage.prompt_tokens} input · {m.usage.completion_tokens} output</span>}
   </article>;
@@ -85,25 +93,32 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     try {
       for await (const frame of transport.stream(request, controller.signal)) {
         if (controller.signal.aborted || run.current !== controller) break;
-        if (terminal) throw new Error('Unexpected event after terminal frame');
+        if (terminal) break;
         if (frame.event === 'message.start') {
           if (wireId !== undefined || frame.data.role !== 'assistant') throw new Error('Unexpected message start');
           wireId = frame.data.message_id; apply(m => ({ ...m, model: frame.data.model, status: 'streaming' }));
         } else if (frame.event === 'error') {
-          batch.flush(); terminal = true; apply(m => ({ ...m, status: 'error', error: frame.data.message, retryable: frame.data.retryable }));
+          batch.flush(); terminal = true; apply(m => ({ ...m, status: 'error', error: frame.data.message, retryable: frame.data.retryable, tools: [] })); break;
         } else if (frame.event === 'tool.status') {
           if (wireId === undefined) throw new Error('Tool state before message start');
+          const { name, state } = frame.data;
+          if (Object.hasOwn(toolLabels, name) && (state === 'started' || state === 'completed')) {
+            const tool = name as Tool;
+            apply(m => ({ ...m, tools: state === 'started'
+              ? [...new Set([...(m.tools ?? []), tool])]
+              : (m.tools ?? []).filter(active => active !== tool) }));
+          }
         } else {
           if (wireId === undefined || frame.data.message_id !== wireId) throw new Error('Mismatched stream message');
           if (frame.event === 'message.delta') { received ||= Boolean(frame.data.delta.trim()); batch.push(frame.data.delta); }
           else if (frame.event === 'message.usage') apply(m => ({ ...m, usage: frame.data.usage }));
-          else if (frame.event === 'message.completed') { batch.flush(); terminal = true; apply(m => ({ ...m, status: frame.data.finish_reason === 'stop' && received ? 'complete' : 'partial' })); }
+          else if (frame.event === 'message.completed') { batch.flush(); terminal = true; apply(m => ({ ...m, status: frame.data.finish_reason === 'stop' && received ? 'complete' : 'partial', tools: [] })); break; }
         }
       }
       batch.flush();
-      if (!terminal) apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : 'partial' }));
+      if (!terminal) apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : 'partial', tools: [] }));
     } catch (error) {
-      batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received || wireId !== undefined ? 'partial' : 'error', ...(controller.signal.aborted ? {} : { error: error instanceof TransportError ? error.message : 'The stream ended unexpectedly.', retryable: error instanceof TransportError ? error.retryable : true }) }));
+      batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received || wireId !== undefined ? 'partial' : 'error', tools: [], ...(controller.signal.aborted ? {} : { error: error instanceof TransportError ? error.message : 'The stream ended unexpectedly.', retryable: error instanceof TransportError ? error.retryable : true }) }));
     } finally { batch.discard(); if (run.current === controller) {
       if (document.activeElement === stopControl.current) input.current?.focus();
       run.current = null; setBusy(false);
@@ -118,7 +133,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   return <div className="shell" onKeyDown={keyboard}>
     <a className="skip-link" href="#composer" onClick={e => { e.preventDefault(); input.current?.focus(); }}>Skip to message composer</a>
     <aside className="sidebar" aria-label="Conversations"><div className="brand"><div>Rey <small>Local workspace</small></div></div><button className="new-chat" onClick={newChat}>+ New chat</button><h2>Conversations</h2><nav aria-label="Conversation list">{conversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => select(c.id)} key={c.id}>{c.title}</button>)}</nav><div className="sidebar-footer">Local research preview</div></aside>
-    <main className="main" aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? announcements[lastAssistant.status] : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><div className="model-meta"><span className="model-badge" title={lastAssistant?.model ? `Runtime model identifier: ${lastAssistant.model}` : 'Runtime model identifier not yet received'}>Model One · 0.1</span><span className="adapter">Adapter: not provided</span></div></header>
+    <main className="main" aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools)].filter(Boolean).join(' ') : ''}</div><header><div><h1 id="chat-title">{current.title}</h1></div><div className="model-meta"><span className="model-badge" title={lastAssistant?.model ? `Runtime model identifier: ${lastAssistant.model}` : 'Runtime model identifier not yet received'}>Model One · 0.1</span><span className="adapter">Adapter: not provided</span></div></header>
       <div className="transcript" ref={list} onScroll={() => { const e = list.current; if (e) pinned.current = e.scrollHeight - e.scrollTop - e.clientHeight < 32; }} role="region" tabIndex={0} aria-label="Chat transcript">
         {!messages.length ? <div className="empty"><h2>How can I help?</h2><p>Start a conversation, or try a code example. Responses from the local runtime may be incomplete.</p><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
