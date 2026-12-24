@@ -41,6 +41,30 @@
         "clear": false
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Local Assistant: Compare Reviewed Datasets (Read-only)",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "${workspaceFolder}/src/compare_datasets.py",
+        "--baseline",
+        "${workspaceFolder}/.cache/datasets/production-multilingual-oasst",
+        "--candidate",
+        "${workspaceFolder}/.cache/datasets/production-editorial-oasst2-reviewed-v1",
+        "--baseline-reference",
+        "${workspaceFolder}/reports/oasst1-extension-manifest.json"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "clear": false
+      },
+      "problemMatcher": []
     }
   ]
 }
