@@ -57,14 +57,14 @@ def check(data, evaluation_path, review_path):
         target = by_group[row["group_id"]]
         if any(row.get(key) != target.get(key) for key in ("language", "category", "messages")):
             raise ValueError("Evaluation changed holdout dialogue")
-        count = len(target["messages"])//2
+        count = sum(1 for message in target["messages"] if message["role"]=="assistant")
         if count < 1 or any(len(row["variants"].get(side, [])) != count for side in ("base", "tuned")):
             raise ValueError("Missing generated turns")
         language_groups[row["language"]].append(row)
     results = {}
     for lang in sorted(set(required) | set(language_groups)):
         dialogues = language_groups[lang]
-        multi = sum(len(row["messages"]) >= 4 for row in dialogues)
+        multi = sum(sum(1 for message in row["messages"] if message["role"]=="user") >= 2 for row in dialogues)
         outputs = [t for r in dialogues for t in r["variants"]["tuned"]]
         n = len(outputs)
         formatted = sum(isinstance(t.get("answer"), str) and t.get("finish_reason") == "stop"

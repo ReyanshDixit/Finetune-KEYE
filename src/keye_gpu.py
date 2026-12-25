@@ -63,9 +63,9 @@ def identity_reply(prompt):
     if value in _CAPABILITY_QUESTIONS:
         return "I can help with coding, analysis, writing, and multilingual conversation."
     if value in _HINGLISH_IDENTITY_QUESTIONS:
-        return "Main KEYE V1 hoon. Mujhe Reyansh Dixit ne Qwen3-4B-Instruct-2507 base par build aur fine-tune kiya hai."
+        return "Main KEYE V1 hoon. Mujhe Reyansh Dixit ne build aur fine-tune kiya hai."
     if value in _HINDI_IDENTITY_QUESTIONS:
-        return "मैं KEYE V1 हूँ। मुझे Reyansh Dixit ने Qwen3-4B-Instruct-2507 बेस मॉडल पर बनाया और फाइन-ट्यून किया है।"
+        return "मैं KEYE V1 हूँ। मुझे Reyansh Dixit ने बनाया और फाइन-ट्यून किया है।"
     return None
 
 
@@ -255,7 +255,7 @@ def chat(data, run, prompt=None):
     from cli_display import describe_error
 
     bundle = load_chat(data, run)
-    print('KEYE V1 | verified experimental Qwen3-4B adapter | NOT PROMOTED', flush=True)
+    print('KEYE V1 | verified experimental adapter | NOT PROMOTED', flush=True)
     history = History()
     if prompt is not None:
         print(reply(bundle, prompt, history), flush=True)

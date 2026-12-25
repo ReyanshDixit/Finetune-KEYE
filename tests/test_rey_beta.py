@@ -29,7 +29,7 @@ class FakeTransport:
 
 class ReyBetaTests(unittest.TestCase):
     def test_identity_version_and_allowlist(self):
-        self.assertEqual(rey_beta.VERSION, "rey-beta-critical-analyst-v1")
+        self.assertEqual(rey_beta.VERSION, "rey-beta-keye-mentor-v1")
         self.assertEqual(rey_beta.NAME, "Rey")
         self.assertEqual(rey_beta.CREATOR, "Reyansh")
         for skill in rey_beta.SKILL_NAMES:

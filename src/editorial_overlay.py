@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from oasst_multiturn import (PINNED_BYTES, PINNED_REVISION, PINNED_SHA256, SOURCE,
                             SPLITS, digest, sha, summarize, user_keys)
 from production_data import (CURATED, ORIGINAL_SOURCE, OASST_SOURCE, curated_splits,
-                             existing_evaluation_prompts, normalized_row)
+                             dialogue_turns, existing_evaluation_prompts, normalized_row)
 
 
 def read_verified(directory):
@@ -54,7 +54,10 @@ def validate_reviewed_path(row, source_rows, expanded_groups):
     canonical_group = "oasst1-" + digest(tree)
     if canonical_group in expanded_groups:
         raise ValueError("Reviewed source tree overlaps expanded dataset")
-    for index, (mid, message) in enumerate(zip(ids, row["messages"])):
+    turns = dialogue_turns(row["messages"])
+    if len(turns) != len(ids):
+        raise ValueError("Reviewed source IDs missing or duplicated")
+    for index, (mid, message) in enumerate(zip(ids, turns)):
         node = by_id[mid]
         expected_parent = ids[index-1] if index else None
         expected_role = "prompter" if index % 2 == 0 else "assistant"
@@ -115,7 +118,8 @@ def overlay_rows(original, expanded, revised, reserved, curated):
     blocked = set(reserved).union(*ext_keys.values())
     for row in additions:
         if (normalized_row(row) != row or row.get("source") not in {ORIGINAL_SOURCE,OASST_SOURCE}
-                or len(row["messages"]) < 4 or curated_by_id.get(row["group_id"]) != row):
+                or sum(1 for message in dialogue_turns(row["messages"]) if message["role"]=="user") < 2
+                or curated_by_id.get(row["group_id"]) != row):
             raise ValueError("Addition must match tracked curated multi-turn training row")
         if row["group_id"] in occupied or user_keys(row) & blocked:
             raise ValueError("Editorial group or prompt collision")

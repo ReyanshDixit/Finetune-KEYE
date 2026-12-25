@@ -35,12 +35,12 @@
     "tool_use_search_fetch": 460,
     "web_grounded_qa": 460
   },
-  "combined_sha256": "194d3ca4a9f40a7e617361af2c6a64551f1018336f79ac6cde849b69b0cf5430",
+  "combined_sha256": "cda4047c356e2abf84dcae4d05d4cb1b5fb98d0aec213295ad9cfeac9176bc71",
   "dataset": "model-one-v1",
   "holdout": {
     "frozen": true,
     "records": 644,
-    "sha256": "5950af410f0df5381e4d8aca5e57487da0390b79d179ef78a587e2c6f34f34da"
+    "sha256": "4a9c52aaac8a51446c3d88c33f0eac902f8dcfc9caca004c2eb2c8e91dde60b9"
   },
   "holdout_file": "holdout.jsonl",
   "holdout_ratio": 0.2,
@@ -83,7 +83,7 @@
   ],
   "train": {
     "records": 2576,
-    "sha256": "6083346db7fc4fa2717a3fb28bb489451f1868238adeb2f44f0806c844476679"
+    "sha256": "d49fae680c426684941aa86979e921ff45e1c6ba5d5a592af28787e52c684e38"
   },
   "train_file": "train.jsonl"
 }

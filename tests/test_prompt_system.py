@@ -33,7 +33,7 @@ class PromptSystemTests(unittest.TestCase):
         ]
         messages=build_messages("What is my project?",history)
         self.assertEqual(messages[0],{"role":"system","content":SYSTEM_PROMPT})
-        self.assertEqual(PROMPT_VERSION,"critical-analyst-v1")
+        self.assertEqual(PROMPT_VERSION,"keye-mentor-v1")
         self.assertEqual(messages[1:-1],history)
         self.assertEqual(messages[-1]["role"],"user")
         messages[1]["content"]="changed"
@@ -74,16 +74,16 @@ class PromptSystemTests(unittest.TestCase):
     def test_keye_identity_is_runtime_only(self):
         self.assertEqual(
             hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
-            "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6",
+            "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a",
         )
         self.assertEqual(build_messages("Who are you?")[0]["content"], SYSTEM_PROMPT)
         self.assertEqual(build_messages("Who are you?", coding=True)[0]["content"], SYSTEM_PROMPT)
-        self.assertTrue(KEYE_SYSTEM_PROMPT.startswith(SYSTEM_PROMPT))
+        self.assertEqual(KEYE_SYSTEM_PROMPT, SYSTEM_PROMPT)
         tok = FakeTokenizer()
         tokenize_runtime(tok, "Who made you?", budget=512, keye=True)
         self.assertEqual(tok.messages[0], {"role": "system", "content": KEYE_SYSTEM_PROMPT})
         self.assertIn("Reyansh Dixit", tok.messages[0]["content"])
-        self.assertIn("Qwen3-4B-Instruct-2507", tok.messages[0]["content"])
+        self.assertNotRegex(tok.messages[0]["content"], r"(?i)alibaba|qwen|quen")
         self.assertEqual(tok.messages[-1], {"role": "user", "content": "Who made you?"})
 
     def test_generation_special_tokens_not_hidden_by_decode(self):

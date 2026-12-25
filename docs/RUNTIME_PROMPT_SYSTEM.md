@@ -1,6 +1,6 @@
 # Runtime prompt and conversation boundaries
 
-**Current configuration:** The exact [critical analyst system prompt](CRITICAL_ANALYST_PROMPT.md) supersedes this historical prompt version. Rey branding stays in the UI; system text is identical in every active mode. Historical metrics and manifests below are unchanged.
+**Current configuration:** The exact [KEYE V1 mentor system prompt](CRITICAL_ANALYST_PROMPT.md) is the active application-owned role. System text is identical in every active mode. Historical metrics and manifests below are unchanged.
 
 ## Change and motivation
 

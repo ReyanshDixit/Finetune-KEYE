@@ -179,7 +179,7 @@
   ],
   "baseline_distinct_texts": 59679,
   "limitations": "Heuristic PII/toxicity and MinHash candidate retrieval are not exhaustive. Extracts are source-grounded, not independent fact checks. No GPU training or promotion.",
-  "prompt_sha256": "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6",
+  "prompt_sha256": "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a",
   "raw_manifest_sha256": "dda44579dee74f509e0ec1eb651daa7de86dbfb0bff41800a29431a74f0da47a",
   "review_rows": 30,
   "review_sha256": "b1fef3d4f83abacf2cd7db8050505e914762fd10bcf5841dbc8abf67eccab62f",
@@ -196,12 +196,12 @@
   "splits": {
     "train": {
       "rows": 19,
-      "sha256": "dbed9463f994c74776f58061b83e28749bc5930e9e2f39c458d2beae582e9fda",
+      "sha256": "6763e1b0c1a86da93293ab073329e266b460e3361df1e39b5d099e060c420ba7",
       "source_documents": 8
     },
     "validation": {
       "rows": 11,
-      "sha256": "81e9f1d53a971e8e106166468eb4986a1489d1a2242f946674de346405d7d715",
+      "sha256": "26bb1ed852df7904c5fa302fa504495e7249badd90c52896af554a364e4363b0",
       "source_documents": 3
     }
   },

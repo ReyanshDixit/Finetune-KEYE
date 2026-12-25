@@ -13,7 +13,7 @@ from datasketch import MinHash, MinHashLSH
 from collect_tech_research import verify, sha
 from prompt_system import SYSTEM_PROMPT
 
-PROMPT_SHA = "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6"
+PROMPT_SHA = "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a"
 PII = re.compile(r"(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|\b(?:sk-|gh[pousr]_)[a-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|(?:password|api[_ -]?key|secret|access[_ -]?token)\s*[:=]\s*['\"]?[a-z0-9_-]{12,}|(?:\+\d{1,3}[ .-])?(?:\(\d{3}\)|\d{3})[ .-]\d{3}[ .-]\d{4}\b|\b\d{1,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+(?:Street|Avenue|Road|Lane|Boulevard)\b")
 TOXIC = re.compile(r"(?i)\b(?:kill yourself|racial slur|fuck you|piece of shit|worthless idiot|dumbass|go die)\b")
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")

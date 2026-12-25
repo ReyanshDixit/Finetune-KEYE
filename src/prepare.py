@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from privacy import contains_sensitive
+from prompt_system import classical_messages
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -47,6 +48,7 @@ def read_records(path):
                 if path.name == "golden.jsonl":
                     clean(row["id"])
                     clean(row["rubric"])
+            row["messages"] = classical_messages(row["user"], row["assistant"])
             records.append(row)
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"{path.name}:{number}: {exc}") from exc
@@ -75,11 +77,9 @@ def prepare():
                 raise ValueError("Invalid golden IDs or missing rubrics")
         prepared[split] = (path, rows)
     for split, (path, rows) in prepared.items():
-        if split in {"train", "validation"}:
-            target = DATA / f"{split}.jsonl"
+        target = DATA / f"{split}.jsonl" if split in {"train", "validation"} else path
+        if split in {"train", "validation", "test", "golden"}:
             target.write_text("".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
-        else:
-            target = path
         manifest[split] = {"records": len(rows), "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "categories": dict(Counter(row["category"] for row in rows))}
     (DATA / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     print(json.dumps(manifest, indent=2))

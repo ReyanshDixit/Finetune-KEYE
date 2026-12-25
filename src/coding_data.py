@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 from code_sandbox import execute, static_safe, FENCE
 from prepare import clean, norm
+from prompt_system import classical_messages
 ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/"data/coding"
 SOURCE_SHA="ca95deaa9a01ef0a6f439f88bcf0dd3db3563d22f22aad6cae04ebb9a8d8c8e9"
@@ -15,7 +16,12 @@ SOURCE_URL=f"https://raw.githubusercontent.com/google-research/google-research/{
 def readfile(path):
     return [json.loads(l) for l in path.read_text().splitlines()]
 def writefile(path,rows):
-    path.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in rows))
+    prepared=[]
+    for row in rows:
+        item=dict(row)
+        item["messages"]=classical_messages(item["user"], item["assistant"])
+        prepared.append(item)
+    path.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in prepared))
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 

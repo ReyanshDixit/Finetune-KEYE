@@ -11,7 +11,7 @@ from model import ADAPTER, BASE_ID, REVISION, ROOT, load, messages, digest
 from prepare import read_records
 
 SEED = 42
-MAX_TOKENS = 256
+MAX_TOKENS = 1024
 
 def encode(tokenizer, row):
     # Mask the prompt so the loss trains only on assistant tokens.

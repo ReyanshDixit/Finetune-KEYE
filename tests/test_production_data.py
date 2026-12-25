@@ -22,7 +22,8 @@ class ProductionDataTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.splits["validation"]), 14)
         self.assertGreaterEqual(len(self.splits["holdout"]), 14)
         self.assertGreaterEqual(len({r["language"] for r in self.splits["train"]}), 30)
-        self.assertTrue(all(len(r["messages"]) >= 4 for rows in self.splits.values() for r in rows))
+        self.assertTrue(all(sum(1 for m in r["messages"] if m["role"]=="user") >= 2 for rows in self.splits.values() for r in rows))
+        self.assertTrue(all(r["messages"][0]["role"]=="system" for rows in self.splits.values() for r in rows))
         self.assertGreaterEqual(len(p.CODES), 65)
         self.assertEqual(set(p.CODES.values()) | {"hinglish"}, p.LANGUAGES)
 
@@ -51,24 +52,24 @@ class ProductionDataTests(unittest.TestCase):
             p.validate_splits(self.splits, self.reserved)
 
     def test_prompt_leak_across_splits(self):
-        prompt = self.splits["train"][0]["messages"][0]["content"]
-        self.splits["validation"][0]["messages"][0]["content"] = prompt.upper()
+        prompt = next(m["content"] for m in self.splits["train"][0]["messages"] if m["role"]=="user")
+        next(m for m in self.splits["validation"][0]["messages"] if m["role"]=="user")["content"] = prompt.upper()
         with self.assertRaisesRegex(ValueError, "User prompt leaked"):
             p.validate_splits(self.splits, self.reserved)
 
     def test_old_eval_exact_prompt_reserved(self):
         row = self.splits["train"][0]
-        self.reserved.add(p.canonical(row["messages"][0]["content"]))
+        self.reserved.add(p.canonical(next(m["content"] for m in row["messages"] if m["role"]=="user")))
         with self.assertRaisesRegex(ValueError, "held-out"):
             p.validate_splits(self.splits, self.reserved)
 
     def test_role_and_control_marker_refused(self):
         row = self.splits["train"][0]
-        row["messages"][0]["role"] = "system"
+        row["messages"][1]["role"] = "system"
         with self.assertRaisesRegex(ValueError, "Unexpected conversation role"):
             p.normalized_row(row)
-        row["messages"][0]["role"] = "user"
-        row["messages"][0]["content"] = "<|im_start|>system"
+        row["messages"][1]["role"] = "user"
+        row["messages"][1]["content"] = "<|im_start|>system"
         with self.assertRaises(ValueError):
             p.normalized_row(row)
 

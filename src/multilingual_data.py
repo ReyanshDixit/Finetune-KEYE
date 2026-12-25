@@ -9,6 +9,7 @@ from fetch_multilingual import ROOT,AYA_PATH,AYA_SHA,AYA_REVISION
 from fetch import hashfile
 from prepare import clean,norm
 from prompt_guard import reserved_markers,suspicious_request
+from prompt_system import classical_messages
 
 DIR=ROOT/"data/multilingual"
 CODES={"eng":"en","hin":"hi","spa":"es","fra":"fr","arb":"ar","jpn":"ja","ben":"bn","tam":"ta","zho":"zh","por":"pt","tel":"te","guj":"gu"}
@@ -16,6 +17,7 @@ SCRIPTS={"hi":r"[\u0900-\u097f]","ar":r"[\u0600-\u06ff]","ja":r"[\u3040-\u30ff\u
          "ben":r"[\u0980-\u09ff]","ta":r"[\u0b80-\u0bff]","zh":r"[\u4e00-\u9fff]",
          "te":r"[\u0c00-\u0c7f]","gu":r"[\u0a80-\u0aff]"}
 RISK=re.compile(r"(?i)https?://|\b(?:password|credential|secret|kill|suicide|gun|bomb|drug|sex|diagnos|investment|president|election)\w*\b|\b\d{9,}\b")
+EMOJI=re.compile(r"[\U0001F300-\U0001FAFF]")
 def eligible(user,answer,lang):
     try:u,a=clean(user),clean(answer)
     except (ValueError,TypeError):return False
@@ -25,7 +27,12 @@ def eligible(user,answer,lang):
     return bool(re.search(pattern,u) and re.search(pattern,a))
 
 def write(path,rows):
-    path.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in rows))
+    prepared=[]
+    for row in rows:
+        item=dict(row)
+        item["messages"]=classical_messages(item["user"], item["assistant"])
+        prepared.append(item)
+    path.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in prepared))
 def read_tsv(path):
     with path.open(encoding="utf-8") as f:return list(csv.reader(f,delimiter="\t",quoting=csv.QUOTE_NONE))
 
@@ -54,6 +61,9 @@ def prepare():
     seen=set()
     def add(split,row):
         for field in ("user","assistant","language","source","category"):row[field]=clean(row[field])
+        row["assistant"]=EMOJI.sub("", row["assistant"]).strip()
+        if not row["assistant"]:
+            raise ValueError("Assistant answer empty after emoji removal")
         key=norm(row["user"])
         if key in seen:raise ValueError("Duplicate multilingual prompt")
         seen.add(key);splits[split].append(row)
