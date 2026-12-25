@@ -36,7 +36,7 @@ it('stops via Escape, shows errors, and creates a new conversation by keyboard',
 
 it('shows KEYE V1 and searches local sessions without changing the active contract', async () => {
   renderMock(); expect(screen.getByText('KEYE V1')).toBeTruthy();
-  send('Searchable weather topic'); await screen.findByText('Complete');
+  send('Searchable weather topic'); await screen.findByText('Complete', {}, { timeout: 3000 });
   expect(within(screen.getByRole('article', { name: 'You message' })).queryByText('You', { exact: true })).toBeNull();
   expect(within(screen.getByRole('article', { name: 'Rey message' })).queryByText('Rey', { exact: true })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Home' }));

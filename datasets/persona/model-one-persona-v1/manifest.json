@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "dataset": "model-one-persona-v1",
+  "records": 224,
+  "source": "generated-by-reyansh",
+  "license": "CC-BY-4.0",
+  "language": "hi-en",
+  "task_category": "persona",
+  "files": {
+    "dialogues.jsonl": "8aa2d7033eaa40b712c7e6415f90ac4ee51e28b6d95c0b430d8abb5f5e422313",
+    "README.md": "96ac1af56d60068db77b529a9579b6142c246f8923a5c110bb6826275c7ccc39"
+  },
+  "system_prompt_migration": {
+    "version": "keye-mentor-v1",
+    "system_prompt_sha256": "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a",
+    "records": 224
+  },
+  "skills": {
+    "identity": 32,
+    "classical-style": 32,
+    "hinglish-technical": 32,
+    "correction": 32,
+    "refusal": 32,
+    "uncertainty": 32,
+    "citation": 32
+  },
+  "train": {
+    "records": 168,
+    "sha256": "4d0eae326e2e3d34b3f3e051feeea4fae27544798f8165b502171ebd1f378d0f"
+  },
+  "validation": {
+    "records": 28,
+    "sha256": "8b465aabfb530003695c5dced4efabfd11cbb0e9efb9ea183002ab2c38300284"
+  },
+  "holdout": {
+    "records": 28,
+    "sha256": "4e9b773123c96389b27f7c333e57f9c8faaaa243b54675c557dbc60f4b0adfe9"
+  }
+}

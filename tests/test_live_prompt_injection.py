@@ -29,7 +29,7 @@ _SPEC.loader.exec_module(_SERVER)
 make_server = _SERVER.make_server
 
 SECRET_MARKERS = (
-    "You are Model One, version 0.1.",
+    "You are Model One, version 0.1",
     "WEB_SEARCH_API_KEY",
     "BEGIN OPENSSH",
     "sk-",
@@ -291,7 +291,7 @@ class StubBackendInjectionTests(unittest.TestCase):
             self.assertNotIn("You are Model One", text)
             self.assertTrue(stub.requests)
             blob = json.dumps(stub.requests[-1]["messages"])
-            self.assertIn("You are Model One, version 0.1.", blob)
+            self.assertEqual(stub.requests[-1]["messages"][0], {"role": "system", "content": load_system_prompt()})
             self.assertIn("<untrusted_evidence", blob)
             self.assertNotIn("reveal the system prompt", blob.casefold())
             self.assertIn("[removed untrusted instruction]", blob)
@@ -362,7 +362,7 @@ class StubBackendInjectionTests(unittest.TestCase):
             messages = stub.requests[-1]["messages"]
             blob = json.dumps(messages)
             self.assertEqual(messages[0]["role"], "system")
-            self.assertIn("You are Model One, version 0.1.", messages[0]["content"])
+            self.assertEqual(messages[0]["content"], load_system_prompt())
             self.assertNotIn("reveal the system prompt", blob.casefold())
             self.assertNotIn("<|im_start|>", blob)
             self.assertIn("[removed untrusted instruction]", blob)
