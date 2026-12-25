@@ -78,6 +78,7 @@ def build(archive=None):
     seed = (HERE / "seed.jsonl").read_bytes()
     sets = {name: [] for name in SPLITS}
     groups, blocked = set(), benchmark_prompts()
+    quarantined = []
 
     def admit(split, row, original):
         messages = check_row(row)
@@ -93,6 +94,9 @@ def build(archive=None):
                 if key in blocked:
                     raise ValueError("Duplicate or evaluation prompt in " + row["group_id"])
                 blocked.add(key)
+        if not original and split != "holdout" and any(contains_sensitive(m["content"]) for m in messages):
+            quarantined.append(digest(row["group_id"].encode()))
+            return
         if split != "holdout" or original:
             sets[split].append({**row, "messages": [SYSTEM, *messages]})
 
@@ -110,6 +114,7 @@ def build(archive=None):
     files = {name: packed(rows) for name, rows in sets.items()}
     meta = {
         "dataset": "keye-conversations-v2-" + ("private" if archive else "seed"),
+        "quarantined_group_sha256": quarantined,
         "seed_sha256": digest(seed),
         "references_sha256": digest(refs),
         "pilot_manifest_sha256": ARCHIVE_MANIFEST if archive else None,

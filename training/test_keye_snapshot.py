@@ -63,6 +63,16 @@ class KeyeSnapshot(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "evaluation prompt"):
                 snapshot.build()
 
+    def test_quarantine_excludes_entire_private_group(self):
+        row = {"group_id": "synthetic", "source": "test", "category": "test", "language": "en",
+               "messages": [{"role": "user", "content": "Review my private example please"},
+                            {"role": "assistant", "content": "example@example.test"}]}
+        with patch.object(snapshot, "reviewed", return_value=[("train", row)]):
+            meta, data = snapshot.build("synthetic")
+        self.assertEqual(meta["quarantined_group_sha256"], [snapshot.digest(b"synthetic")])
+        self.assertNotIn(b"example@example.test", data["train"])
+        self.assertEqual(meta["train"]["records"], 54)
+
     def test_variant_order_and_denominators(self):
         self.assertEqual(comparison_order(1, False), ("tuned", "base"))
         self.assertEqual({comparison_order(i, True)[0] for i in range(3)}, {"base", "pilot", "tuned"})

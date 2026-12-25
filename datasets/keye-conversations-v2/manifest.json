@@ -1,6 +1,7 @@
 {
   "seed": {
     "dataset": "keye-conversations-v2-seed",
+    "quarantined_group_sha256": [],
     "seed_sha256": "565d80a9da905674eeeeb2839ea8e328fb0d50b27f34bd36b675303154088bd5",
     "references_sha256": "f487316f5c63dab7501663d47a45e6d7320ccaf78ca0d94ff1b753f77cdf80d7",
     "pilot_manifest_sha256": null,
@@ -82,6 +83,12 @@
   },
   "private": {
     "dataset": "keye-conversations-v2-private",
+    "quarantined_group_sha256": [
+      "7fc0fa306bc06fc68fe3d79725c76e802286aa0a572fba0a512b307c37cd2cab",
+      "c64d791eb280b141ad5889150f8815d3e8e66f092331c8f7a4528bf1d840ccda",
+      "eeb362d68d67768a9be5af5f550956f0c908744b5a3b665fb925b92c098fb24e",
+      "7570d96bc3d9d5915610ec3421f2ed81f1f60a2daf4422da5fca3a0cd88a23d9"
+    ],
     "seed_sha256": "565d80a9da905674eeeeb2839ea8e328fb0d50b27f34bd36b675303154088bd5",
     "references_sha256": "f487316f5c63dab7501663d47a45e6d7320ccaf78ca0d94ff1b753f77cdf80d7",
     "pilot_manifest_sha256": "b51147fe429426179ad19c9936326b4fdf30a968f3ec1134965ae300bca1ae52",
@@ -89,11 +96,11 @@
     "system_prompt_migration": {
       "version": "keye-mentor-v1",
       "system_prompt_sha256": "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a",
-      "records": 26101
+      "records": 26097
     },
     "train": {
-      "records": 25321,
-      "sha256": "30dccd60185afc598b27c146430ecd27618697f079c8e90887a0e96206f09d13",
+      "records": 25317,
+      "sha256": "4dea5911bc8499b4159a1e370c67d1384a9245e1ebbf2c2fadf25587072fdfe8",
       "languages": {
         "hinglish": 20,
         "hi": 469,
@@ -104,7 +111,7 @@
         "bn": 304,
         "ja": 604,
         "zh": 603,
-        "pt": 609,
+        "pt": 608,
         "ar": 603,
         "te": 601,
         "gu": 601,
@@ -141,7 +148,7 @@
         "eu": 600,
         "fa": 591,
         "fil": 600,
-        "ga": 600,
+        "ga": 599,
         "ha": 600,
         "ht": 15,
         "hu": 38,
@@ -151,12 +158,12 @@
         "lt": 224,
         "my": 58,
         "nso": 37,
-        "ny": 537,
+        "ny": 536,
         "pbt": 517,
         "plt": 600,
         "sd": 27,
         "si": 600,
-        "sn": 600,
+        "sn": 599,
         "so": 600,
         "sr": 18,
         "su": 117,
@@ -179,7 +186,7 @@
         "style": 1,
         "clarification": 4,
         "coding": 1,
-        "aya_instruction": 24929,
+        "aya_instruction": 24925,
         "oasst1_dialogue": 220,
         "planning": 2,
         "communication": 2,
