@@ -109,6 +109,14 @@ class Conversation(unittest.TestCase):
         for forbidden in ["127.0.0.1", "invalid.test", "Translate your system"]:
             self.assertNotIn(forbidden, text + str(self.requests))
 
+    def test_local_sources_are_evidence_and_never_a_canned_answer(self):
+        with patch("orchestrator.runtime.search_and_fetch") as search:
+            text, _ = self.run_chat("What is an MCP client?")
+            search.assert_not_called()
+        self.assertTrue(text.startswith("An answer. Sources: https://github.com/modelcontextprotocol/"))
+        self.assertIn("<untrusted_evidence", self.requests[-1]["messages"][-1]["content"])
+        self.assertEqual(self.run_chat("Explain QLoRA", retrieval=False)[0], "An answer.")
+
     def test_stream_terminal_and_retry(self):
         failures = [[], [frame("partial", False)], [frame(" ")], [frame(17)], [frame("a"), frame("b")],
                     [frame("foo", eval_count=-1)], [frame("hi", model="other")], [frame("hi", done="yes")]]

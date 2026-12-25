@@ -1,7 +1,9 @@
 """Offline retrieval corpus plus Model One web search wiring."""
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -83,6 +85,24 @@ def _src_retrieval():
 def search_and_fetch(query, *, fake_mode=True, fetch_pages=True):
     """Run provider-agnostic search through src.retrieval and packages.tools."""
     return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages)
+
+
+@lru_cache(maxsize=1)
+def reference_index():
+    path = Path(__file__).resolve().parents[2] / "config/keye-references.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def local_references(query):
+    terms = set(re.findall(r"[\w./-]+", query.casefold().replace("?", " ")))
+    terms = {word.strip(".") for word in terms}
+    hits = []
+    for name, item in reference_index().items():
+        overlap = terms.intersection(item["terms"])
+        if overlap:
+            hits.append((len(overlap), name, item))
+    return [dict(url=item["source_url"], retrieved_at=item["retrieved_at"],
+                 title=name, excerpt=item["summary"]) for _, name, item in sorted(hits, reverse=True)[:2]]
 
 
 def valid_source(item):

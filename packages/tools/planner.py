@@ -25,6 +25,8 @@ def independent_task(text):
 
 
 def _force_retrieval(flag):
+    if isinstance(flag, list) or (isinstance(flag, dict) and flag.get("snippets")):
+        return False
     if flag in (None, False, 0, "", "false", "off"):
         return False
     return True

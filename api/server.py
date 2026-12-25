@@ -190,7 +190,11 @@ class RuntimeAPI:
         mode = getattr(self.runtime, "backend", None) or (
             "fake" if self.runtime.fake_mode else "live"
         )
-        return {"status": "ok", "mode": mode}
+        health = {"status": "ok", "mode": mode}
+        provider = getattr(self.runtime, "primary_model", None)
+        if mode == "ollama" and getattr(provider, "expected_digest", None):
+            health["model_digest"] = provider.expected_digest
+        return health
 
     def adapters(self):
         if self.runtime.adapters is None:

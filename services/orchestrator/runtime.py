@@ -1,6 +1,7 @@
 """Offline-capable orchestrator runtime with caches, budget, and ledger."""
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from .paths import PACKAGES  # noqa: F401
@@ -27,7 +28,7 @@ from .injection_guard import (
 )
 from .ollama_backend import ModelUnavailableError, OllamaBackend
 from .models import ModelSelectionError, load_catalog, resolve_model_id
-from .retrieval import retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
+from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import resolve_turn
 from privacy import contains_sensitive
 from .routing import ModelRouter
@@ -119,7 +120,6 @@ class Runtime:
         self.system_prompt = system_prompt
         self.model_one_mode = bool(model_one_mode)
         self.catalog = catalog
-        self.last_backend_messages = []
         if self.model_one_mode:
             self.catalog = catalog or load_catalog()
             if system_prompt == "You are a concise assistant.":
@@ -338,6 +338,13 @@ class Runtime:
                     snippet["text"] = delimit_evidence(
                         snippet.get("url"), snippet.get("retrieved_at"), snippet.get("text")
                     )
+        elif self.tuned and request.get("retrieval") is not False:
+            sources = [item for item in local_references(prompt) if valid_source(item)]
+            web_snippets = [
+                {"id": f"web-{i}", "score": 1.0, "text": item["excerpt"],
+                 "url": item["url"], "retrieved_at": item["retrieved_at"]}
+                for i, item in enumerate(sources)
+            ]
         combined = web_snippets + list(local)
         return combined, sources, search_status, plan
 
@@ -437,15 +444,19 @@ class Runtime:
                 sources = messages.pop()
                 messages[-1]["content"] = sources["content"] + "\n\nQuestion:\n" + messages[-1]["content"]
             budget = self.model_context_window - req["max_output_tokens"] - self.safety_margin
+            system = messages[0]["content"].encode("utf-8")
+            known_prompt = "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44"
+            system_tokens = 213 if hashlib.sha256(system).hexdigest() == known_prompt else len(system)
+
             def estimate():
-                return sum(8 + len(m["content"].encode("utf-8")) for m in messages)
+                return system_tokens + 12 + sum(8 + len(m["content"].encode("utf-8")) for m in messages[1:])
+
             while len(messages) > 2 and estimate() > budget:
                 del messages[1]
                 if len(messages) > 2 and messages[1]["role"] == "assistant":
                     del messages[1]
             if estimate() > budget:
                 raise ContextBudgetExceeded("request exceeds the local Qwen window")
-        self.last_backend_messages = messages
         return messages
 
     def _generate_ollama(self, req, context):

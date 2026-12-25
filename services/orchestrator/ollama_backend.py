@@ -22,7 +22,6 @@ def unwrap_response(text):
     return text
 
 
-
 class ModelUnavailableError(RuntimeError):
     """Raised when the live local backend cannot serve a request."""
 
@@ -55,7 +54,9 @@ class OllamaBackend:
         model=None,
         timeout_seconds=None,
         catalog=None,
+        expected_digest=None,
     ):
+        self.expected_digest = expected_digest
         self.host = (host or ollama_host() or DEFAULT_OLLAMA_HOST).rstrip("/")
         self.model = model or ollama_model(catalog)
         self.timeout_seconds = float(
@@ -74,11 +75,11 @@ class OllamaBackend:
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
             raise ModelUnavailableError("local model inventory is unavailable", retryable=True)
-        names = []
         for item in models:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
-                names.append(item["name"])
-                if item["name"] == self.model or item["name"].split(":")[0] == self.model:
+                if item["name"] in (self.model, self.model + ":latest"):
+                    if self.expected_digest and item.get("digest") != self.expected_digest:
+                        raise ModelUnavailableError("local model fingerprint mismatch", retryable=False)
                     return payload
         raise ModelUnavailableError(
             "local model is not installed on the Ollama host",

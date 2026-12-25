@@ -131,7 +131,7 @@ def main():
     parser.add_argument("--split", choices=["regression", "generalization"], default="regression")
     parser.add_argument("--tag", required=True)
     parser.add_argument("--digest", required=True)
-    parser.add_argument("--port", type=int, default=8091)
+    parser.add_argument("--port", type=int, default=8191)
     parser.add_argument("--mode", choices=["api", "direct", "wrapped"], default="api")
     parser.add_argument("--limit", type=int, default=128)
     parser.add_argument("--output", type=Path, required=True)
@@ -148,8 +148,9 @@ def main():
         parser.error("missing exact Ollama model and digest")
     if args.mode == "api":
         with request(args.port, "healthz") as response:
-            if json.load(response)["mode"] != "ollama":
-                parser.error("live Ollama mode required")
+            health = json.load(response)
+            if health.get("mode") != "ollama" or health.get("model_digest") != args.digest:
+                parser.error("verified API model digest required")
         def turn(history, limit):
             return api_turn(args.port, history, limit)
     else:
