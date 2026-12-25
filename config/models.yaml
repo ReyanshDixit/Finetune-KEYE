@@ -3,7 +3,9 @@
 
 models:
   - id: model-one
-    display_name: "Model One"
+    display_name: "Model One · 0.1"
+    creator: Reyansh
+    persona: classical-hinglish-mentor
     version: "0.1"
     backend: local
     ollama_model: model-one
