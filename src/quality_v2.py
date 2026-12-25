@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from collections import Counter
 from prepare import DATA, clean, norm, read_records
+from prompt_system import classical_messages
 ROOT=Path(__file__).resolve().parents[1]
 DIR=DATA/"quality-v2"
 SOURCES={"original":"original-synthetic-v2",
@@ -18,7 +19,12 @@ def records(path):
         yield from csv.reader(f,delimiter="\t",quoting=csv.QUOTE_NONE)
 
 def write(path,rows):
-    path.write_text("".join(json.dumps(r,sort_keys=True,ensure_ascii=False)+"\n" for r in rows))
+    prepared=[]
+    for row in rows:
+        item=dict(row)
+        item["messages"]=classical_messages(item["user"], item["assistant"])
+        prepared.append(item)
+    path.write_text("".join(json.dumps(r,sort_keys=True,ensure_ascii=False)+"\n" for r in prepared))
 
 def prepare_v2():
     sets={key:read_records(DATA/f"{key}.jsonl") for key in ("train","validation")}

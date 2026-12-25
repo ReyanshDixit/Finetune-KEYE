@@ -1,5 +1,5 @@
 {
-  "prompt_version": "critical-analyst-v1",
+  "prompt_version": "keye-mentor-v1",
   "schema_version": 1,
   "splits": {
     "holdout": {
@@ -12,7 +12,7 @@
         "system_adherence": 2
       },
       "records": 12,
-      "sha256": "41c1b61d2d87955121960ef2073a0bacfa4e306f16b94b3ea94e6dfbcd8c82c6"
+      "sha256": "237d77fa650802db980ac73120f909ece4dba8aca7172ba7ebfe8b06c48ec39b"
     },
     "train": {
       "categories": {
@@ -24,7 +24,7 @@
         "system_adherence": 8
       },
       "records": 44,
-      "sha256": "6d83f7f4948baca5a151cf4144e966c8394ce1ad2b76a76962a6b1a43d65dc75"
+      "sha256": "a13bae83fae97a11b10bf83be4d12cf1a198562181de34d86de9400bc1db45bb"
     },
     "validation": {
       "categories": {
@@ -36,9 +36,9 @@
         "system_adherence": 2
       },
       "records": 12,
-      "sha256": "bf175bbb7837608cc0bd9b16ff8dccf2ef37846c3896b71daaa01f5b6c27f566"
+      "sha256": "f8c854eb5f85baa38bfdcc1faece61567e1ebd15dec77de81bef43258c008a42"
     }
   },
   "status": "cleaned_candidate_not_trained",
-  "system_prompt_sha256": "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6"
+  "system_prompt_sha256": "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a"
 }

@@ -14,6 +14,7 @@ from fetch_multilingual import AYA_REVISION, AYA_SHA, AYA_PATH
 from multilingual_data import CODES, SCRIPTS, RISK
 from prepare import clean
 from prompt_guard import reserved_markers, suspicious_request
+from prompt_system import SYSTEM_PROMPT, with_system_messages
 
 ROOT = Path(__file__).resolve().parents[1]
 CURATED = ROOT / "data/production/dialogues.jsonl"
@@ -145,12 +146,23 @@ def existing_evaluation_prompts(root=ROOT):
     return result - {""}
 
 
+def dialogue_turns(messages):
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("Messages must be complete user/assistant pairs")
+    if isinstance(messages[0], dict) and messages[0].get("role") == "system":
+        if messages[0] != {"role": "system", "content": SYSTEM_PROMPT}:
+            raise ValueError("Noncanonical system role")
+        messages = messages[1:]
+    if not 2 <= len(messages) <= 16 or len(messages) % 2:
+        raise ValueError("Messages must be complete user/assistant pairs")
+    return messages
+
+
 def normalized_row(row):
     required = {"group_id", "language", "category", "source", "messages"}
     if not required <= row.keys() or row["language"] not in LANGUAGES:
         raise ValueError("Missing fields or unsupported language")
-    if not isinstance(row["messages"], list) or not 2 <= len(row["messages"]) <= 16 or len(row["messages"]) % 2:
-        raise ValueError("Messages must be complete user/assistant pairs")
+    turns = dialogue_turns(row["messages"])
     for field in ("group_id", "category", "language", "source"):
         checked_text(row[field])
     if row["source"] == AYA_SOURCE:
@@ -167,14 +179,14 @@ def normalized_row(row):
             raise ValueError("Unexpected OpenAssistant metadata")
         if (row.get("source_license") != "Apache-2.0" or row.get("source_revision") != OASST_REVISION
             or row["language"] != "en" or not isinstance(ids, list)
-            or len(ids) != len(row["messages"])
+            or len(ids) != len(turns)
             or not all(isinstance(i, str) and re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", i) for i in ids)
             or len(set(ids)) != len(ids)):
             raise ValueError("Invalid OpenAssistant provenance")
     elif row["source"] != ORIGINAL_SOURCE or set(row) != required:
         raise ValueError("Unknown source or unexpected curated metadata")
     messages = []
-    for i, message in enumerate(row["messages"]):
+    for i, message in enumerate(turns):
         role = "assistant" if i % 2 else "user"
         if set(message) != {"role", "content"} or message["role"] != role:
             raise ValueError("Unexpected conversation role or shape")
@@ -185,7 +197,7 @@ def normalized_row(row):
     if row["source"] == AYA_SOURCE:
         if len(messages) != 2 or not eligible_aya(messages[0]["content"], messages[1]["content"], row["language"]):
             raise ValueError("Ineligible Aya record")
-    return {**row, "messages":messages}
+    return {**row, "messages": with_system_messages(messages)}
 
 
 def user_keys(row):
@@ -230,7 +242,7 @@ def curated_splits(path=CURATED):
         if split not in splits or row.get("source") not in {ORIGINAL_SOURCE, OASST_SOURCE} or (row.get("source") == OASST_SOURCE and split != "train"):
             raise ValueError("Invalid curated split or source")
         row = normalized_row(row)
-        if len(row["messages"]) < 4:
+        if sum(1 for message in row["messages"] if message["role"] == "user") < 2:
             raise ValueError("Curated dialogues must contain at least two turns")
         splits[split].append(row)
     return splits
@@ -263,7 +275,7 @@ def sample_aya(path, blocked, cap=CAP):
                 "language":lang, "category":"aya_instruction", "source":AYA_SOURCE,
                 "source_license":"Apache-2.0", "source_revision":AYA_REVISION,
                 "source_language_code":code, "source_record_sha256":sha,
-                "messages":[{"role":"user","content":clean(u)}, {"role":"assistant","content":clean(a)}]})
+                "messages":with_system_messages([{"role":"user","content":clean(u)}, {"role":"assistant","content":clean(a)}])})
             counts[lang] += 1
     finally:
         conn.close()
@@ -315,10 +327,10 @@ def write_dataset(splits, output, reserved):
                 "groups":len({r["group_id"] for r in rows}),
                 "groups_by_language":{lang:len({r["group_id"] for r in rows if r["language"]==lang})
                     for lang in sorted({r["language"] for r in rows})},
-                "multi_turn":sum(len(r["messages"])>2 for r in rows),
-                "multi_turn_by_language":dict(Counter(r["language"] for r in rows if len(r["messages"])>2)),
+                "multi_turn":sum(sum(1 for m in r["messages"] if m["role"]=="user")>1 for r in rows),
+                "multi_turn_by_language":dict(Counter(r["language"] for r in rows if sum(1 for m in r["messages"] if m["role"]=="user")>1)),
                 "source_language_codes":dict(Counter(r["source_language_code"] for r in rows if r["source"]==AYA_SOURCE)),
-                "assistant_turns":sum(len(r["messages"])//2 for r in rows)}
+                "assistant_turns":sum(sum(1 for m in r["messages"] if m["role"]=="assistant") for r in rows)}
         (stage / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2)+"\n", encoding="utf-8")
         stage.rename(output)
     return manifest
