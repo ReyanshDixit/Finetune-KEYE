@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import sys
 import unittest
@@ -7,14 +8,17 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "services"))
-from api.server import RuntimeAPI, build_runtime
+SPEC = importlib.util.spec_from_file_location("keye_test_server", ROOT / "api/server.py")
+server = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(server)
+RuntimeAPI, build_runtime = server.RuntimeAPI, server.build_runtime
 from orchestrator.injection_guard import REFUSAL, inspect_user_text, load_system_prompt
 from orchestrator.ollama_backend import OllamaBackend
 from tools.planner import plan_query
 
 
 def frame(text, done=True, **values):
-    return {"message": {"role": "assistant", "content": text}, "done": done, **values}
+    return {"model": "keye-v1-tuned:latest", "message": {"role": "assistant", "content": text}, "done": done, **values}
 
 
 class Conversation(unittest.TestCase):
