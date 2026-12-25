@@ -111,6 +111,14 @@ class PlannerAndSearchTests(unittest.TestCase):
             self.assertTrue(first["results"][0]["untrusted_evidence"])
             self.assertEqual(first["results"][0]["source_type"], "untrusted_evidence")
             self.assertIn("retrieved_at", first["results"][0])
+            for query in (
+                "What is the latest news about person@example.test?",
+                "current weather password=supersecret",
+                "api_key=secret123 today",
+            ):
+                with self.subTest(query=query):
+                    with self.assertRaises(ValueError):
+                        search_web(query, fake_mode=True, fetch_pages=True)
         finally:
             if previous_provider is not None:
                 os.environ["WEB_SEARCH_PROVIDER"] = previous_provider
@@ -357,6 +365,19 @@ class ModelOneAPITests(unittest.TestCase):
         )
         self.assertIn("cannot follow instructions", result.text.casefold())
         self.assertEqual(result.route, "guard")
+
+    def test_runtime_rejects_sensitive_freshness_search_before_provider(self):
+        runtime = Runtime(model_one_mode=True, fake_mode=True, model_context_window=8192, max_output_tokens=64)
+        with self.assertRaises(ValueError):
+            runtime.complete(
+                {
+                    "prompt": "What is the latest news about person@example.test?",
+                    "model": "model-one",
+                    "max_output_tokens": 64,
+                }
+            )
+        self.assertEqual(runtime.last_sources, [])
+        self.assertIsNone(runtime.last_search_status)
 
 
 if __name__ == "__main__":

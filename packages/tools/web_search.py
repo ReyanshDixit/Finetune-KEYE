@@ -3,14 +3,21 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
+from pathlib import Path
 
 from .web_fetch import FETCH_TIMEOUT, FetchError, fetch_page
+
+_SRC = Path(__file__).resolve().parents[2] / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+from privacy import contains_sensitive
 
 MAX_QUERY = 200
 MAX_RESULTS = 5
@@ -77,7 +84,12 @@ def _now_utc():
 def _clean_query(query):
     if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY:
         raise ValueError("search query must contain 1-200 characters")
-    return " ".join(query.split())
+    cleaned = " ".join(query.split())
+    # Match the Wikipedia/search privacy rule: reject probable secrets and
+    # contact data before any provider request, including fake-mode probes.
+    if contains_sensitive(cleaned):
+        raise ValueError("Search query contains probable sensitive information")
+    return cleaned
 
 
 def _unavailable(reason="search_unavailable"):
