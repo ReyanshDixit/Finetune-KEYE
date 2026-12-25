@@ -69,3 +69,12 @@ it('keeps indented code and quoted source-looking text literal', () => {
   expect(screen.getByText(/Sources: https:\/\/example.com\/quoted/)).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
 });
+
+it('keeps a readable text fallback for HTML blocks and syntax-only answers without executing markup', () => {
+  for (const text of ['<div>Canberra</div>', '<script>example()</script>', '---', '[id]: /demo']) {
+    const { container, unmount } = render(<MarkdownMessage text={text} />);
+    expect(container.textContent).toContain(text);
+    expect(container.querySelector('script')).toBeNull();
+    unmount();
+  }
+});
