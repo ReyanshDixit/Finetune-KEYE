@@ -1,11 +1,14 @@
 """Offline retrieval corpus plus Model One web search wiring."""
 from __future__ import annotations
 
+import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .paths import PACKAGES  # noqa: F401
 from context.tokens import count_tokens
+from tools.web_fetch import validate_fetch_url
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 if str(_SRC) not in sys.path:
@@ -80,6 +83,21 @@ def _src_retrieval():
 def search_and_fetch(query, *, fake_mode=True, fetch_pages=True):
     """Run provider-agnostic search through src.retrieval and packages.tools."""
     return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages)
+
+
+def valid_source(item):
+    if not isinstance(item, dict):
+        return False
+    url, stamp = item.get("url"), item.get("retrieved_at")
+    if not isinstance(url, str) or re.search(r'[\s<>"\\\x00-\x1f]', url):
+        return False
+    if not isinstance(stamp, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", stamp):
+        return False
+    try:
+        validate_fetch_url(url)
+        return datetime.fromisoformat(stamp) <= datetime.now(timezone.utc)
+    except ValueError:
+        return False
 
 
 def web_results_to_snippets(payload):

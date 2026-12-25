@@ -4,17 +4,24 @@ from __future__ import annotations
 import re
 
 FRESHNESS = re.compile(
-    r"\b(?:latest|today|tonight|current|currently|news|breaking|recent|"
-    r"this week|this month|this year|live|update[sd]?|as of)\b",
+    r"\b(?:latest|today|tonight|currently|news|breaking|recent|"
+    r"this week|this month|this year|live score|as of|current (?!directory|thread|value|user|item|index))\b",
     re.I,
 )
 FACTUAL = re.compile(
-    r"\b(?:who is|who was|what is the price|price of|release(?:d)?|"
-    r"when did|when was|where is|capital of|score of|weather|"
-    r"stock|election|president|ceo of)\b",
-    re.I,
+    r"\b(?:price of|score of|weather (?:in|for)|stock price|election results|"
+    r"president of|ceo of|release date|cite sources?|(?:give|provide|with|include) (?:me )?(?:a )?"
+    r"(?:sources?|citations?|references?)|(?:search|look up) (?:the )?web|verify online)\b", re.I,
 )
-YEAR = re.compile(r"\b20(?:2[4-9]|[3-9]\d)\b")
+
+
+def independent_task(text):
+    parts = re.split(r"(?<=[?!.])\s+(?:also\s+|then\s+)?|;\s*(?:also\s+)?", text, flags=re.I)
+    if len(parts) < 2:
+        return ""
+    return " ".join(p for p in parts if not plan_query(p)["search"] and re.match(
+        r"(?:explain|define|write|calculate|what is|how do|describe)\b", p, re.I
+    ) and not re.search(r"\b(?:it|that|this|these|those|its|their|them|the above)\b", p, re.I))
 
 
 def _force_retrieval(flag):
@@ -27,7 +34,7 @@ def plan_query(user_text, retrieval=None):
     """Return a plan describing whether search is required."""
     text = user_text if isinstance(user_text, str) else ""
     forced = _force_retrieval(retrieval)
-    freshness = bool(FRESHNESS.search(text) or YEAR.search(text))
+    freshness = bool(FRESHNESS.search(text))
     factual = bool(FACTUAL.search(text))
     needed = forced or freshness or factual
     reasons = []

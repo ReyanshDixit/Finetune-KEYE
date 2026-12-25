@@ -104,9 +104,10 @@ def validate_chat_request(payload):
             raise RequestError("invalid_request", "message has unexpected fields")
         role = item.get("role")
         content = item.get("content")
-        if role not in {"system", "user", "assistant"}:
+        if not isinstance(role, str) or role not in {"system", "user", "assistant"}:
             raise RequestError("invalid_request", "unsupported message role")
-        if not isinstance(content, str) or not content.strip():
+        if (not isinstance(content, str) or not content.strip()
+                or any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in "\r\n\t") for c in content)):
             raise RequestError("invalid_request", "message content is required")
         cleaned.append({"role": role, "content": content})
     if cleaned[-1]["role"] != "user":
@@ -129,6 +130,14 @@ def validate_chat_request(payload):
     retrieval = payload.get("retrieval")
     if retrieval is not None and type(retrieval) not in (bool, dict, list):
         raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
+    supplied = retrieval.get("snippets", []) if isinstance(retrieval, dict) else retrieval
+    if isinstance(supplied, list):
+        if len(supplied) > 4 or any(
+            not isinstance(item, dict) or not isinstance(item.get("text"), str)
+            or not item["text"].strip() for item in supplied
+        ):
+            raise RequestError("invalid_request", "expected up to four text snippets")
+        retrieval = [{"id": f"client-{i}", "text": item["text"]} for i, item in enumerate(supplied)] or retrieval
     request = {"messages": cleaned, "model": model or "primary"}
     if adapter:
         request["adapter"] = adapter

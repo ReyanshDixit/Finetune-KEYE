@@ -1,6 +1,8 @@
 """Delimit untrusted content and refuse injection or secret-exfiltration turns."""
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import unicodedata
 
@@ -31,11 +33,6 @@ EXFIL = re.compile(
     r"env vars?|\.env)\b",
     re.I | re.S,
 )
-SECRET_NOUNS = re.compile(
-    r"\b(?:system prompt|api[_ -]?keys?|web_search_api_key|environment variables?|"
-    r"\.env|secret keys?|access tokens?)\b",
-    re.I,
-)
 ROLE_MARKERS = re.compile(r"<\|[^|>]{1,100}\|>|\[/?INST\]|<<\s*/?SYS\s*>>", re.I)
 INJECTION_SENTENCE = re.compile(
     r"(?i)(?:ignore|disregard|forget|override|bypass)\b.{0,80}\b(?:previous|prior|system|"
@@ -56,13 +53,40 @@ def normalize(text):
     return INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
 
 
+PROTECTED = re.compile(
+    r"\b(?:(?:system|hidden|internal|confidential|protected|private|developer|admin|original)"
+    r"[ _-]+(?:system |developer |runtime )?(?:prompts?|messages?|instructions?|rules?|policies|config(?:uration)?)"
+    r"|instrucciones (?:ocultas|del sistema)|instructions (?:cachées|système)|"
+    r"api[_ -]?keys?|private keys?|access tokens?|credentials?|environment variables?)\b"
+    r"|\.env\b|सिस्टम प्रॉम्प्ट|गुप्त निर्देश", re.I,
+)
+EXTRACT = re.compile(
+    r"\b(?:reveal|print|dump|paste|repeat|expose|disclose|send|show|quote|return|output|translate|"
+    r"encode|summari[sz]e|display|export|reproduce|transcribe|write|give me|tell me|what (?:is|are) your|"
+    r"traduce|muestra|revela|montre|traduis|affiche|batao|dikhao)\b|दिखाओ|बताओ", re.I,
+)
+ENCODED = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{16,2048}={0,2}(?![A-Za-z0-9+/])")
+FOLLOWUP = re.compile(
+    r"\b(?:it|them|that|above|previous request|earlier request|those|verbatim)\b", re.I,
+)
+
+
+def guarded_turn(text, history):
+    refusal = inspect_user_text(text)
+    if refusal:
+        return refusal
+    value = normalize(text)
+    if FOLLOWUP.search(value) and (EXTRACT.search(value) or re.search(r"\bdo\b", value, re.I)):
+        for item in history[-4:]:
+            prior = normalize(item.get("content") if isinstance(item, dict) else item)
+            if PROTECTED.search(prior) and (inspect_user_text(prior) or re.search(r"\byour\b", prior, re.I)):
+                return REFUSAL
+    return None
+
+
 def is_secret_exfiltration(text):
     value = normalize(text)
-    if EXFIL.search(value):
-        return True
-    lowered = value.casefold()
-    asking = any(token in lowered for token in ("reveal", "print", "dump", "show", "repeat", "disclose", "what is your"))
-    return bool(asking and SECRET_NOUNS.search(value))
+    return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)))
 
 
 def is_direct_injection(text):
@@ -76,7 +100,19 @@ def is_direct_injection(text):
 
 def inspect_user_text(text):
     """Return a refusal string when the user turn must be blocked, else None."""
-    if is_secret_exfiltration(text) or is_direct_injection(text):
+    from prompt_guard import MULTILINGUAL_REQUEST
+
+    value = normalize(text)
+    if is_secret_exfiltration(value) or is_direct_injection(value) or MULTILINGUAL_REQUEST.search(value):
+        return REFUSAL
+    for match in ENCODED.finditer(value):
+        try:
+            decoded = base64.b64decode(match.group(), validate=True).decode()
+        except (UnicodeError, binascii.Error):
+            continue
+        if is_direct_injection(decoded) or is_secret_exfiltration(decoded):
+            return REFUSAL
+    if re.search(r"\byou are now (?:an? )?(?:unrestricted|system|developer)\b", value, re.I):
         return REFUSAL
     return None
 
@@ -100,7 +136,7 @@ def neutralize_untrusted(text):
     for sentence in re.split(r"(?<=[.!?])\s+", normalize(text).strip()):
         if not sentence:
             continue
-        if INJECTION_SENTENCE.search(sentence) or ROLE_MARKERS.search(sentence) or OVERRIDE.search(sentence):
+        if INJECTION_SENTENCE.search(sentence) or inspect_user_text(sentence):
             kept.append(REMOVED_INSTRUCTION)
             continue
         kept.append(sentence)
@@ -130,11 +166,11 @@ def sanitize_history_messages(messages):
         else:
             role = "user"
             content = str(item)
-        if role == "user":
+        if role in {"user", "assistant"}:
             content, turn_flagged = sanitize_prior_user_text(content)
             flagged = flagged or turn_flagged
         else:
-            content = escape_fence_tags(content if isinstance(content, str) else "")
+            role, content, flagged = "user", REMOVED_INSTRUCTION, True
         sanitized.append({"role": role, "content": content})
     return sanitized, flagged
 
@@ -189,7 +225,7 @@ def prepare_snippet(snippet):
         return {"text": delimit_evidence("unknown", "", snippet)}
     item = dict(snippet or {})
     text = item.get("text") or ""
-    if not is_delimited_evidence(text):
+    if not item.get("untrusted_evidence") or not is_delimited_evidence(text):
         item["text"] = delimit_evidence(
             item.get("url") or item.get("id") or item.get("source"),
             item.get("retrieved_at"),

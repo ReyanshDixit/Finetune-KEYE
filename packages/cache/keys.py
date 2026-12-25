@@ -46,6 +46,8 @@ def _exact_request(request):
         raise TypeError("request must be a mapping")
     payload = {
         "prompt": exact_text(request.get("prompt", "")),
+        "prefix": exact_text(request.get("prefix", "")),
+        "search_status": request.get("search_status"),
         "system_prompt": exact_text(request.get("system_prompt", "")),
         "max_output_tokens": request.get("max_output_tokens"),
         "task": normalize_text(str(request.get("task", "answer"))),
