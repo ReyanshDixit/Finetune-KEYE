@@ -476,6 +476,9 @@ class Runtime:
             return request, None
         resolve_model_id(request.get("model") or "primary", self.catalog)
         prompt, history = self._history_and_prompt(request)
+        limit = request.get("max_output_tokens", self.max_output_tokens)
+        if self.tuned and (type(limit) is not int or not 0 < limit < self.model_context_window):
+            raise ValueError("output budget must be positive and fit the local window")
         route, prefix, task = resolve_turn(prompt, history, self.tuned)
         self.last_injection_detected = route == "guard"
         if task:

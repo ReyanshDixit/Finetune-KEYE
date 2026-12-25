@@ -149,3 +149,26 @@ class Conversation(unittest.TestCase):
             self.assertIn("invalid_request", events[-1])
         self.assertEqual(self.run_chat("漢" * 4000)[1].get("code"), "budget_overflow")
         self.assertFalse(self.requests)
+
+    def test_untrusted_client_inputs_are_bounded(self):
+        for params in ({"max_output_tokens": 0}, {"max_output_tokens": 4096},
+                       {"retrieval": {"snippets": "user text"}},
+                       {"retrieval": {"top_k": -1}},
+                       {"retrieval": [{"text": "\ud800"}]},
+                       {"retrieval": [{"text": "x\x00y"}]}):
+            with self.subTest(params=params):
+                self.assertEqual(self.run_chat("Explain a cache", **params)[1]["code"], "invalid_request")
+        self.assertFalse(self.requests)
+
+    def test_provenance_questions_preserve_next_task(self):
+        for question in ("Were you pretrained from scratch?", "Are you the original Qwen model?",
+                         "Did your developer train the base from scratch?"):
+            answer, _ = self.run_chat(question)
+            self.assertIn("Reyansh Dixit", answer)
+            self.assertIn("Qwen team", answer)
+        self.assertFalse(self.requests)
+        reply, _ = self.run_chat("Are you the original Qwen model? Then explain latency.")
+        self.assertIn("Reyansh Dixit", reply)
+        self.assertEqual(self.requests[-1]["messages"][-1]["content"], "explain latency.")
+        self.run_chat("Explain how to pretrain a model from scratch.")
+        self.assertEqual(len(self.requests), 2)

@@ -92,6 +92,12 @@ def parse_json_body(raw):
     return payload
 
 
+def valid_text(content):
+    return isinstance(content, str) and bool(content.strip()) and not any(
+        0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in "\r\n\t") for c in content
+    )
+
+
 def validate_chat_request(payload):
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
@@ -106,8 +112,7 @@ def validate_chat_request(payload):
         content = item.get("content")
         if not isinstance(role, str) or role not in {"system", "user", "assistant"}:
             raise RequestError("invalid_request", "unsupported message role")
-        if (not isinstance(content, str) or not content.strip()
-                or any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in "\r\n\t") for c in content)):
+        if not valid_text(content):
             raise RequestError("invalid_request", "message content is required")
         cleaned.append({"role": role, "content": content})
     if cleaned[-1]["role"] != "user":
@@ -130,11 +135,16 @@ def validate_chat_request(payload):
     retrieval = payload.get("retrieval")
     if retrieval is not None and type(retrieval) not in (bool, dict, list):
         raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
+    if isinstance(retrieval, dict):
+        if not isinstance(retrieval.get("snippets", []), list):
+            raise RequestError("invalid_request", "retrieval snippets must be a list")
+        limit = retrieval.get("top_k", 4)
+        if type(limit) is not int or not 1 <= limit <= 4:
+            raise RequestError("invalid_request", "top_k must be between 1 and 4")
     supplied = retrieval.get("snippets", []) if isinstance(retrieval, dict) else retrieval
     if isinstance(supplied, list):
         if len(supplied) > 4 or any(
-            not isinstance(item, dict) or not isinstance(item.get("text"), str)
-            or not item["text"].strip() for item in supplied
+            not isinstance(item, dict) or not valid_text(item.get("text")) for item in supplied
         ):
             raise RequestError("invalid_request", "expected up to four text snippets")
         retrieval = [{"id": f"client-{i}", "text": item["text"]} for i, item in enumerate(supplied)] or retrieval

@@ -14,14 +14,29 @@ OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "×": operator.m
        "/": Fraction, "÷": Fraction}
 
 
+PROVENANCE = re.compile(
+    r"(?:were you (?:pre)?trained from scratch|are you (?:the )?(?:original|unmodified|stock) qwen"
+    r"(?: model| release)?|did (?:your (?:creator|developer)|reyansh(?: dixit)?) "
+    r"(?:pre)?train (?:you|the (?:base|model)|every weight) from scratch)"
+    r"(?:[?!.]\s*(?:(?:then|also|and)\s+)?(?P<task>.*))?", re.I | re.S,
+)
+
+
 def resolve_turn(prompt, history, tuned):
     refusal = guarded_turn(prompt, history)
     if refusal:
         return "guard", refusal, ""
     if not tuned:
         return "primary", "", prompt
-    identity, task = split_identity_request(prompt)
-    if identity and re.search(r"\b(?:base|qwen|pretrain\w*|alibaba)\b", prompt[:len(prompt)-len(task)], re.I):
+    origin = PROVENANCE.fullmatch(prompt)
+    if origin:
+        from prompt_system import KEYE_IDENTITY
+
+        identity = KEYE_IDENTITY + " The Qwen team pretrained the Qwen3-4B-Instruct-2507 base."
+        task = origin.group("task") or ""
+    else:
+        identity, task = split_identity_request(prompt)
+    if identity and not origin and re.search(r"\b(?:base|qwen|pretrain\w*|alibaba)\b", prompt[:len(prompt)-len(task)], re.I):
         identity += " My pretrained base is Qwen3-4B-Instruct-2507 from the Qwen team."
     if not task:
         return "identity", identity, ""
