@@ -104,6 +104,10 @@ class KeyeGpuTests(unittest.TestCase):
                 self.assertEqual(execute.call_count, 4)
                 chat.assert_not_called()
 
+    def test_smoke_comparison_cannot_substitute_for_frozen_evaluation(self):
+        with self.assertRaisesRegex(ValueError, "complete frozen"):
+            k.verify_frozen_comparison({"records": [{"group_id": str(i)} for i in range(8)]}, {})
+
     def test_adapter_and_full_evaluation_identity(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td); adapter = run / 'adapter'; adapter.mkdir()

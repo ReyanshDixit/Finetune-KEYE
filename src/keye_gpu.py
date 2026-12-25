@@ -12,7 +12,7 @@ from pathlib import Path
 
 from keye_identity import identity_reply, split_identity_request
 from evaluate_qwen3_4b import verify_adapter
-from train_qwen3_4b import BASE_ID, REVISION, FILES, read_splits, require_current_system_snapshot, verify_files, sha256
+from train_qwen3_4b import BASE_ID, REVISION, FILES, check_row, read_splits, require_current_system_snapshot, verify_files, sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / '.cache/analyst-tech-merged-v1'
@@ -44,6 +44,34 @@ def pilot_commands(data, run):
         [sys.executable, trainer, 'train', '--data', str(data), '--output', str(run), '--seed', '42', '--epochs', '1', '--max-length', '2048', '--lr', '0.00008', '--accumulate', '16', '--max-train-examples', '2048'],
         [sys.executable, evaluator, '--data', str(data), '--run', str(run), '--output', str(run / 'dialogues.json'), '--context', '2048', '--max-new-tokens', '128'],
     ]
+
+
+def verify_frozen_comparison(evaluation, identity):
+    records = evaluation.get("records")
+    expected = {
+        **identity,
+        "holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
+        "pilot_report_sha256": "d85d387b6186931e214323a0e5d5d0a7378b8b39a71f5f7dfd5b08d5cb1825a8",
+        "pilot_adapter_sha256": "ae5239be0cf2746911beaa97757c5e5a4e91558f0f12a8b1aaba9f397801d46f",
+        "semantic_review": "required",
+        "holdout_selection": {"available": 756, "evaluated": 756, "per_language_limit": None},
+    }
+    if (any(evaluation.get(key) != value for key, value in expected.items())
+            or not isinstance(records, list) or len(records) != 756):
+        raise ValueError("A complete frozen three-way comparison is required")
+    digest = hashlib.sha256("\n".join(row["group_id"] for row in records).encode()).hexdigest()
+    if digest != "0dc30fcc15d53515edcc9c38d3a254357db2d5417e285a9d1bd8315838db50c0":
+        raise ValueError("Frozen group order mismatch")
+    turns = 0
+    for row in records:
+        n = len(check_row(row)) // 2
+        sides = row.get("variants", {})
+        if set(sides) != {"base", "pilot", "tuned"} or any(
+                not isinstance(outputs, list) or len(outputs) != n for outputs in sides.values()):
+            raise ValueError("Missing evaluation variants or turns")
+        turns += n
+    if turns != 836:
+        raise ValueError("Incomplete frozen turns")
 
 
 def verified_candidate(data: Path, run: Path):
@@ -85,6 +113,12 @@ def verified_candidate(data: Path, run: Path):
             or [r.get('group_id') for r in records] != [r['group_id'] for r in rows['holdout']]
             or evaluation.get('semantic_review') != 'required'):
         raise ValueError('Full held-out dialogue generation required; diagnostic reports are insufficient')
+    smoke_hash = '66e168308f06489dfcc6b89c7fe68cc8cd63afe98efaf930b7bb4c0631616df1'
+    if hashes["holdout"] == smoke_hash:
+        frozen = run / "frozen-756.json"
+        if not frozen.is_file():
+            raise ValueError("The KEYE smoke set cannot replace the frozen comparison")
+        verify_frozen_comparison(json.loads(frozen.read_bytes()), identity)
     return adapter, report
 
 
