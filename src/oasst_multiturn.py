@@ -216,10 +216,10 @@ def summarize(rows, sha256):
         "categories": dict(Counter(r["category"] for r in rows)),
         "groups_by_language": {lang: len({r["group_id"] for r in rows if r["language"]==lang})
                                for lang in sorted({r["language"] for r in rows})},
-        "multi_turn": sum(len(r["messages"])>2 for r in rows),
-        "multi_turn_by_language": dict(Counter(r["language"] for r in rows if len(r["messages"])>2)),
+        "multi_turn": sum(sum(1 for m in r["messages"] if m["role"]=="user")>1 for r in rows),
+        "multi_turn_by_language": dict(Counter(r["language"] for r in rows if sum(1 for m in r["messages"] if m["role"]=="user")>1)),
         "source_language_codes": dict(Counter(r["source_language_code"] for r in rows if "source_language_code" in r)),
-        "assistant_turns": sum(len(r["messages"])//2 for r in rows)}
+        "assistant_turns": sum(sum(1 for m in r["messages"] if m["role"]=="assistant") for r in rows)}
 
 
 def build(base, parquet, output):

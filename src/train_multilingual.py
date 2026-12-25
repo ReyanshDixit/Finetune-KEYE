@@ -26,7 +26,7 @@ def encode(tok,row):
     if not answer or tok.eos_token_id is None or any(t in tok.all_special_ids for t in answer):
         raise ValueError("Empty or special-token target")
     ids=prefix+answer+[tok.eos_token_id]
-    if len(ids)>320:raise ValueError("Sequence exceeds 320 token budget")
+    if len(ids)>1024:raise ValueError("Sequence exceeds 1024 token budget")
     return ids,[-100]*len(prefix)+answer+[tok.eos_token_id]
 
 def select_training(max_aya):

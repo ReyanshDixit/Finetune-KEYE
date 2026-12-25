@@ -84,7 +84,7 @@ def apply_review(parent, candidate, review_file, output):
             "retained_training_paths":len(accepted),"rejected_training_paths":len(rejected),
             "retained_by_language":dict(Counter(r["language"] for r in accepted)),
             "rejected_by_language":dict(Counter(r["language"] for r in rejected)),
-            "retained_assistant_turns":sum(len(r["messages"])//2 for r in accepted),
+            "retained_assistant_turns":sum(sum(1 for m in r["messages"] if m["role"]=="assistant") for r in accepted),
             "evaluation_unchanged_from_screened":True,
             "evaluation_reference_quality":"appended validation/holdout are exploratory screened references, not manually certified",
             "review_scope":"All newly screened training paths inspected for obvious factual, context, code, style, and grounding issues; not external verification or native language certification"

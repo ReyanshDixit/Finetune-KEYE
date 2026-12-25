@@ -13,11 +13,13 @@ from editorial_overlay import (build, overlay_rows, read_verified,
 from oasst_multiturn import (PINNED_REVISION, PINNED_SHA256, SOURCE, SPLITS,
                             digest, summarize)
 from production_data import ORIGINAL_SOURCE, OASST_REVISION
+from prompt_system import SYSTEM_PROMPT
 
 
 def original(group, user):
     return {"group_id":group,"language":"en","category":"planning","source":ORIGINAL_SOURCE,
-            "messages":[{"role":"user","content":user},{"role":"assistant","content":"Plan the day."},
+            "messages":[{"role":"system","content":SYSTEM_PROMPT},
+                        {"role":"user","content":user},{"role":"assistant","content":"Plan the day."},
                         {"role":"user","content":f"Another question for {group}."},
                         {"role":"assistant","content":"Choose a priority."}]}
 
@@ -63,7 +65,7 @@ class OverlayTests(unittest.TestCase):
             overlay_rows(self.old,self.expanded,self.revised,set(),self.curated)
 
     def test_revised_old_train_change_fails(self):
-        self.revised[1]["train"][1]["messages"][1]["content"]="Changed old record."
+        self.revised[1]["train"][1]["messages"][2]["content"]="Changed old record."
         with self.assertRaisesRegex(ValueError,"removed, changed"):
             overlay_rows(self.old,self.expanded,self.revised,set(),self.curated)
 
@@ -76,11 +78,11 @@ class OverlayTests(unittest.TestCase):
             overlay_rows(self.old,self.expanded,self.revised,set(),self.curated)
 
     def test_added_prompt_and_group_collision_fail(self):
-        self.new["messages"][0]["content"]="DISTINCT EXPANDED PROMPT!"
+        self.new["messages"][1]["content"]="DISTINCT EXPANDED PROMPT!"
         self.revised[1]["train"][0]=self.new
         with self.assertRaisesRegex(ValueError,"collision"):
             overlay_rows(self.old,self.expanded,self.revised,set(),self.curated)
-        self.new["messages"][0]["content"]="New unique text."
+        self.new["messages"][1]["content"]="New unique text."
         self.new["group_id"]="expanded-extra"
         with self.assertRaisesRegex(ValueError,"collision"):
             overlay_rows(self.old,self.expanded,self.revised,set(),self.curated)
@@ -112,8 +114,9 @@ class OverlayTests(unittest.TestCase):
 
     def test_review_source_linkage_tree_overlap_and_content(self):
         row=dict(self.new,source=SOURCE,source_revision=OASST_REVISION,source_message_ids=["a","b","c","d"])
+        turns=[m for m in row["messages"] if m["role"]!="system"]
         nodes=[{"message_id":mid,"parent_id":None if i==0 else row["source_message_ids"][i-1],
-                "message_tree_id":"root","text":row["messages"][i]["content"],
+                "message_tree_id":"root","text":turns[i]["content"],
                 "role":"prompter" if i%2==0 else "assistant","lang":"en"}
                for i,mid in enumerate(row["source_message_ids"])]
         evidence=validate_reviewed_path(row,nodes,set())

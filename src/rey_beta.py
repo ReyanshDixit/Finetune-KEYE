@@ -5,7 +5,7 @@ from prompt_system import build_messages
 
 NAME = "Rey"
 CREATOR = "Reyansh"
-VERSION = "rey-beta-critical-analyst-v1"
+VERSION = "rey-beta-keye-mentor-v1"
 from prompt_system import SYSTEM_PROMPT as SYSTEM
 SKILLS = MappingProxyType({
     "auto": "Choose the response style by intent: casual chat, practical planning, explanation, coding, writing or evidence-based analysis.",

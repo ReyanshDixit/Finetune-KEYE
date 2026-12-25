@@ -14,7 +14,7 @@ from fetch import hashfile
 OUTPUT = ROOT / "artifacts/multilingual-dpo-adapter"
 REPORT = ROOT / "reports/multilingual-dpo-training.json"
 BETA = 0.1
-MAX_TOKENS = 320
+MAX_TOKENS = 1024
 
 def encode(tok, record, side):
     messages = [{"role": "system", "content": SYSTEM}, *record["history"], {"role": "user", "content": record["prompt"]}]

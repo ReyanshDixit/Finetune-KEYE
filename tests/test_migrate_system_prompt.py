@@ -17,13 +17,13 @@ from expand_dataset import SYSTEM as EXPANSION_SYSTEM
 from qwen3_capacity import SYSTEM as QWEN_SYSTEM, api
 from production_dialogue_eval import SYSTEM as EVAL_SYSTEM
 
-EXPECTED_HASH="d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6"
+EXPECTED_HASH="5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a"
 
 
 class MigrationTests(unittest.TestCase):
     def test_exact_bytes_all_role_builders(self):
         self.assertEqual(hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest(),EXPECTED_HASH)
-        self.assertEqual(len(SYSTEM_PROMPT.encode("utf-8")),972)
+        self.assertEqual(len(SYSTEM_PROMPT.encode("utf-8")),1636)
         for prompt in (CODING_PROMPT,EXPANSION_SYSTEM,QWEN_SYSTEM,EVAL_SYSTEM):
             self.assertEqual(prompt,SYSTEM_PROMPT)
         for coding in (False,True):

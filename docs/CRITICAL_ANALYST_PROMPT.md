@@ -3,14 +3,15 @@
 ## Change and motivation
 
 The application-owned `SYSTEM_PROMPT` in `src/prompt_system.py` is the
-user's exact 972-byte UTF-8 text, including punctuation, indentation and
-newlines, with no additional prefix or suffix. Version `critical-analyst-v1`,
-SHA-256 `d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6`.
-All active general, coding, multilingual, local Ollama and private Space
-inference paths use this same constant. Existing authorization, prompt
-guard, role validation and output checks remain application controls.
-The Rey name and creator are displayed in the interface only; selected
-skills alter ordinary user-level response guidance, not the system role.
+canonical KEYE V1 mentor role. Version `keye-mentor-v1`, 1636 UTF-8 bytes,
+SHA-256 `5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a`.
+The prompt defines KEYE V1 as an assistant built and fine-tuned by Reyansh
+Dixit, uses a neutral professional Hinglish-capable tone, and contains no
+vendor identity. All active general, coding, multilingual, KEYE, local
+Ollama and private Space inference paths use this same constant. Existing
+authorization, prompt guard, role validation and output checks remain
+application controls. Selected skills alter ordinary user-level response
+guidance, not the system role.
 Historical alternate-system ablation entry points are explicitly retired
 rather than producing misleading comparisons under identical prompts.
 
