@@ -2,7 +2,7 @@
   "seed": {
     "dataset": "keye-conversations-v2-seed",
     "seed_sha256": "565d80a9da905674eeeeb2839ea8e328fb0d50b27f34bd36b675303154088bd5",
-    "references_sha256": "84c1135aa46ed07fc85091540f1d04072387f3319e4ccc8ba00e5b019d5ee5ba",
+    "references_sha256": "f487316f5c63dab7501663d47a45e6d7320ccaf78ca0d94ff1b753f77cdf80d7",
     "pilot_manifest_sha256": null,
     "external_frozen_holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
     "system_prompt_migration": {
@@ -83,7 +83,7 @@
   "private": {
     "dataset": "keye-conversations-v2-private",
     "seed_sha256": "565d80a9da905674eeeeb2839ea8e328fb0d50b27f34bd36b675303154088bd5",
-    "references_sha256": "84c1135aa46ed07fc85091540f1d04072387f3319e4ccc8ba00e5b019d5ee5ba",
+    "references_sha256": "f487316f5c63dab7501663d47a45e6d7320ccaf78ca0d94ff1b753f77cdf80d7",
     "pilot_manifest_sha256": "b51147fe429426179ad19c9936326b4fdf30a968f3ec1134965ae300bca1ae52",
     "external_frozen_holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
     "system_prompt_migration": {

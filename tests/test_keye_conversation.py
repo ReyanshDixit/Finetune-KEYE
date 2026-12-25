@@ -115,6 +115,10 @@ class Conversation(unittest.TestCase):
             search.assert_not_called()
         self.assertTrue(text.startswith("An answer. Sources: https://github.com/modelcontextprotocol/"))
         self.assertIn("<untrusted_evidence", self.requests[-1]["messages"][-1]["content"])
+        self.run_chat("Explain QLoRA memory usage.")
+        evidence = self.requests[-1]["messages"][-1]["content"]
+        self.assertIn("low-rank adapter parameters", evidence)
+        self.assertIn("quantized base weights frozen", evidence)
         self.assertEqual(self.run_chat("Explain QLoRA", retrieval=False)[0], "An answer.")
 
     def test_stream_terminal_and_retry(self):

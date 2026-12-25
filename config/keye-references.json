@@ -23,7 +23,7 @@
       "nf4",
       "bitsandbytes"
     ],
-    "summary": "QLoRA stores frozen base weights in quantized form, typically four bits. Training updates low-rank LoRA adapters. Quantization reduces base weight memory. NF4 is a four-bit format."
+    "summary": "QLoRA trains low-rank adapter parameters while keeping the quantized base weights frozen. Four-bit storage reduces base weight memory. NF4 is a four-bit format. Compute precision can differ from storage precision."
   },
   "lora": {
     "source_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md",
