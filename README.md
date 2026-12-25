@@ -6,14 +6,12 @@
   <a href="https://huggingface.co/docs/transformers"><img alt="Hugging Face Transformers" src="https://img.shields.io/badge/Transformers-FFD21E?style=flat&logo=huggingface&logoColor=black"></a>
   <a href="https://www.docker.com/"><img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white"></a>
   <a href="https://ollama.com/"><img alt="Ollama" src="https://img.shields.io/badge/Ollama-222222?style=flat&logo=ollama&logoColor=white"></a>
-  <a href="https://github.com/ReyanshDixit/assistant-finetune/actions"><img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat&logo=githubactions&logoColor=white"></a>
+  <a href="https://github.com/ReyanshDixit/Finetune-KEYE/actions"><img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat&logo=githubactions&logoColor=white"></a>
 </p>
 
 A local fine-tuning and evaluation framework for building small, multilingual AI assistants. It brings together curated training data, reproducible LoRA and QLoRA experiments, held-out evaluation, and local inference with explicit privacy and security boundaries.
 
-**Rey** is the experimental assistant interface built on this framework. It uses existing pretrained models rather than a model trained from scratch.
-
-> **Research status:** The CPU-based general and coding adapters have been trained and evaluated. The current Qwen3-4B multilingual candidate has passed dataset and tokenizer validation, but its GPU fine-tuning and independent quality evaluation are pending. It is not a production-ready assistant.
+**KEYE V1** is Reyansh Dixit's experimental adaptation of Qwen3-4B-Instruct-2507. The [verified pilot](reports/runtime/keye-v1-baseline.md) used 2,048 examples and 128 optimizer steps. The mentor persona is applied at runtime. The [new snapshot](datasets/keye-conversations-v2/README.md) has no trained candidate yet. See [measured results and limitations](reports/runtime/keye-v1-release.md). Model promotion is blocked.
 
 [Quick start](#quick-start) · [Architecture](#architecture) · [Dataset](#training-data) · [Results](#measured-results) · [Local API](#local-api) · [Documentation](#documentation)
 
@@ -73,17 +71,30 @@ See the [system architecture](docs/SYSTEM_ARCHITECTURE.md) and [canonical system
 | --- | --- | --- |
 | [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) | General assistant LoRA | CPU experiment completed |
 | [Qwen2.5-Coder-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct) | Coding, critique and repair | CPU experiment completed |
-| [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) | Multilingual, multi-turn assistant | Local baseline available; QLoRA training pending |
+| [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) | Multilingual, multi-turn assistant | Private pilot verified, v2 training pending |
 
 The CNN and GRU/RNN experiments are independent intent classifiers used for comparison, not components of the Transformer assistant. See [deep learning experiments](docs/DEEP_LEARNING.md).
 
 ## Quick start
 
+### KEYE V1 browser chat
+
+With Python 3.11+, Node, npm and the existing local Ollama export on loopback, run from the updated project root.
+
+```sh
+npm --prefix apps/web ci
+python3 -m api.keye_chat
+```
+
+Open [KEYE](http://127.0.0.1:4288/). The launcher checks the installed `keye-v1-tuned:latest` digest, served GGUF bytes and Qwen template before starting the API on 8191. It stops if the private pilot is missing or mismatched. No weights ship here. Use a fresh session and synthetic prompts. Keep the unauthenticated development servers on loopback.
+
+### Original CPU experiment
+
 For the original CPU experiment, install Python 3 and Docker, then clone the repository. The pinned CPU wheel in the Docker build targets Linux x86-64; other architectures need an independently verified compatible environment.
 
 ```bash
-git clone https://github.com/ReyanshDixit/assistant-finetune.git
-cd assistant-finetune
+git clone https://github.com/ReyanshDixit/Finetune-KEYE.git
+cd Finetune-KEYE
 
 ./run.sh prepare
 ./run.sh build
@@ -115,21 +126,11 @@ Rey beta supports explicit skills for chat, coding, learning, writing, planning,
 
 ### Qwen3-4B training preparation
 
-The QLoRA path requires a compatible NVIDIA CUDA environment; at least 14 GiB of visible VRAM is recommended by the current experiment plan. GPU compatibility, memory use and end-to-end training are not yet verified.
-
-First reproduce the [reviewed source snapshot and system-role migration](docs/CRITICAL_ANALYST_PROMPT.md) or use an existing checksum-verified local snapshot. The pinned tokenizer dependencies, environment and data commands are documented in [technical dataset merge](docs/TECHNICAL_MERGED_DATASET.md).
-
-```bash
-python src/merge_technical_dataset.py
-python src/train_qwen3_4b.py check-data
-python src/train_qwen3_4b.py check-batch --cache .cache/analyst-tokenizer --offline
-```
-
-This checks the dataset and a real CPU trainer batch without loading model weights or taking optimizer steps. For the separate GPU pilot and independent dialogue evaluation, follow the [QLoRA runbook](docs/QWEN3_4B_QLORA.md).
+The next controlled experiment requires a compatible NVIDIA GPU with at least 14 GiB visible VRAM. Use the [verified data build](datasets/keye-conversations-v2/README.md) and [training and comparison commands](reports/runtime/keye-v1-release.md#resume-on-cuda). The historical merged archive uses an earlier system role.
 
 ## Training data
 
-The latest prepared snapshot merges reviewed multilingual records and technical QA without changing the frozen holdout.
+The original pilot snapshot merged reviewed multilingual records and technical QA. The v2 candidate keeps the same 756-dialogue holdout in its source archive.
 
 | Split | Records |
 | --- | ---: |
@@ -184,7 +185,7 @@ The full generated dataset and base weights are excluded from Git. The separatel
 
 Both experiments ran on an Intel Mac via CPU Docker containers. The small test sets and heuristic checks do not establish general accuracy, fluency, or production readiness. Reduced latency partly reflects shorter generated outputs, not increased throughput.
 
-### Latest Qwen3-4B preflight
+### Historical Qwen3-4B preflight
 
 The merged data passed the real pinned tokenizer and PyTorch CPU collator check: input batch shape `[1, 260]`, 25 supervised tokens, zero schema errors, no model weights loaded, and zero optimizer steps. This establishes data-loader compatibility, **not** model quality or CUDA memory fit.
 
