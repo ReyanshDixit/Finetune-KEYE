@@ -209,6 +209,8 @@ def evaluate(args):
                 variants[side] = dialogue(row)
         record = {"language": row["language"], "group_id": row["group_id"],
                   "category": row["category"], "messages": row["messages"], "variants": variants}
+        if compare:
+            record["source"] = row["source"]
         records.append(record)
         print(json.dumps({"dialogue": index + 1, "language": row["language"], "group": row["group_id"]}), flush=True)
     return {
