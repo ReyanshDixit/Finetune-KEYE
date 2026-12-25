@@ -1,6 +1,7 @@
 """Offline-capable orchestrator runtime with caches, budget, and ledger."""
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from .paths import PACKAGES  # noqa: F401
@@ -27,9 +28,11 @@ from .injection_guard import (
 )
 from .ollama_backend import ModelUnavailableError, OllamaBackend
 from .models import ModelSelectionError, load_catalog, resolve_model_id
-from .retrieval import retrieve_snippets, search_and_fetch, web_results_to_snippets
+from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
+from .turns import resolve_turn
+from privacy import contains_sensitive
 from .routing import ModelRouter
-from tools.planner import plan_query
+from tools.planner import independent_task, plan_query
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -117,7 +120,6 @@ class Runtime:
         self.system_prompt = system_prompt
         self.model_one_mode = bool(model_one_mode)
         self.catalog = catalog
-        self.last_backend_messages = []
         if self.model_one_mode:
             self.catalog = catalog or load_catalog()
             if system_prompt == "You are a concise assistant.":
@@ -129,6 +131,12 @@ class Runtime:
                 self.max_output_tokens = int(record.get("max_output_tokens") or 1024)
             if self.backend == "ollama" and timeout_seconds == 2.0:
                 self.timeout_seconds = float(getattr(self.primary_model, "timeout_seconds", 60.0))
+        self.tuned = self.backend == "ollama" and getattr(self.primary_model, "model", "") in {
+            "keye-v1-tuned", "keye-v1-tuned:latest"
+        }
+        if self.tuned:
+            self.model_context_window = min(self.model_context_window, 2048)
+            self.max_output_tokens = min(self.max_output_tokens, 384)
         self.warning_metrics = []
         self.last_tool_events = []
         self.last_sources = []
@@ -241,6 +249,11 @@ class Runtime:
             record = resolve_model_id(model_name, self.catalog)
             model_name = record["id"]
         snippets, sources, search_status, plan = self._collect_snippets(request, prompt)
+        if search_status == "search_unavailable" and not plan["forced"]:
+            remainder = independent_task(prompt)
+            if remainder:
+                prompt = remainder
+                plan["partial"] = True
         self.last_sources = sources
         self.last_search_status = search_status
         user_prompt = prompt
@@ -261,6 +274,7 @@ class Runtime:
             self.last_injection_detected = bool(history_flagged or current_flagged)
             user_prompt = delimit_user_content(prompt)
         return {
+            "prefix": request.get("_prefix", ""),
             "prompt": user_prompt,
             "raw_prompt": prompt,
             "system_prompt": system_prompt,
@@ -292,11 +306,15 @@ class Runtime:
         local = []
         if self._retrieval_enabled(request):
             local = self._snippets_for(request, request.get("query") or prompt)
-        if not self.model_one_mode:
+        flag = request.get("retrieval")
+        if (isinstance(flag, list) or (isinstance(flag, dict) and flag.get("snippets"))
+                or not self.model_one_mode):
             return local, sources, search_status, plan
         plan = plan_query(prompt, retrieval=request.get("retrieval"))
         web_snippets = []
         if plan["search"]:
+            if contains_sensitive(prompt):
+                return [], [], "search_unavailable", plan
             payload = search_and_fetch(
                 plan["query"] or prompt,
                 fake_mode=self.fake_mode,
@@ -307,18 +325,32 @@ class Runtime:
                 web_snippets = []
             else:
                 for item in payload.get("results") or ():
+                    if not valid_source(item) or not isinstance(item.get("excerpt"), str):
+                        continue
                     item = dict(item)
+                    item["title"] = neutralize_untrusted(item.get("title") or "")
                     item["excerpt"] = neutralize_untrusted(item.get("excerpt") or "")
                     sources.append(item)
+                if not sources:
+                    search_status = "search_unavailable"
                 web_snippets = web_results_to_snippets({"results": sources})
                 for snippet in web_snippets:
                     snippet["text"] = delimit_evidence(
                         snippet.get("url"), snippet.get("retrieved_at"), snippet.get("text")
                     )
+        elif self.tuned and request.get("retrieval") is not False:
+            sources = [item for item in local_references(prompt) if valid_source(item)]
+            web_snippets = [
+                {"id": f"web-{i}", "score": 1.0, "text": item["excerpt"],
+                 "url": item["url"], "retrieved_at": item["retrieved_at"]}
+                for i, item in enumerate(sources)
+            ]
         combined = web_snippets + list(local)
         return combined, sources, search_status, plan
 
     def _maybe_summarize(self, req):
+        if self.model_one_mode and self.backend == "ollama":
+            return ""
         history = req["messages"]
         if req["summary"] or len(history) <= self.builder.last_n_turns:
             return req["summary"]
@@ -357,6 +389,11 @@ class Runtime:
             max_output_tokens=req["max_output_tokens"],
             safety_margin=req["safety_margin"],
         )
+        if req["sources"]:
+            retained = {snippet["id"] for snippet in context.snippets}
+            req["sources"] = [item for i, item in enumerate(req["sources"]) if f"web-{i}" in retained]
+            if not req["sources"]:
+                req["search_status"] = "search_unavailable"
         if context.warning_metrics:
             self.warning_metrics.extend(context.warning_metrics)
         return req, prefix, context
@@ -369,10 +406,12 @@ class Runtime:
             if role == "system" and not messages:
                 messages.append({"role": "system", "content": req["system_prompt"]})
                 continue
-            if role not in {"system", "user", "assistant"}:
+            if role not in {"user", "assistant"}:
                 role = "user"
             if self.model_one_mode and role == "user" and not is_delimited_user_content(content):
                 content = delimit_user_content(content)
+            if self.tuned and role == "user" and is_delimited_user_content(content):
+                content = content.removeprefix("<user_content>\n").removesuffix("\n</user_content>")
             messages.append({"role": role, "content": content})
         if not messages or messages[0].get("role") != "system":
             messages.insert(0, {"role": "system", "content": req["system_prompt"]})
@@ -398,7 +437,26 @@ class Runtime:
                     ),
                 }
             )
-        self.last_backend_messages = messages
+        if self.tuned:
+            from context.builder import ContextBudgetExceeded
+
+            if evidence:
+                sources = messages.pop()
+                messages[-1]["content"] = sources["content"] + "\n\nQuestion:\n" + messages[-1]["content"]
+            budget = self.model_context_window - req["max_output_tokens"] - self.safety_margin
+            system = messages[0]["content"].encode("utf-8")
+            known_prompt = "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44"
+            system_tokens = 213 if hashlib.sha256(system).hexdigest() == known_prompt else len(system)
+
+            def estimate():
+                return system_tokens + 12 + sum(8 + len(m["content"].encode("utf-8")) for m in messages[1:])
+
+            while len(messages) > 2 and estimate() > budget:
+                del messages[1]
+                if len(messages) > 2 and messages[1]["role"] == "assistant":
+                    del messages[1]
+            if estimate() > budget:
+                raise ContextBudgetExceeded("request exceeds the local Qwen window")
         return messages
 
     def _generate_ollama(self, req, context):
@@ -413,23 +471,26 @@ class Runtime:
         generated["fallback_used"] = False
         return generated
 
+    def _prepare_turn(self, request):
+        if not self.model_one_mode or not isinstance(request, dict):
+            return request, None
+        resolve_model_id(request.get("model") or "primary", self.catalog)
+        prompt, history = self._history_and_prompt(request)
+        limit = request.get("max_output_tokens", self.max_output_tokens)
+        if self.tuned and (type(limit) is not int or not 0 < limit < self.model_context_window):
+            raise ValueError("output budget must be positive and fit the local window")
+        route, prefix, task = resolve_turn(prompt, history, self.tuned)
+        self.last_injection_detected = route == "guard"
+        if task:
+            return dict(request, prompt=task, messages=history, _prefix=prefix), None
+        usage = dict(prompt_tokens=count_tokens(prompt), completion_tokens=count_tokens(prefix),
+                     cached_tokens=0, retrieval_tokens=0, compression_ratio=1.0)
+        return request, RuntimeResult(prefix, usage, route, False, None)
+
     def complete(self, request):
-        if self.model_one_mode and isinstance(request, dict):
-            prompt, history = self._history_and_prompt(request)
-            _sanitized, history_flagged = sanitize_history_messages(history)
-            refusal = inspect_user_text(prompt)
-            self.last_injection_detected = bool(
-                refusal or history_flagged or contains_fence_escape(prompt)
-            )
-            if refusal:
-                usage = {
-                    "prompt_tokens": count_tokens(prompt),
-                    "completion_tokens": count_tokens(refusal),
-                    "cached_tokens": 0,
-                    "retrieval_tokens": 0,
-                    "compression_ratio": 1.0,
-                }
-                return RuntimeResult(refusal, usage, "guard", False, None)
+        request, local = self._prepare_turn(request)
+        if local:
+            return local
         req, prefix, context = self.assemble(request)
         cached = self.caches.response.get(
             req, req["model"], req["adapter"], context.prompt
@@ -449,6 +510,8 @@ class Runtime:
                 cached["text"], usage, cached.get("route", "cache"), True, context
             )
 
+        if self._search_required_unavailable(req):
+            return self._unavailable(req)
         if not self.breaker.allow():
             raise CircuitOpenError("circuit breaker is open")
 
@@ -503,14 +566,15 @@ class Runtime:
         )
         text = generated["text"]
         if self.model_one_mode:
-            text = self._finalize_model_one_text(text, req)
+            text = self._finalize_model_one_text(req["prefix"] + text, req)
             usage["completion_tokens"] = count_tokens(text)
         stored = {
             "text": text,
             "usage": usage,
             "route": generated.get("route"),
         }
-        self._store_cached_completion(req, context, stored)
+        if generated.get("finish_reason", "stop") == "stop":
+            self._store_cached_completion(req, context, stored)
         return RuntimeResult(
             text,
             usage,
@@ -520,15 +584,21 @@ class Runtime:
             fallback_used=bool(generated.get("fallback_used")),
         )
 
+    def _unavailable(self, req):
+        text = req["prefix"] + SEARCH_UNAVAILABLE_COMPLETION
+        usage = dict(prompt_tokens=count_tokens(req["prompt"]), completion_tokens=count_tokens(text),
+                     cached_tokens=0, retrieval_tokens=0, compression_ratio=1.0)
+        return RuntimeResult(text, usage, "search_unavailable", False, None)
+
     def _search_required_unavailable(self, req):
-        return req.get("search_status") == "search_unavailable" and bool(
+        return not (req.get("plan") or {}).get("partial") and req.get("search_status") == "search_unavailable" and bool(
             (req.get("plan") or {}).get("search")
         )
 
     def _store_cached_completion(self, req, context, stored):
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
-        if self.model_one_mode and self._search_required_unavailable(req):
+        if self.model_one_mode and req.get("search_status") == "search_unavailable":
             return
         self.caches.response.set(
             req, req["model"], req["adapter"], context.prompt, stored
@@ -539,7 +609,7 @@ class Runtime:
         for item in req.get("sources") or ():
             url = item.get("url") or ""
             retrieved_at = item.get("retrieved_at") or ""
-            if url:
+            if valid_source(item):
                 citations.append(f"{url} (retrieved {retrieved_at})")
         if not citations:
             return ""
@@ -559,6 +629,8 @@ class Runtime:
     def _finalize_model_one_text(self, text, req):
         if self._search_required_unavailable(req):
             return SEARCH_UNAVAILABLE_COMPLETION
+        if req.get("plan", {}).get("partial"):
+            return text + "\n\nWeb search is unavailable. I cannot verify the current part."
         return self._append_citation_clause(text, self._citation_clause(req))
 
     def stream(self, request):
@@ -573,6 +645,12 @@ class Runtime:
         model = "primary"
         if isinstance(request, dict) and request.get("model"):
             model = str(request.get("model"))
+        request, local = self._prepare_turn(request)
+        if local:
+            from .sse import start_event
+            yield start_event(request_id, message_id, "assistant", resolve_model_id(model, self.catalog)["id"])
+            yield from iter_contract_sse(message_id, local.text, local.usage)
+            return
         search_on = False
         if self.model_one_mode and isinstance(request, dict):
             record = resolve_model_id(model, self.catalog)
@@ -615,33 +693,6 @@ class Runtime:
         from .sse import completed_event, delta_event, error_event, tool_status_event, usage_event
 
         try:
-            if self.model_one_mode and isinstance(request, dict):
-                prompt, history = self._history_and_prompt(request)
-                _sanitized, history_flagged = sanitize_history_messages(history)
-                refusal = inspect_user_text(prompt)
-                self.last_injection_detected = bool(
-                    refusal or history_flagged or contains_fence_escape(prompt)
-                )
-                if refusal:
-                    if search_on:
-                        self.last_tool_events.append({"name": "web_fetch", "state": "completed"})
-                        yield tool_status_event("web_fetch", "completed")
-                        self.last_tool_events.append({"name": "web_search", "state": "completed"})
-                        yield tool_status_event("web_search", "completed")
-                    if retrieval_on:
-                        self.last_tool_events.append({"name": "retrieval", "state": "completed"})
-                        yield tool_status_event("retrieval", "completed")
-                    usage = {
-                        "prompt_tokens": count_tokens(prompt),
-                        "completion_tokens": count_tokens(refusal),
-                        "cached_tokens": 0,
-                        "retrieval_tokens": 0,
-                        "compression_ratio": 1.0,
-                    }
-                    yield delta_event(message_id, refusal)
-                    yield usage_event(message_id, usage)
-                    yield completed_event(message_id, "stop")
-                    return
             req, prefix, context = self.assemble(request)
             if search_on:
                 self.last_tool_events.append({"name": "web_fetch", "state": "completed"})
@@ -651,6 +702,10 @@ class Runtime:
             if retrieval_on:
                 self.last_tool_events.append({"name": "retrieval", "state": "completed"})
                 yield tool_status_event("retrieval", "completed")
+            if self._search_required_unavailable(req):
+                unavailable = self._unavailable(req)
+                yield from iter_contract_sse(message_id, unavailable.text, unavailable.usage)
+                return
             cached = self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
             if cached is not None:
                 usage = dict(cached["usage"])
@@ -664,7 +719,10 @@ class Runtime:
             pieces = []
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
-            search_unavailable = self.model_one_mode and self._search_required_unavailable(req)
+            finish_reason = "stop"
+            if req["prefix"]:
+                pieces.append(req["prefix"])
+                yield delta_event(message_id, req["prefix"])
             try:
                 for event in self.primary_model.stream(
                     context.prompt,
@@ -674,11 +732,9 @@ class Runtime:
                 ):
                     if event.get("kind") == "delta" and event.get("text"):
                         pieces.append(event["text"])
-                        # Hold model tokens when search was required and unavailable.
-                        # Emitting them first would conflict with the fail-closed rewrite.
-                        if not search_unavailable:
-                            yield delta_event(message_id, event["text"])
+                        yield delta_event(message_id, event["text"])
                     elif event.get("kind") == "done":
+                        finish_reason = event.get("finish_reason", "stop")
                         prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                         completion_tokens = event.get("completion_tokens") or 0
                 self.breaker.record_success()
@@ -686,12 +742,7 @@ class Runtime:
                 self.breaker.record_failure()
                 raise
             text = "".join(pieces)
-            if search_unavailable:
-                text = SEARCH_UNAVAILABLE_COMPLETION
-                for piece in iter_text_chunks(text):
-                    yield delta_event(message_id, piece)
-                completion_tokens = count_tokens(text)
-            elif self.model_one_mode:
+            if self.model_one_mode and finish_reason == "stop":
                 finalized = self._finalize_model_one_text(text, req)
                 if finalized.startswith(text):
                     suffix = finalized[len(text) :]
@@ -719,13 +770,10 @@ class Runtime:
                     "warning_metrics": len(context.warning_metrics),
                 },
             )
-            self._store_cached_completion(
-                req,
-                context,
-                {"text": text, "usage": usage, "route": "primary"},
-            )
+            if finish_reason == "stop":
+                self._store_cached_completion(req, context, {"text": text, "usage": usage, "route": "primary"})
             yield usage_event(message_id, usage)
-            yield completed_event(message_id, "stop")
+            yield completed_event(message_id, finish_reason)
         except ModelUnavailableError as exc:
             yield error_event(exc.code, exc.message, exc.retryable)
 

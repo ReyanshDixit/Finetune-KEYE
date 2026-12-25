@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useRef, useState, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import { pipeTables } from './pipeTables';
 import { extractRuntimeSources, webSource, type Source } from './sources';
@@ -34,7 +34,12 @@ function SourceChip({ source }: { source: Source }) {
 
 export default function MarkdownMessage({ text }: { text: string }) {
   const { body, sources } = extractRuntimeSources(text);
-  return <><Markdown skipHtml remarkPlugins={[[pipeTables, body]]} components={{
+  const rendered = useRef<HTMLDivElement>(null);
+  const [emptyBody, setEmptyBody] = useState<string>();
+  useLayoutEffect(() => {
+    if (rendered.current && body.trim() && !rendered.current.textContent?.trim()) setEmptyBody(body);
+  }, [body]);
+  return <>{emptyBody === body ? <p className="stream-text">{body}</p> : <div ref={rendered}><Markdown skipHtml remarkPlugins={[[pipeTables, body]]} components={{
     pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
     table: ({ children }) => <div className="table-scroll" role="region" aria-label="Response table" tabIndex={0}><table>{children}</table></div>,
     th: ({ children, align }) => <th scope="col" style={{ textAlign: align === 'left' || align === 'right' || align === 'center' ? align : undefined }}>{children}</th>,
@@ -45,5 +50,5 @@ export default function MarkdownMessage({ text }: { text: string }) {
       return source ? <SourceChip source={source} /> : <a href={cited ? undefined : href || undefined}>{children}</a>;
     },
     img: ({ alt }) => <span>[Image: {alt || 'unavailable'}]</span>,
-  }}>{body}</Markdown>{sources.length > 0 && <section className="sources" aria-label="Response sources"><h3>Sources</h3><div className="source-list">{sources.map(source => <SourceChip key={source.url} source={source} />)}</div></section>}</>;
+  }}>{body}</Markdown></div>}{sources.length > 0 && <section className="sources" aria-label="Response sources"><h3>Sources</h3><div className="source-list">{sources.map(source => <SourceChip key={source.url} source={source} />)}</div></section>}</>;
 }

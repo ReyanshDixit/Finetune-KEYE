@@ -1,0 +1,10 @@
+{
+  "generalization": {
+    "count": 24,
+    "sha256": "137e025903baf3ed09093bdee86100cb17a705d086cef7f2e3a41072008cdb69"
+  },
+  "regression": {
+    "count": 151,
+    "sha256": "8e70fe03cedf925b056939abb24a146006acec62e213f3096f6b9ae3d7c133cc"
+  }
+}

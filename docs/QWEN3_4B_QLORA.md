@@ -1,6 +1,6 @@
 # Qwen3-4B multilingual QLoRA experiment
 
-**Current requirement:** Use the [merged technical research snapshot](TECHNICAL_MERGED_DATASET.md), built from the [critical analyst migration](CRITICAL_ANALYST_PROMPT.md). All older GPU bundles and preflight results are historical.
+For KEYE V1 see [the pilot report](../reports/runtime/keye-v1-baseline.md) and [the current candidate procedure](../reports/runtime/keye-v1-release.md#resume-on-cuda). I retain the original plan below for historical reproduction. Its data uses a previous system role and requires a separate verified build before reuse.
 
 ## Change and motivation
 

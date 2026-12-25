@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import urllib.error
 import urllib.request
@@ -9,8 +10,16 @@ from urllib.parse import urlsplit
 
 from .paths import PACKAGES  # noqa: F401
 from context.tokens import count_tokens
-
 from .backend import DEFAULT_OLLAMA_HOST, ollama_host, ollama_model, ollama_timeout_seconds
+
+ENVELOPES = ("assistant_content", "assistant_response", "response_content")
+
+
+def unwrap_response(text):
+    for tag in ENVELOPES:
+        if text.startswith(f"<{tag}>"):
+            return text.removeprefix(f"<{tag}>").rstrip().removesuffix(f"</{tag}>").strip()
+    return text
 
 
 class ModelUnavailableError(RuntimeError):
@@ -45,14 +54,16 @@ class OllamaBackend:
         model=None,
         timeout_seconds=None,
         catalog=None,
+        expected_digest=None,
     ):
+        self.expected_digest = expected_digest
         self.host = (host or ollama_host() or DEFAULT_OLLAMA_HOST).rstrip("/")
         self.model = model or ollama_model(catalog)
         self.timeout_seconds = float(
             timeout_seconds if timeout_seconds is not None else ollama_timeout_seconds()
         )
         self.model_id = "model-one"
-        self.calls = []
+        self.call_count = 0
         self.network_calls = 0
         parsed = urlsplit(self.host)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -64,11 +75,11 @@ class OllamaBackend:
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
             raise ModelUnavailableError("local model inventory is unavailable", retryable=True)
-        names = []
         for item in models:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
-                names.append(item["name"])
-                if item["name"] == self.model or item["name"].split(":")[0] == self.model:
+                if item["name"] in (self.model, self.model + ":latest"):
+                    if self.expected_digest and item.get("digest") != self.expected_digest:
+                        raise ModelUnavailableError("local model fingerprint mismatch", retryable=False)
                     return payload
         raise ModelUnavailableError(
             "local model is not installed on the Ollama host",
@@ -89,6 +100,7 @@ class OllamaBackend:
         completion_tokens = usage_counts.get("completion_tokens") or count_tokens(text)
         return {
             "text": text,
+            "finish_reason": usage_counts["finish_reason"],
             "completion_tokens": completion_tokens,
             "prompt_tokens": usage_counts.get("prompt_tokens") or count_tokens(prompt or ""),
             "model_id": self.model_id,
@@ -99,14 +111,7 @@ class OllamaBackend:
         if type(max_output_tokens) is not int or max_output_tokens < 0:
             raise ValueError("max_output_tokens must be a non-negative integer")
         chat_messages = list(messages) if messages else self._messages_from_prompt(prompt)
-        self.calls.append(
-            {
-                "task": task,
-                "prompt": prompt,
-                "messages": chat_messages,
-                "model_id": self.model_id,
-            }
-        )
+        self.call_count += 1
         self.probe()
         payload = {
             "model": self.model,
@@ -115,32 +120,61 @@ class OllamaBackend:
             "think": False,
             "options": {"num_predict": max_output_tokens},
         }
-        prompt_tokens = 0
-        completion_tokens = 0
-        pieces = []
+        tuned = self.model in {"keye-v1-tuned", "keye-v1-tuned:latest"}
+        if tuned:
+            payload["options"].update(num_ctx=2048, temperature=0, seed=42)
+        final = None
+        parts = []
+        pending = ""
+        detect = tuned and not re.search(
+            r"</?(?:assistant_content|assistant_response|response_content)>", chat_messages[-1]["content"]
+        )
         for chunk in self._stream_chat(payload):
-            if not isinstance(chunk, dict):
-                raise ModelUnavailableError("local model returned a malformed stream", retryable=True)
+            if final is not None or not isinstance(chunk, dict):
+                raise ModelUnavailableError("unexpected local stream frame")
             if chunk.get("error"):
                 raise self._error_from_payload(chunk)
-            message = chunk.get("message") if isinstance(chunk.get("message"), dict) else {}
-            delta = message.get("content") or ""
+            message = chunk.get("message")
+            if (type(chunk.get("done")) is not bool or not isinstance(message, dict)
+                    or message.get("role") != "assistant" or message.get("tool_calls")
+                    or chunk.get("model") not in (self.model, self.model + ":latest")):
+                raise ModelUnavailableError("invalid local model or message")
+            delta = message.get("content")
+            if not isinstance(delta, str) or any(0xD800 <= ord(c) <= 0xDFFF for c in delta):
+                raise ModelUnavailableError("invalid local message text")
+            if chunk["done"]:
+                final = chunk
+            if detect:
+                pending += delta
+                head = pending.lstrip()
+                if any(f"<{tag}>".startswith(head) or head.startswith(f"<{tag}>") for tag in ENVELOPES):
+                    continue
+                delta, pending, detect = pending, "", False
             if delta:
-                pieces.append(delta)
+                parts.append(delta)
                 yield {"kind": "delta", "text": delta}
-            if chunk.get("done") is True:
-                prompt_tokens = int(chunk.get("prompt_eval_count") or 0)
-                completion_tokens = int(chunk.get("eval_count") or 0)
-        text = "".join(pieces)
-        if completion_tokens <= 0:
-            completion_tokens = count_tokens(text)
-        if prompt_tokens <= 0:
-            prompt_tokens = count_tokens(prompt or "")
+        if final is None:
+            raise ModelUnavailableError("local model closed before completion")
+        reason = final.get("done_reason", "stop")
+        if reason not in ("stop", "length") or any(
+            type(final.get(field, 0)) is not int or final.get(field, 0) < 0
+            for field in ("prompt_eval_count", "eval_count")
+        ):
+            raise ModelUnavailableError("invalid local completion metadata")
+        if pending:
+            cleaned = unwrap_response(pending.lstrip())
+            if cleaned:
+                parts.append(cleaned)
+                yield {"kind": "delta", "text": cleaned}
+        text = "".join(parts)
+        if not text.strip():
+            raise ModelUnavailableError("local model returned no readable answer")
         yield {
             "kind": "done",
             "text": text,
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
+            "finish_reason": reason,
+            "prompt_tokens": final.get("prompt_eval_count") or count_tokens(prompt or ""),
+            "completion_tokens": final.get("eval_count") or count_tokens(text),
         }
 
     def _messages_from_prompt(self, prompt):
@@ -184,7 +218,9 @@ class OllamaBackend:
         try:
             with response:
                 while True:
-                    raw = response.readline()
+                    raw = response.readline(1048577)
+                    if len(raw) > 1048576:
+                        raise ModelUnavailableError("oversized local stream frame")
                     if not raw:
                         break
                     line = raw.decode("utf-8").strip()

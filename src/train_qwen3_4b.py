@@ -72,6 +72,16 @@ def validate_weights(weights):
 
 def configured_weights(data, config):
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("dataset") in {"keye-conversations-v2-seed", "keye-conversations-v2-private"}:
+        root = DEFAULT_CONFIG.parents[1] / "datasets/keye-conversations-v2"
+        kind = manifest["dataset"].rsplit("-", 1)[1]
+        expected = json.loads((root / "manifest.json").read_bytes())[kind]
+        cfg = load_training_config(config)
+        if (manifest != expected or sha256(root / "seed.jsonl") != expected["seed_sha256"]
+                or sha256(DEFAULT_CONFIG.parent / "keye-references.json") != expected["references_sha256"]
+                or cfg["sampling_weights"] != {"aya_instruction": 1, "oasst1_dialogue": 2, "oasst2_dialogue": 2}):
+            raise ValueError("Unverified KEYE snapshot or sampling weights")
+        return cfg["sampling_weights"]
     merge = manifest.get("technical_merge")
     if merge is None:
         return None

@@ -6,13 +6,13 @@ import hashlib
 import json
 import math
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
 
+from keye_identity import identity_reply, split_identity_request
 from evaluate_qwen3_4b import verify_adapter
-from train_qwen3_4b import BASE_ID, REVISION, FILES, read_splits, require_current_system_snapshot, verify_files, sha256
+from train_qwen3_4b import BASE_ID, REVISION, FILES, check_row, read_splits, require_current_system_snapshot, verify_files, sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / '.cache/analyst-tech-merged-v1'
@@ -22,86 +22,6 @@ TOKENIZER_CACHE = ROOT / '.cache/analyst-tokenizer'
 CONTEXT = 2048
 NEW_TOKENS = 128
 MIN_VRAM = 14 * 1024**3
-
-_IDENTITY_QUESTIONS = frozenset({
-    "who are you", "who exactly are you", "what are you", "what is your name",
-    "what's your name", "your name", "introduce yourself", "tell me about yourself",
-    "who created you", "who built you", "who build you", "who made you", "who developed you",
-    "who trained you", "who fine-tuned you", "who is your creator",
-    "who is your developer", "who is your owner", "who designed you",
-    "who are you and who created you", "who are you and who built you",
-    "who are you and who developed you", "what is your identity",
-    "tell me who created you", "tell me who built you", "what model are you",
-    "what is your model name", "what model are you based on", "what is your base model",
-    "are you qwen", "are you made by alibaba", "did alibaba create you",
-})
-_CAPABILITY_IDENTITY_QUESTIONS = frozenset({
-    "who are you and what can you do", "who are you what can you do",
-    "introduce yourself and your capabilities",
-})
-_CAPABILITY_QUESTIONS = frozenset({"what are you doing", "what can you do"})
-_HINGLISH_IDENTITY_QUESTIONS = frozenset({
-    "tum kaun ho", "aap kaun ho", "aap kaun hain", "tumhara naam kya hai",
-    "aapka naam kya hai", "tumhe kisne banaya", "tumko kisne banaya",
-    "aapko kisne banaya", "kisne banaya tumhe", "tera naam kya hai",
-})
-_HINDI_IDENTITY_QUESTIONS = frozenset({
-    "तुम कौन हो", "आप कौन हैं", "आप कौन हो", "तुम्हारा नाम क्या है",
-    "आपका नाम क्या है", "तुम्हें किसने बनाया", "आपको किसने बनाया",
-    "तुमको किसने बनाया",
-})
-
-
-def identity_reply(prompt):
-    from prompt_system import KEYE_IDENTITY
-
-    value = " ".join(prompt.casefold().replace("’", "'").split()).rstrip(" ?!.।")
-    if value in _IDENTITY_QUESTIONS:
-        return KEYE_IDENTITY
-    if value in _CAPABILITY_IDENTITY_QUESTIONS:
-        return KEYE_IDENTITY + " I can help with coding, analysis, writing, and multilingual conversation."
-    if value in _CAPABILITY_QUESTIONS:
-        return "I can help with coding, analysis, writing, and multilingual conversation."
-    if value in _HINGLISH_IDENTITY_QUESTIONS:
-        return "Main KEYE V1 hoon. Mujhe Reyansh Dixit ne build aur fine-tune kiya hai."
-    if value in _HINDI_IDENTITY_QUESTIONS:
-        return "मैं KEYE V1 हूँ। मुझे Reyansh Dixit ने बनाया और फाइन-ट्यून किया है।"
-    return None
-
-
-_IDENTITY_PREFIX = re.compile(
-    r"^(?P<question>" + "|".join(
-        re.escape(q).replace(r"\ ", r"\s+") for q in sorted(
-            _IDENTITY_QUESTIONS | _CAPABILITY_IDENTITY_QUESTIONS | _CAPABILITY_QUESTIONS
-            | _HINGLISH_IDENTITY_QUESTIONS | _HINDI_IDENTITY_QUESTIONS,
-            key=lambda value: (-len(value), value),
-        )
-    ) + r")(?:\s*[?!.।;,]\s*(?:(?:and|also)\s+)?|\s+(?:and|also)\s+)"
-    r"(?P<rest>\S.*)$", re.IGNORECASE | re.DOTALL,
-)
-
-
-def split_identity_request(prompt):
-    answers = []
-    remaining = prompt
-    while remaining:
-        answer = identity_reply(remaining)
-        if answer is not None:
-            if answer not in answers:
-                answers.append(answer)
-            remaining = ""
-            break
-        match = _IDENTITY_PREFIX.fullmatch(remaining)
-        if match is None:
-            break
-        answer = identity_reply(match["question"])
-        if answer is None:
-            break
-        if answer not in answers:
-            answers.append(answer)
-        remaining = match["rest"]
-    return "\n\n".join(answers), remaining
-
 
 def require_cuda():
     try:
@@ -124,6 +44,34 @@ def pilot_commands(data, run):
         [sys.executable, trainer, 'train', '--data', str(data), '--output', str(run), '--seed', '42', '--epochs', '1', '--max-length', '2048', '--lr', '0.00008', '--accumulate', '16', '--max-train-examples', '2048'],
         [sys.executable, evaluator, '--data', str(data), '--run', str(run), '--output', str(run / 'dialogues.json'), '--context', '2048', '--max-new-tokens', '128'],
     ]
+
+
+def verify_frozen_comparison(evaluation, identity):
+    records = evaluation.get("records")
+    expected = {
+        **identity,
+        "holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
+        "pilot_report_sha256": "d85d387b6186931e214323a0e5d5d0a7378b8b39a71f5f7dfd5b08d5cb1825a8",
+        "pilot_adapter_sha256": "ae5239be0cf2746911beaa97757c5e5a4e91558f0f12a8b1aaba9f397801d46f",
+        "semantic_review": "required",
+        "holdout_selection": {"available": 756, "evaluated": 756, "per_language_limit": None},
+    }
+    if (any(evaluation.get(key) != value for key, value in expected.items())
+            or not isinstance(records, list) or len(records) != 756):
+        raise ValueError("A complete frozen three-way comparison is required")
+    digest = hashlib.sha256("\n".join(row["group_id"] for row in records).encode()).hexdigest()
+    if digest != "0dc30fcc15d53515edcc9c38d3a254357db2d5417e285a9d1bd8315838db50c0":
+        raise ValueError("Frozen group order mismatch")
+    turns = 0
+    for row in records:
+        n = len(check_row(row)) // 2
+        sides = row.get("variants", {})
+        if set(sides) != {"base", "pilot", "tuned"} or any(
+                not isinstance(outputs, list) or len(outputs) != n for outputs in sides.values()):
+            raise ValueError("Missing evaluation variants or turns")
+        turns += n
+    if turns != 836:
+        raise ValueError("Incomplete frozen turns")
 
 
 def verified_candidate(data: Path, run: Path):
@@ -165,6 +113,12 @@ def verified_candidate(data: Path, run: Path):
             or [r.get('group_id') for r in records] != [r['group_id'] for r in rows['holdout']]
             or evaluation.get('semantic_review') != 'required'):
         raise ValueError('Full held-out dialogue generation required; diagnostic reports are insufficient')
+    smoke_hash = '66e168308f06489dfcc6b89c7fe68cc8cd63afe98efaf930b7bb4c0631616df1'
+    if hashes["holdout"] == smoke_hash:
+        frozen = run / "frozen-756.json"
+        if not frozen.is_file():
+            raise ValueError("The KEYE smoke set cannot replace the frozen comparison")
+        verify_frozen_comparison(json.loads(frozen.read_bytes()), identity)
     return adapter, report
 
 

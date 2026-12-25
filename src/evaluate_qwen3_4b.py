@@ -48,21 +48,58 @@ def select_rows(rows, per_language):
     return selected
 
 
-def summarize(records):
+def summarize(records, key="language"):
     by_language = defaultdict(list)
     for record in records:
         for side, outputs in record["variants"].items():
-            by_language[(record["language"], side)].extend(outputs)
+            by_language[(record[key], side)].extend(outputs)
     summary = {}
     for (lang, side), outputs in by_language.items():
         timings = sorted(t["seconds"] for t in outputs if "seconds" in t)
         reasons = Counter(t["finish_reason"] for t in outputs)
         summary.setdefault(lang, {})[side] = {
             "turns": len(outputs), "finish_reasons": dict(reasons),
+            "tokens_per_second": sum(t.get("output_tokens", 0) for t in outputs) / sum(timings) if sum(timings) else None,
             "p50_seconds": statistics.median(timings) if timings else None,
             "p95_seconds": timings[math.ceil(.95 * len(timings)) - 1] if timings else None,
         }
     return summary
+
+
+def comparison_inputs(data, archive, pilot):
+    import sys
+    from train_qwen3_4b import DEFAULT_CONFIG, configured_weights
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "training"))
+    from keye_snapshot import FROZEN, reviewed
+
+    if not configured_weights(data, DEFAULT_CONFIG) or json.loads(
+            (data / "manifest.json").read_bytes())["dataset"] != "keye-conversations-v2-private":
+        raise ValueError("A reviewed private KEYE snapshot is required")
+    path = pilot / "training-report.json"
+    if sha256(path) != "d85d387b6186931e214323a0e5d5d0a7378b8b39a71f5f7dfd5b08d5cb1825a8":
+        raise ValueError("Unexpected pilot report")
+    report = json.loads(path.read_bytes())
+    folder = pilot / "adapter"
+    expected = {"adapter_model.safetensors", "adapter_config.json"}
+    if {p.name for p in folder.iterdir()} != expected:
+        raise ValueError("Isolate the original adapter tensors and configuration")
+    for name in expected:
+        if sha256(folder / name) != report["adapter_files_sha256"][name]:
+            raise ValueError("Pilot artifact checksum mismatch")
+    if (report["base"] != BASE_ID or report["revision"] != REVISION
+            or report["data_sha256"]["holdout"] != FROZEN or report["holdout_used_for_training"] is not False):
+        raise ValueError("Unexpected pilot parent or evaluation split")
+    held = [row for split, row in reviewed(archive) if split == "holdout"]
+    if len(held) != 756:
+        raise ValueError("Incomplete frozen evaluation")
+    return held, FROZEN, folder, report
+
+
+def comparison_order(index, compare):
+    sides = ("base", "pilot", "tuned") if compare else ("base", "tuned")
+    offset = index % len(sides)
+    return sides[offset:] + sides[:offset]
 
 
 def evaluate(args):
@@ -81,6 +118,16 @@ def evaluate(args):
     report = json.loads((args.run / "training-report.json").read_text())
     prompt_hash = hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()
     adapter = verify_adapter(args.run, report, data_hashes, prompt_hash)
+    holdout_hash = data_hashes["holdout"]
+    compare = getattr(args, "pilot", None) is not None
+    provenance = {}
+    if compare:
+        rows["holdout"], holdout_hash, pilot_folder, pilot_report = comparison_inputs(
+            args.data, args.pilot_archive, args.pilot)
+        if report["base_files_sha256"] != pilot_report["base_files_sha256"]:
+            raise ValueError("Pilot and candidate parents differ")
+        provenance = {"pilot_adapter_sha256": sha256(pilot_folder / "adapter_model.safetensors"),
+                      "pilot_report_sha256": sha256(args.pilot / "training-report.json")}
     snapshot = Path(snapshot_download(BASE_ID, revision=REVISION, allow_patterns=list(FILES),
                                       cache_dir=args.cache, token=False, local_files_only=args.offline))
     base_hashes = verify_files(snapshot, FILES)
@@ -100,6 +147,9 @@ def evaluate(args):
         torch_dtype=dtype, device_map={"": 0}, attn_implementation="sdpa")
     model = PeftModel.from_pretrained(base, adapter, is_trainable=False,
                                      local_files_only=True, use_safetensors=True)
+    if compare:
+        model.load_adapter(str(pilot_folder), adapter_name="pilot", is_trainable=False,
+                           local_files_only=True, use_safetensors=True)
     model.eval()
 
     @torch.inference_mode()
@@ -147,23 +197,29 @@ def evaluate(args):
     # Alternate order to reduce (but not eliminate) order/warm-cache effects.
     for index, row in enumerate(selected):
         variants = {}
-        for side in (("base", "tuned") if index % 2 == 0 else ("tuned", "base")):
+        for side in comparison_order(index, compare):
             if side == "base":
                 with model.disable_adapter():
                     variants[side] = dialogue(row)
             else:
+                if compare:
+                    model.set_adapter("pilot" if side == "pilot" else "default")
+                    model.requires_grad_(False)
+                    model.eval()
                 variants[side] = dialogue(row)
         record = {"language": row["language"], "group_id": row["group_id"],
                   "category": row["category"], "messages": row["messages"], "variants": variants}
+        if compare:
+            record["source"] = row["source"]
         records.append(record)
         print(json.dumps({"dialogue": index + 1, "language": row["language"], "group": row["group_id"]}), flush=True)
     return {
         "base": BASE_ID, "revision": REVISION, "adapter_sha256": sha256(adapter / "adapter_model.safetensors"),
         "training_report_sha256": sha256(args.run / "training-report.json"),
-        "holdout_sha256": data_hashes["holdout"], "prompt_sha256": prompt_hash,
+        **provenance, "holdout_sha256": holdout_hash, "prompt_sha256": prompt_hash,
         "context": args.context, "max_new_tokens": args.max_new_tokens,
         "gpu": torch.cuda.get_device_properties(0).name, "compute_dtype": report["compute_dtype"],
-        "records": records, "per_language": summarize(records),
+        "records": records, "per_language": summarize(records), "by_category": summarize(records, "category"),
         "holdout_selection": {"available": len(rows["holdout"]), "evaluated": len(selected),
                               "per_language_limit": args.per_language},
         "decision": "NOT PROMOTED", "semantic_review": "required",
@@ -180,7 +236,11 @@ def main():
     parser.add_argument("--context", type=int, default=2048)
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--per-language", type=int, help="Optional smaller diagnostic, not full evaluation")
+    parser.add_argument("--pilot", type=Path, help="Isolated original run directory for three-way comparison")
+    parser.add_argument("--pilot-archive", type=Path, help="Original reviewed ZIP with frozen holdout")
     args = parser.parse_args()
+    if bool(args.pilot) != bool(args.pilot_archive) or (args.pilot and args.per_language is not None):
+        parser.error("Provide pilot and pilot-archive together for the complete frozen holdout")
     if not 128 <= args.context <= 2048 or not 1 <= args.max_new_tokens < args.context:
         parser.error("Invalid context or generation budget")
     if args.per_language is not None and args.per_language < 1:

@@ -1,0 +1,114 @@
+{
+  "mcp": {
+    "source_url": "https://github.com/modelcontextprotocol/python-sdk/blob/ef4e167c1a677d7a6064383bf21b675e0e3d6417/src/mcp/types.py",
+    "revision": "ef4e167c1a677d7a6064383bf21b675e0e3d6417",
+    "license": "MIT",
+    "retrieved_at": "2026-12-25T17:34:13Z",
+    "sha256": "d908253139a334e455b7eb7e10c25ba3c36bb8bec033cca8758718f6029f8812",
+    "terms": [
+      "mcp",
+      "tools/list",
+      "tools/call"
+    ],
+    "summary": "In the Model Context Protocol (MCP), servers advertise tools and argument schemas. A client can enumerate tool descriptions via tools/list, follow a nextCursor for more pages, and invoke a named tool via tools/call."
+  },
+  "quantization": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/quantization.md",
+    "revision": "ffbece50fa9bb146853a28e92e5cc4cb9f4a31af",
+    "license": "Apache-2.0",
+    "sha256": "5f4c16333ae5b211608938cef5280b9241211abf7be63cf8c4bc4212a03d5814",
+    "retrieved_at": "2026-12-24T07:32:56.080216Z",
+    "terms": [
+      "qlora",
+      "nf4",
+      "bitsandbytes"
+    ],
+    "summary": "QLoRA trains low-rank adapter parameters while keeping the quantized base weights frozen. Four-bit storage reduces base weight memory. NF4 is a four-bit format. Compute precision can differ from storage precision."
+  },
+  "lora": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/package_reference/lora.md",
+    "revision": "ffbece50fa9bb146853a28e92e5cc4cb9f4a31af",
+    "license": "Apache-2.0",
+    "sha256": "fd7c90bd33f77bc331cb0ee3fc1a7bbf70e1a6da20c0a4b7a577ded834735c14",
+    "retrieved_at": "2026-12-24T07:33:00.259687Z",
+    "terms": [
+      "lora",
+      "qlora",
+      "peft"
+    ],
+    "summary": "Low-Rank Adaptation (LoRA) freezes the original weights and learns low-rank update matrices. Rank controls the size of the update. LoRA does not require a quantized base."
+  },
+  "checkpoint": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/peft/ffbece50fa9bb146853a28e92e5cc4cb9f4a31af/docs/source/developer_guides/checkpoint.md",
+    "revision": "ffbece50fa9bb146853a28e92e5cc4cb9f4a31af",
+    "license": "Apache-2.0",
+    "sha256": "9fff92a556da5c5ae28eaa2e3f645a89d7b9382986c1b043a8f6ceacb286d6c2",
+    "retrieved_at": "2026-12-24T07:33:00.383738Z",
+    "terms": [
+      "adapter_config.json",
+      "adapter_model.safetensors"
+    ],
+    "summary": "PEFT adapter checkpoints store the learned changes and configuration separately. Reuse requires the matching pretrained model and compatible target modules."
+  },
+  "template": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/chat_templating.md",
+    "revision": "c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70",
+    "license": "Apache-2.0",
+    "sha256": "9fdbfc07eca7619d7fd7730cd758cb6620d1edfffb23d2cbd522e5967c01c4fa",
+    "retrieved_at": "2026-12-24T07:32:40.638062Z",
+    "terms": [
+      "apply_chat_template",
+      "add_generation_prompt",
+      "chatml"
+    ],
+    "summary": "Tokenizers serialize roles and messages using a model-specific chat template. The generation prompt marks where an assistant reply should begin. Avoid duplicating special tokens."
+  },
+  "cache": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/transformers/c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70/docs/source/en/kv_cache.md",
+    "revision": "c23aa74ff04364e6fcf88e97c5a4a256f0bbeb70",
+    "license": "Apache-2.0",
+    "sha256": "74ac229a583cb4d991a3b4096a65de6811884389b2d0196f531fe59cf89d305f",
+    "retrieved_at": "2026-12-24T07:32:41.647958Z",
+    "terms": [
+      "kv-cache",
+      "past_key_values"
+    ],
+    "summary": "During autoregressive decoding, a key/value cache lets attention reuse earlier key and value states. Memory grows with the cached context for a dynamic cache."
+  },
+  "sft": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/sft_trainer.md",
+    "revision": "70c6715707239199309eb3d2c867541e1a524bf1",
+    "license": "Apache-2.0",
+    "sha256": "6252afa9b0c370f1b6d61d8dabcbeac2a77bc87556af76e78a1e235db4cbd4ce",
+    "retrieved_at": "2026-12-24T07:30:32.576218Z",
+    "terms": [
+      "sfttrainer",
+      "assistant_only_loss"
+    ],
+    "summary": "Conversational supervised fine-tuning can mask non-assistant tokens out of the training loss. The template must support the selected masking method."
+  },
+  "dpo": {
+    "source_url": "https://raw.githubusercontent.com/huggingface/trl/70c6715707239199309eb3d2c867541e1a524bf1/docs/source/dpo_trainer.md",
+    "revision": "70c6715707239199309eb3d2c867541e1a524bf1",
+    "license": "Apache-2.0",
+    "sha256": "6c97b5660d0e0727d35af547e302dc9b86d60b19910879e1dd2099dedb92b9f0",
+    "retrieved_at": "2026-12-24T07:30:33.612492Z",
+    "terms": [
+      "dpo",
+      "dpotrainer"
+    ],
+    "summary": "Direct preference optimization uses contrasting chosen and rejected completions for a shared prompt. Keep example pairs aligned with that prompt."
+  },
+  "gguf": {
+    "source_url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/d5805a310531ead22814f7be4c148252bb0bcb4b/tools/quantize/README.md",
+    "revision": "d5805a310531ead22814f7be4c148252bb0bcb4b",
+    "license": "MIT",
+    "sha256": "4f84f75ce7fb75f639e8c82bcc4ad85a6ebd6f1167b7c188392376d9d2decaa0",
+    "retrieved_at": "2026-12-24T07:30:59.166036Z",
+    "terms": [
+      "gguf",
+      "llama-quantize"
+    ],
+    "summary": "Converting weights to a lower precision GGUF can reduce storage and memory needs. Quantization can change generation quality. Prefer starting from high precision weights."
+  }
+}
