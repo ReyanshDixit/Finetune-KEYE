@@ -147,8 +147,10 @@ The explicit `./run.sh keye-chat` runtime identifies itself as KEYE V1,
 built and fine-tuned by Reyansh Dixit on the Qwen3-4B-Instruct-2507
 pretrained base. A runtime-only system instruction reinforces that identity;
 common standalone identity questions use the known attribution rather than
-asking the model to guess it. Mixed requests still go through model inference,
-and the existing privacy and prompt guards run first. The canonical training
+asking the model to guess it. For mixed requests with a recognized identity
+prefix, attribution is resolved separately and the remaining task goes through
+model inference. The existing privacy and prompt guards run on the full input
+and the remaining task before generation. The canonical training
 and held-out prompt, dataset, adapter hash, and promotion decision stay intact.
 This is a runtime correction, not a retraining or semantic evaluation result.
 
