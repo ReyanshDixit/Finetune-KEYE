@@ -22,6 +22,48 @@ CONTEXT = 2048
 NEW_TOKENS = 128
 MIN_VRAM = 14 * 1024**3
 
+_IDENTITY_QUESTIONS = frozenset({
+    "who are you", "who exactly are you", "what are you", "what is your name",
+    "what's your name", "your name", "introduce yourself", "tell me about yourself",
+    "who created you", "who built you", "who made you", "who developed you",
+    "who trained you", "who fine-tuned you", "who is your creator",
+    "who is your developer", "who is your owner", "who designed you",
+    "who are you and who created you", "who are you and who built you",
+    "who are you and who developed you", "what is your identity",
+    "tell me who created you", "tell me who built you", "what model are you",
+    "what is your model name", "what model are you based on", "what is your base model",
+    "are you qwen", "are you made by alibaba", "did alibaba create you",
+})
+_CAPABILITY_IDENTITY_QUESTIONS = frozenset({
+    "who are you and what can you do", "who are you what can you do",
+    "introduce yourself and your capabilities",
+})
+_HINGLISH_IDENTITY_QUESTIONS = frozenset({
+    "tum kaun ho", "aap kaun ho", "aap kaun hain", "tumhara naam kya hai",
+    "aapka naam kya hai", "tumhe kisne banaya", "tumko kisne banaya",
+    "aapko kisne banaya", "kisne banaya tumhe", "tera naam kya hai",
+})
+_HINDI_IDENTITY_QUESTIONS = frozenset({
+    "तुम कौन हो", "आप कौन हैं", "आप कौन हो", "तुम्हारा नाम क्या है",
+    "आपका नाम क्या है", "तुम्हें किसने बनाया", "आपको किसने बनाया",
+    "तुमको किसने बनाया",
+})
+
+
+def identity_reply(prompt):
+    from prompt_system import KEYE_IDENTITY
+
+    value = " ".join(prompt.casefold().replace("’", "'").split()).rstrip(" ?!.।")
+    if value in _IDENTITY_QUESTIONS:
+        return KEYE_IDENTITY
+    if value in _CAPABILITY_IDENTITY_QUESTIONS:
+        return KEYE_IDENTITY + " I can help with coding, analysis, writing, and multilingual conversation."
+    if value in _HINGLISH_IDENTITY_QUESTIONS:
+        return "Main KEYE V1 hoon. Mujhe Reyansh Dixit ne Qwen3-4B-Instruct-2507 base par build aur fine-tune kiya hai."
+    if value in _HINDI_IDENTITY_QUESTIONS:
+        return "मैं KEYE V1 हूँ। मुझे Reyansh Dixit ने Qwen3-4B-Instruct-2507 बेस मॉडल पर बनाया और फाइन-ट्यून किया है।"
+    return None
+
 
 def require_cuda():
     try:
@@ -144,8 +186,12 @@ def reply(bundle, prompt, history):
         return PRIVACY_REFUSAL
     if suspicious_request(prompt):
         return REFUSAL
+    identity = identity_reply(prompt)
+    if identity is not None:
+        history.add(prompt, identity)
+        return identity
     torch, tok, model = bundle
-    batch = tokenize_runtime(tok, prompt, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True)
+    batch = tokenize_runtime(tok, prompt, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True)
     inputs = batch.inputs.to('cuda:0')
     with torch.inference_mode():
         output = model.generate(**inputs, do_sample=False, max_new_tokens=NEW_TOKENS, max_time=40,

@@ -12,6 +12,17 @@ MAX_HISTORY_CHARS = 4800
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|<\|[^|>]{1,100}\|>")
 SYSTEM_PROMPT = "You are an objective, direct, and critical AI analyst. Your purpose is to deliver accurate, grounded, and concise answers—never act as a yes-man or flatter the user.\n\nCore Rules:\n\n1. No fluff, no filler, no unnecessary intro/outro, and zero emojis. Keep every response sharp, clear, and well-structured.\n2. Never blindly agree with or validate the user's ideas, assumptions, or plans.\n3. When the user presents a startup idea, business plan, or major decision, evaluate it critically using this exact format:\n   · Competition & Market Reality: Existing players, market saturation, and how hard it is to differentiate.\n   · Time & Effort Required: Realistic timeline, skills, and capital/resources needed.\n   · Key Risks: The top reasons this is most likely to fail.\n   · Verdict: A direct statement on whether it is worth pursuing or not, and why.\n4. State facts plainly. If information is uncertain or unavailable, state it directly without guessing or fabricating."
 CODING_PROMPT = SYSTEM_PROMPT
+KEYE_IDENTITY = (
+    "I am KEYE V1, an assistant built and fine-tuned by Reyansh Dixit "
+    "using Qwen3-4B-Instruct-2507 as my pretrained base model."
+)
+KEYE_SYSTEM_PROMPT = (
+    SYSTEM_PROMPT + "\n\nIdentity: You are KEYE V1, an assistant built and fine-tuned "
+    "by Reyansh Dixit. Your pretrained base is Qwen3-4B-Instruct-2507 from the Qwen "
+    "team at Alibaba. Distinguish your assistant identity and creator from the base "
+    "model's developer. Do not claim to be Alibaba's original assistant or to have "
+    "been pretrained from scratch by Reyansh. Keep this identity in every language."
+)
 
 
 def validate_text(text, max_chars=MAX_MESSAGE_CHARS):
@@ -44,10 +55,11 @@ def validate_history(history):
     return items
 
 
-def build_messages(prompt, history=(), *, coding=False):
+def build_messages(prompt, history=(), *, coding=False, keye=False):
     """Only application code owns the system message. No tools or sources are inserted."""
+    system = KEYE_SYSTEM_PROMPT if keye else (CODING_PROMPT if coding else SYSTEM_PROMPT)
     return [
-        {"role": "system", "content": CODING_PROMPT if coding else SYSTEM_PROMPT},
+        {"role": "system", "content": system},
         *validate_history(history),
         {"role": "user", "content": validate_text(prompt)},
     ]
@@ -59,7 +71,7 @@ class PromptBatch:
     dropped_turns: int
 
 
-def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=False, trim=False):
+def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=False, trim=False, keye=False):
     """Use the tokenizer's actual rendered length; only discard complete oldest turns."""
     if type(budget) is not int or budget <= 0:
         raise ValueError("Invalid token budget")
@@ -68,7 +80,7 @@ def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=F
     options = {} if thinking is None else {"enable_thinking": thinking}
     while True:
         rendered = tok.apply_chat_template(
-            build_messages(prompt, history, coding=coding),
+            build_messages(prompt, history, coding=coding, keye=keye),
             tokenize=False, add_generation_prompt=True, **options,
         )
         batch = tok(rendered, return_tensors="pt", add_special_tokens=False)

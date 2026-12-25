@@ -141,6 +141,17 @@ languages are included; `--per-language 1` is only an explicitly labeled
 diagnostic, not evaluation completion. Per-language counts and latencies are
 reported separately. No automatic semantic score or promotion decision is made.
 
+## Experimental chat identity
+
+The explicit `./run.sh keye-chat` runtime identifies itself as KEYE V1,
+built and fine-tuned by Reyansh Dixit on the Qwen3-4B-Instruct-2507
+pretrained base. A runtime-only system instruction reinforces that identity;
+common standalone identity questions use the known attribution rather than
+asking the model to guess it. Mixed requests still go through model inference,
+and the existing privacy and prompt guards run first. The canonical training
+and held-out prompt, dataset, adapter hash, and promotion decision stay intact.
+This is a runtime correction, not a retraining or semantic evaluation result.
+
 ## Metrics and verification
 
 Pre-register settings above and report overall and each represented language:

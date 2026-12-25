@@ -1,10 +1,11 @@
+import hashlib
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from prompt_system import build_messages, tokenize_runtime, decode_generated, SYSTEM_PROMPT, PROMPT_VERSION
+from prompt_system import build_messages, tokenize_runtime, decode_generated, SYSTEM_PROMPT, PROMPT_VERSION, KEYE_SYSTEM_PROMPT
 
 
 class FakeTokenizer:
@@ -69,6 +70,21 @@ class PromptSystemTests(unittest.TestCase):
         self.assertEqual(tok.tokenize_options,{"return_tensors":"pt","add_special_tokens":False})
         with self.assertRaises(ValueError):
             tokenize_runtime(tok,"latest",budget=1,trim=True)
+
+    def test_keye_identity_is_runtime_only(self):
+        self.assertEqual(
+            hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+            "d7714b5faca8e2e58a41cfcfb900ad011b8f42e6aca414a4c46f234159c7aca6",
+        )
+        self.assertEqual(build_messages("Who are you?")[0]["content"], SYSTEM_PROMPT)
+        self.assertEqual(build_messages("Who are you?", coding=True)[0]["content"], SYSTEM_PROMPT)
+        self.assertTrue(KEYE_SYSTEM_PROMPT.startswith(SYSTEM_PROMPT))
+        tok = FakeTokenizer()
+        tokenize_runtime(tok, "Who made you?", budget=512, keye=True)
+        self.assertEqual(tok.messages[0], {"role": "system", "content": KEYE_SYSTEM_PROMPT})
+        self.assertIn("Reyansh Dixit", tok.messages[0]["content"])
+        self.assertIn("Qwen3-4B-Instruct-2507", tok.messages[0]["content"])
+        self.assertEqual(tok.messages[-1], {"role": "user", "content": "Who made you?"})
 
     def test_generation_special_tokens_not_hidden_by_decode(self):
         tok=FakeTokenizer()
