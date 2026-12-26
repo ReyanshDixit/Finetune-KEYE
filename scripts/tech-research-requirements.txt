@@ -3,4 +3,4 @@ beautifulsoup4==4.13.4
 defusedxml==0.7.1
 
 datasketch==1.6.5
-pyarrow==21.0.0
+pyarrow==24.0.0

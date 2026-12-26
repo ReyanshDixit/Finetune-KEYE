@@ -74,7 +74,7 @@ def comparison_inputs(data, archive, pilot):
     from keye_snapshot import FROZEN, reviewed
 
     if not configured_weights(data, DEFAULT_CONFIG) or json.loads(
-            (data / "manifest.json").read_bytes())["dataset"] != "keye-conversations-v2-private":
+            (data / "manifest.json").read_bytes())["dataset"] not in {"keye-conversations-v2-private", "keye-conversations-v3-private"}:
         raise ValueError("A reviewed private KEYE snapshot is required")
     path = pilot / "training-report.json"
     if sha256(path) != "d85d387b6186931e214323a0e5d5d0a7378b8b39a71f5f7dfd5b08d5cb1825a8":
@@ -110,7 +110,8 @@ def evaluate(args):
     from huggingface_hub import snapshot_download
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-    from prompt_system import SYSTEM_PROMPT
+    from train_qwen3_4b import dataset_prompt
+    SYSTEM_PROMPT = dataset_prompt(args.data)
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA GPU unavailable; no CPU/paid fallback")

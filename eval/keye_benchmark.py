@@ -154,7 +154,8 @@ def main():
         def turn(history, limit):
             return api_turn(args.port, history, limit)
     else:
-        system = (ROOT / "services/orchestrator/prompts/model_one_system.md").read_text().strip()
+        filename = "keye_v3.md" if args.tag in ("keye-v1-tuned", "keye-v1-tuned:latest") else "model_one_system.md"
+        system = (ROOT / "services/orchestrator/prompts" / filename).read_text().strip()
         def turn(history, limit):
             return direct_turn(args.tag, history, limit, system, args.mode == "wrapped")
     results = []

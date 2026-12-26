@@ -1,10 +1,15 @@
 """Provider-agnostic web search. Never fabricates results."""
 from __future__ import annotations
 
+import base64
+import binascii
+import html
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,7 +17,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .web_fetch import FETCH_TIMEOUT, FetchError, fetch_page
+from .web_fetch import FETCH_TIMEOUT, FetchError, fetch_page, validate_fetch_url
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 if str(_SRC) not in sys.path:
@@ -87,8 +92,29 @@ def _clean_query(query):
     cleaned = " ".join(query.split())
     # Match the Wikipedia/search privacy rule: reject probable secrets and
     # contact data before any provider request, including fake-mode probes.
-    if contains_sensitive(cleaned):
-        raise ValueError("Search query contains probable sensitive information")
+    def screen(value):
+        for _ in range(3):
+            normalized = unicodedata.normalize("NFKC", value)
+            normalized = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
+            if (not normalized.strip() or any(unicodedata.category(c) in {"Cc", "Cs"} for c in normalized)
+                    or contains_sensitive(normalized) or re.search(
+                        r"\b(?:bearer\s+\S{8,}|(?:password|api[ _-]?key|token|secret)\s+(?:is\s+|[=:]\s*)\S+)",
+                        normalized, re.I)):
+                raise ValueError("Search query contains probable sensitive information")
+            decoded = urllib.parse.unquote(normalized)
+            if decoded == normalized:
+                return normalized
+            value = decoded
+        raise ValueError("Too many query encoding layers")
+
+    normalized = screen(cleaned)
+    for token in re.findall(r"[A-Za-z0-9+/_-]{12,}={0,2}", normalized):
+        try:
+            plain = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True).decode()
+        except (binascii.Error, UnicodeError):
+            continue
+        if plain.isprintable():
+            screen(plain)
     return cleaned
 
 
@@ -106,7 +132,8 @@ def _unavailable(reason="search_unavailable"):
 def _normalize_results(rows, provider):
     results = []
     retrieved_at = _now_utc()
-    for row in rows:
+    seen = set()
+    for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
         url = row.get("url") or row.get("link") or ""
@@ -114,6 +141,16 @@ def _normalize_results(rows, provider):
         excerpt = row.get("excerpt") or row.get("snippet") or row.get("content") or ""
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):
             continue
+        if not isinstance(excerpt, str) or not isinstance(title, str) or not excerpt.strip():
+            continue
+        try:
+            url = urllib.parse.urldefrag(url.strip())[0]
+            validate_fetch_url(url)
+        except (ValueError, FetchError):
+            continue
+        if url in seen or re.search(r'[\s<>"\\\x00-\x1f]', url) or contains_sensitive(urllib.parse.unquote(url)):
+            continue
+        seen.add(url)
         results.append(
             {
                 "title": str(title).strip(),
@@ -130,21 +167,53 @@ def _normalize_results(rows, provider):
     return results
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _http_json(url, *, headers=None, data=None, method="GET"):
     request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     request.add_header("User-Agent", USER_AGENT)
-    try:
-        with urllib.request.urlopen(request, timeout=8) as response:
-            payload = response.read(192 * 1024)
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise SearchUnavailable("search provider unavailable") from exc
-    try:
-        return json.loads(payload.decode("utf-8"))
-    except (UnicodeError, ValueError) as exc:
-        raise SearchUnavailable("search provider returned malformed JSON") from exc
+    opener = urllib.request.build_opener(_NoRedirect)
+    for attempt in range(2):
+        try:
+            with opener.open(request, timeout=6) as response:
+                payload = response.read(192 * 1024 + 1)
+            if len(payload) > 192 * 1024:
+                raise SearchUnavailable("oversized search response")
+            result = json.loads(payload.decode("utf-8"))
+            if not isinstance(result, dict):
+                raise SearchUnavailable("malformed provider response")
+            return result
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if method == "GET" and not attempt and exc.code in (502, 503, 504):
+                time.sleep(.25)
+                continue
+            raise SearchUnavailable("search provider unavailable") from None
+        except (OSError, ValueError, RecursionError) as exc:
+            raise SearchUnavailable("invalid search response") from exc
+
+
+def _search_mediawiki(query, _api_key=None):
+    query = _clean_query(query)
+    encoded = urllib.parse.urlencode({"q": query, "limit": MAX_RESULTS})
+    payload = _http_json("https://en.wikipedia.org/w/rest.php/v1/search/page?" + encoded)
+    rows = []
+    for page in payload.get("pages") or []:
+        if not isinstance(page, dict) or not all(isinstance(page.get(k), str) for k in ("key", "title", "excerpt")):
+            continue
+        key = page["key"]
+        if not key or key in (".", ".."):
+            continue
+        rows.append({"title": page["title"], "url": "https://en.wikipedia.org/wiki/" + urllib.parse.quote(key, safe=""),
+                     "excerpt": html.unescape(re.sub(r"<[^>]{1,100}>", "", page["excerpt"]))})
+    return _normalize_results(rows, "mediawiki")
 
 
 def _search_tavily(query, api_key):
+    query = _clean_query(query)
     body = json.dumps({"api_key": api_key, "query": query, "max_results": MAX_RESULTS}).encode("utf-8")
     payload = _http_json(
         "https://api.tavily.com/search",
@@ -156,6 +225,7 @@ def _search_tavily(query, api_key):
 
 
 def _search_brave(query, api_key):
+    query = _clean_query(query)
     encoded = urllib.parse.urlencode({"q": query, "count": MAX_RESULTS})
     payload = _http_json(
         "https://api.search.brave.com/res/v1/web/search?" + encoded,
@@ -172,6 +242,7 @@ def _search_brave(query, api_key):
 
 
 def _search_serper(query, api_key):
+    query = _clean_query(query)
     body = json.dumps({"q": query, "num": MAX_RESULTS}).encode("utf-8")
     payload = _http_json(
         "https://google.serper.dev/search",
@@ -189,6 +260,7 @@ def _search_serper(query, api_key):
 
 
 def _search_duckduckgo(query, _api_key=None):
+    query = _clean_query(query)
     encoded = urllib.parse.urlencode({"q": query, "format": "json", "no_html": 1, "skip_disambig": 1})
     payload = _http_json(
         "https://api.duckduckgo.com/?" + encoded,
@@ -219,6 +291,7 @@ def _search_fake(query):
 
 
 PROVIDERS = {
+    "mediawiki": _search_mediawiki,
     "tavily": _search_tavily,
     "brave": _search_brave,
     "serper": _search_serper,
@@ -340,22 +413,27 @@ def search_web(
     name, key = configured_provider(fake_mode=fake_mode, provider=provider, api_key=api_key)
     if not name:
         return _unavailable("no search provider configured")
-    if name == "fake":
+    if name == "fake" and fake_mode:
         results = _search_fake(query)
     elif name in PROVIDERS:
-        if name != "duckduckgo" and not str(key).strip():
+        if name not in {"duckduckgo", "mediawiki"} and not str(key).strip():
             return _unavailable("search API key is missing")
         try:
-            if name == "duckduckgo":
-                results = PROVIDERS[name](query, key)
-            else:
-                results = PROVIDERS[name](query, key)
-        except SearchUnavailable:
+            results = PROVIDERS[name](query, key)
+            terms = set(re.findall(r"\w{3,}", query.casefold())) - {"the", "for", "and", "what", "are", "with"}
+
+            def rank(item):
+                words = set(re.findall(r"\w+", item["title"].casefold()))
+                host = urllib.parse.urlsplit(item["url"]).hostname or ""
+                return (len(terms & words), host.endswith((".gov", ".edu", ".int")), item["url"].startswith("https:"))
+
+            results.sort(key=rank, reverse=True)
+        except (SearchUnavailable, TypeError, ValueError, AttributeError):
             return _unavailable("search provider unavailable")
     else:
         return _unavailable("unknown search provider")
     fetch_errors = []
-    if fetch_pages:
+    if fetch_pages and name != "mediawiki":
         fetch = fetcher or (
             (lambda url: _fake_fetch(url)) if name == "fake" else fetch_page
         )

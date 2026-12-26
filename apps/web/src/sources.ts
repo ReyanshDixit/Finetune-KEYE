@@ -5,6 +5,7 @@ export function webSource(url: string, title?: string): Source | undefined {
   try {
     const parsed = new URL(url);
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return;
+    if (/^(?:localhost|.*\.localhost|.*\.local|.*\.internal|127\..*|10\..*|0\..*|192\.168\..*|169\.254\..*|172\.(?:1[6-9]|2\d|3[01])\..*|\[.*\])$/i.test(parsed.hostname)) return;
     return { url, title: title || parsed.hostname };
   } catch { return; }
 }
@@ -43,8 +44,15 @@ export function extractRuntimeSources(text: string): { body: string; sources: So
   while (cursor < suffix.length) {
     entry.lastIndex = cursor;
     const match = entry.exec(suffix);
-    const source = match ? webSource(match[1]!) : undefined;
-    if (!source || !match) return original;
+    if (!match || !Number.isFinite(Date.parse(match[2]!)) || Date.parse(match[2]!) > Date.now() + 60_000) return original;
+    const quoted = /^ ("(?:[^"\\]|\\.){1,400}")/.exec(suffix.slice(entry.lastIndex));
+    let title: string | undefined;
+    if (quoted) {
+      try { title = JSON.parse(quoted[1]!) as string; } catch { return original; }
+      entry.lastIndex += quoted[0].length;
+    }
+    const source = webSource(match[1]!, title);
+    if (!source) return original;
     if (!sources.some(existing => existing.url === source.url)) sources.push({ ...source, retrievedAt: match[2]! });
     cursor = entry.lastIndex;
     if (cursor === suffix.length) break;

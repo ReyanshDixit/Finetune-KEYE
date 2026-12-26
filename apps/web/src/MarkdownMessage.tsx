@@ -29,11 +29,12 @@ function SourceChip({ source }: { source: Source }) {
     aria-label={`${source.title} ${source.url}`}
     title={source.retrievedAt ? `Retrieved ${source.retrievedAt}` : undefined}>
     <span className="citation-title">{source.title}</span><span className="citation-url">{source.url}</span>
+    {source.retrievedAt && <time dateTime={source.retrievedAt}>Retrieved {source.retrievedAt}</time>}
   </a>;
 }
 
-export default function MarkdownMessage({ text }: { text: string }) {
-  const { body, sources } = extractRuntimeSources(text);
+export default function MarkdownMessage({ text, allowSources = true }: { text: string; allowSources?: boolean }) {
+  const { body, sources } = allowSources ? extractRuntimeSources(text) : { body: text, sources: [] };
   const rendered = useRef<HTMLDivElement>(null);
   const [emptyBody, setEmptyBody] = useState<string>();
   useLayoutEffect(() => {
@@ -46,7 +47,7 @@ export default function MarkdownMessage({ text }: { text: string }) {
     td: ({ children, align }) => <td style={{ textAlign: align === 'left' || align === 'right' || align === 'center' ? align : undefined }}>{children}</td>,
     a: ({ href, children }) => {
       const cited = typeof children === 'string' && /^(?:\[?\d+\]?|source:\s*.+)$/i.test(children.trim());
-      const source = cited && typeof href === 'string' ? webSource(href, String(children)) : undefined;
+      const source = allowSources && cited && typeof href === 'string' ? webSource(href, String(children)) : undefined;
       return source ? <SourceChip source={source} /> : <a href={cited ? undefined : href || undefined}>{children}</a>;
     },
     img: ({ alt }) => <span>[Image: {alt || 'unavailable'}]</span>,

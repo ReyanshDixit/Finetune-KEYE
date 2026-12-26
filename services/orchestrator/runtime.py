@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 
 from .paths import PACKAGES  # noqa: F401
@@ -31,6 +32,7 @@ from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import resolve_turn
 from privacy import contains_sensitive
+from tools.web_search import _clean_query
 from .routing import ModelRouter
 from tools.planner import independent_task, plan_query
 from .safety import (
@@ -249,7 +251,7 @@ class Runtime:
             record = resolve_model_id(model_name, self.catalog)
             model_name = record["id"]
         snippets, sources, search_status, plan = self._collect_snippets(request, prompt)
-        if search_status == "search_unavailable" and not plan["forced"]:
+        if search_status == "search_unavailable":
             remainder = independent_task(prompt)
             if remainder:
                 prompt = remainder
@@ -304,7 +306,7 @@ class Runtime:
         if snippets:
             return snippets, sources, search_status, plan
         local = []
-        if self._retrieval_enabled(request):
+        if self._retrieval_enabled(request) and not (self.tuned and request.get("retrieval") is True):
             local = self._snippets_for(request, request.get("query") or prompt)
         flag = request.get("retrieval")
         if (isinstance(flag, list) or (isinstance(flag, dict) and flag.get("snippets"))
@@ -313,7 +315,13 @@ class Runtime:
         plan = plan_query(prompt, retrieval=request.get("retrieval"))
         web_snippets = []
         if plan["search"]:
+            if flag is False:
+                return [], [], "search_unavailable", plan
             if contains_sensitive(prompt):
+                raise ValueError("Search query contains probable sensitive information")
+            try:
+                _clean_query(prompt)
+            except ValueError:
                 return [], [], "search_unavailable", plan
             payload = search_and_fetch(
                 plan["query"] or prompt,
@@ -330,11 +338,17 @@ class Runtime:
                     item = dict(item)
                     item["title"] = neutralize_untrusted(item.get("title") or "")
                     item["excerpt"] = neutralize_untrusted(item.get("excerpt") or "")
-                    sources.append(item)
+                    if item["excerpt"].strip():
+                        sources.append(item)
+                    if self.tuned and len(sources) == 2:
+                        break
                 if not sources:
                     search_status = "search_unavailable"
                 web_snippets = web_results_to_snippets({"results": sources})
                 for snippet in web_snippets:
+                    if self.tuned:
+                        item = sources[int(snippet["id"].split("-")[1])]
+                        snippet["text"] = item["title"][:72] + ". " + item["excerpt"][:350]
                     snippet["text"] = delimit_evidence(
                         snippet.get("url"), snippet.get("retrieved_at"), snippet.get("text")
                     )
@@ -445,8 +459,11 @@ class Runtime:
                 messages[-1]["content"] = sources["content"] + "\n\nQuestion:\n" + messages[-1]["content"]
             budget = self.model_context_window - req["max_output_tokens"] - self.safety_margin
             system = messages[0]["content"].encode("utf-8")
-            known_prompt = "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44"
-            system_tokens = 213 if hashlib.sha256(system).hexdigest() == known_prompt else len(system)
+            measured_tokens = {
+                "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44": 213,
+                "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63": 226,
+            }
+            system_tokens = measured_tokens.get(hashlib.sha256(system).hexdigest(), len(system))
 
             def estimate():
                 return system_tokens + 12 + sum(8 + len(m["content"].encode("utf-8")) for m in messages[1:])
@@ -492,9 +509,7 @@ class Runtime:
         if local:
             return local
         req, prefix, context = self.assemble(request)
-        cached = self.caches.response.get(
-            req, req["model"], req["adapter"], context.prompt
-        )
+        cached = self._cached_completion(req, context)
         prefix_hit = self.caches.prefix.stats()["hits"] > 0
         if cached is not None:
             usage = dict(cached["usage"])
@@ -595,9 +610,16 @@ class Runtime:
             (req.get("plan") or {}).get("search")
         )
 
+    def _cached_completion(self, req, context):
+        if self.tuned and (req["sources"] or req["plan"]["search"]):
+            return None
+        return self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
+
     def _store_cached_completion(self, req, context, stored):
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
+        if self.tuned and (req["sources"] or req["plan"]["search"]):
+            return
         if self.model_one_mode and req.get("search_status") == "search_unavailable":
             return
         self.caches.response.set(
@@ -610,7 +632,10 @@ class Runtime:
             url = item.get("url") or ""
             retrieved_at = item.get("retrieved_at") or ""
             if valid_source(item):
-                citations.append(f"{url} (retrieved {retrieved_at})")
+                title = ""
+                if self.tuned and item.get("provider") and item.get("title"):
+                    title = " " + json.dumps(item["title"][:100], ensure_ascii=False)
+                citations.append(f"{url} (retrieved {retrieved_at}){title}")
         if not citations:
             return ""
         return "Sources: " + "; ".join(citations) + "."
@@ -622,6 +647,8 @@ class Runtime:
         if not source:
             return clause
         # Keep every already-produced character, including trailing whitespace.
+        if source.rstrip().endswith(("```", "~~~")):
+            return source + "\n\n" + clause
         if source[-1].isspace():
             return source + clause
         return source + " " + clause
@@ -657,7 +684,7 @@ class Runtime:
             model = record["id"]
             prompt, _history = self._history_and_prompt(request)
             plan = plan_query(prompt, retrieval=request.get("retrieval"))
-            search_on = bool(plan.get("search"))
+            search_on = bool(plan.get("search")) and request.get("retrieval") is not False
             retrieval_on = retrieval_on or search_on
         from .sse import start_event, tool_status_event
 
@@ -668,8 +695,9 @@ class Runtime:
         if search_on:
             self.last_tool_events.append({"name": "web_search", "state": "started"})
             yield tool_status_event("web_search", "started")
-            self.last_tool_events.append({"name": "web_fetch", "state": "started"})
-            yield tool_status_event("web_fetch", "started")
+            if not self.tuned:
+                self.last_tool_events.append({"name": "web_fetch", "state": "started"})
+                yield tool_status_event("web_fetch", "started")
         if self.backend == "ollama":
             yield from self._stream_ollama_sse(
                 request,
@@ -693,8 +721,15 @@ class Runtime:
         from .sse import completed_event, delta_event, error_event, tool_status_event, usage_event
 
         try:
+            messages = None
             req, prefix, context = self.assemble(request)
-            if search_on:
+            if search_on and self.tuned:
+                yield tool_status_event("web_search", "completed")
+                if req["sources"]:
+                    yield tool_status_event("web_fetch", "started")
+                    messages = self._ollama_messages(req, context)
+                    yield tool_status_event("web_fetch", "completed")
+            elif search_on:
                 self.last_tool_events.append({"name": "web_fetch", "state": "completed"})
                 yield tool_status_event("web_fetch", "completed")
                 self.last_tool_events.append({"name": "web_search", "state": "completed"})
@@ -706,7 +741,7 @@ class Runtime:
                 unavailable = self._unavailable(req)
                 yield from iter_contract_sse(message_id, unavailable.text, unavailable.usage)
                 return
-            cached = self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
+            cached = self._cached_completion(req, context)
             if cached is not None:
                 usage = dict(cached["usage"])
                 usage["cached_tokens"] = usage["prompt_tokens"]
@@ -715,7 +750,8 @@ class Runtime:
                 return
             if not self.breaker.allow():
                 raise CircuitOpenError("circuit breaker is open")
-            messages = self._ollama_messages(req, context)
+            if messages is None:
+                messages = self._ollama_messages(req, context)
             pieces = []
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
@@ -747,6 +783,8 @@ class Runtime:
                 if finalized.startswith(text):
                     suffix = finalized[len(text) :]
                     if suffix:
+                        if self.tuned and req["sources"]:
+                            yield tool_status_event("citations", "completed")
                         yield delta_event(message_id, suffix)
                     text = finalized
                 # If a rewrite would drop already-emitted characters, keep the
