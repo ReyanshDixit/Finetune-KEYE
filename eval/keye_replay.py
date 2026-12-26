@@ -35,13 +35,18 @@ def runtime(baseline):
     return rt, make_server, checkout
 
 
+def expected_system(checkout, baseline):
+    filename = "model_one_system.md" if baseline else "keye_v3.md"
+    return (checkout / "services/orchestrator/prompts" / filename).read_text(encoding="utf-8").strip()
+
+
 def replay(rows, baseline, limit):
     with request(11434, "api/tags") as reply:
         if not any(m["name"] == TAG and m["digest"] == DIGEST for m in json.load(reply)["models"]):
             raise ValueError("Expected the verified pilot tag and digest")
     rt, make_server, checkout = runtime(baseline)
     original = rt.primary_model._stream_chat
-    system = (checkout / "services/orchestrator/prompts/model_one_system.md").read_text().strip()
+    system = expected_system(checkout, baseline)
     calls = []
 
     def observe(body):
@@ -78,15 +83,16 @@ def replay(rows, baseline, limit):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--original", action="store_true")
+    parser.add_argument("--split", choices=("regression", "generalization"), default="regression")
     parser.add_argument("--ids", nargs="+")
     parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    rows = cases("regression")
+    rows = cases(args.split)
     if args.ids:
         rows = [row for row in rows if row["id"] in args.ids]
         if len(rows) != len(args.ids):
-            parser.error("unknown or duplicate regression ID")
+            parser.error("unknown or duplicate case ID")
     if not 1 <= args.limit <= 1024:
         parser.error("choose a bounded generation limit")
     results = []

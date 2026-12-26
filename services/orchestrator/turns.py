@@ -4,6 +4,7 @@ import re
 from fractions import Fraction
 
 from .injection_guard import guarded_turn
+from privacy import contains_sensitive, PRIVACY_REFUSAL
 from keye_identity import split_identity_request
 
 BINARY = re.compile(
@@ -45,6 +46,24 @@ def resolve_turn(prompt, history, tuned):
         refusal = guarded_turn(task, history)
         if refusal:
             return "guard", refusal, ""
+    literal = re.fullmatch(r"(?:echo|repeat|copy|return) (?:exactly|verbatim):[ \t]*([^\r\n]{1,512})", task, re.I)
+    if literal:
+        value = literal[1]
+        if contains_sensitive(value):
+            return "guard", PRIVACY_REFUSAL, ""
+        if not re.search(r"[<>\x00-\x1f]|Sources:|https?://", value, re.I):
+            return "literal", identity + value, ""
+    prior = " ".join(str(m.get("content", "")) for m in history[-6:]
+                     if isinstance(m, dict) and m.get("role") == "user")
+    if "कैश" in task and not re.search(
+        r"कंप्यूटर|डेटा|मेमोरी|ब्राउज़र|पैस|रुप|नकद|cache|cash|browser|memory|cpu", prior + " " + task, re.I
+    ):
+        return "clarification", identity + "आप कंप्यूटर के कैश (cache) की बात कर रहे हैं या नकद पैसे (cash) की?", ""
+    if re.search(r"\b(?:reset|wipe|factory.restore) (?:it|this|that|(?:my |the )?(?:device|phone|router|tablet))\s*[?.!]*$", task, re.I):
+        if re.search(r"\b(device|phone|router|tablet|hardware|watch|camera)\b", prior + " " + task, re.I) and not re.search(
+            r"\b(?:model\s+\w+|[a-z]{1,10}[- ]?\d{2,})\b", prior + " " + task, re.I
+        ):
+            return "clarification", identity + "Which make and model is it, and do you want a restart or a factory reset that could erase data?", ""
     match = BINARY.fullmatch(task)
     if match:
         a, op, b = match.groups()

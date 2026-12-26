@@ -37,7 +37,8 @@ def plan_query(user_text, retrieval=None):
     text = user_text if isinstance(user_text, str) else ""
     forced = _force_retrieval(retrieval)
     freshness = bool(FRESHNESS.search(text))
-    factual = bool(FACTUAL.search(text))
+    explicit = re.match(r"^(?:please )?(?:search (?:the web )?(?:for )?|look up |verify online |find sources for )(.+)", text, re.I)
+    factual = bool(explicit or FACTUAL.search(text))
     needed = forced or freshness or factual
     reasons = []
     if forced:
@@ -51,5 +52,5 @@ def plan_query(user_text, retrieval=None):
         "fetch": needed,
         "forced": forced,
         "reasons": reasons,
-        "query": " ".join(text.split())[:200],
+        "query": " ".join((explicit[1] if explicit else text).split())[:200],
     }

@@ -17,6 +17,7 @@ function parseMessage(value: unknown): Message | undefined {
       typeof value.status !== 'string' || !statuses.has(value.status) ||
       (value.role === 'user' && value.status !== 'complete')) return;
   const message: Message = { id: value.id, role: value.role, text: value.text, status: stableStatus(value.status as Status) };
+  message.allowSources = value.allowSources === true;
   if (value.model !== undefined) { if (typeof value.model !== 'string') return; message.model = value.model; }
   if (value.error !== undefined) { if (typeof value.error !== 'string') return; message.error = value.error; }
   if (value.retryable !== undefined) { if (typeof value.retryable !== 'boolean') return; message.retryable = value.retryable; }

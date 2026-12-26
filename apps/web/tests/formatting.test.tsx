@@ -78,3 +78,21 @@ it('keeps a readable text fallback for HTML blocks and syntax-only answers witho
     unmount();
   }
 });
+
+it('displays provider titles and timestamps only in permitted source suffixes', () => {
+  const text = 'See this. Sources: https://en.wikipedia.org/wiki/Europa (retrieved 2025-01-01T10:00:00Z) "Europa".';
+  const { rerender } = render(<MarkdownMessage text={text} allowSources={false} />);
+  expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
+  rerender(<MarkdownMessage text={text} allowSources />);
+  expect(screen.getByText('Europa')).toBeTruthy();
+  expect(screen.getByText('Retrieved 2025-01-01T10:00:00Z')).toBeTruthy();
+  rerender(<MarkdownMessage text={text.replace('en.wikipedia.org', '127.0.0.1')} />);
+  expect(screen.queryByRole('region', { name: 'Response sources' })).toBeNull();
+});
+
+it('keeps a retrieved citation out of a fenced code block', () => {
+  const answer = '```ts\ntype X = number\n```\n\nSources: https://example.org/types (retrieved 2025-10-12T06:00:00Z).';
+  render(<MarkdownMessage text={answer} />);
+  expect(screen.getByRole('region', { name: 'ts code block' }).textContent?.trim()).toBe('type X = number');
+  expect(screen.getByRole('region', { name: 'Response sources' })).toBeTruthy();
+});

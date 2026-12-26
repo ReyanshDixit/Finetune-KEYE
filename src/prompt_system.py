@@ -103,7 +103,7 @@ class PromptBatch:
     dropped_turns: int
 
 
-def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=False, trim=False, keye=False):
+def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=False, trim=False, keye=False, conversation_v3=False):
     """Use the tokenizer's actual rendered length; only discard complete oldest turns."""
     if type(budget) is not int or budget <= 0:
         raise ValueError("Invalid token budget")
@@ -111,8 +111,12 @@ def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=F
     dropped = 0
     options = {} if thinking is None else {"enable_thinking": thinking}
     while True:
+        messages = build_messages(prompt, history, coding=coding, keye=keye)
+        if conversation_v3:
+            from train_qwen3_4b import v3_prompt
+            messages[0]["content"] = v3_prompt()
         rendered = tok.apply_chat_template(
-            build_messages(prompt, history, coding=coding, keye=keye),
+            messages,
             tokenize=False, add_generation_prompt=True, **options,
         )
         batch = tok(rendered, return_tensors="pt", add_special_tokens=False)

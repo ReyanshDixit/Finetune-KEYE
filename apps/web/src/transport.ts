@@ -3,7 +3,7 @@ import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: boolean): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
@@ -14,7 +14,7 @@ const DEFAULT_IDLE_MS = 120_000;
 
 // Use a same-origin path; the development server proxies only this route to loopback.
 export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs = DEFAULT_IDLE_MS): ChatTransport {
-  return { label, async *stream(messages, signal) {
+  return { label, async *stream(messages, signal, retrieval) {
     const controller = new AbortController();
     const abortFromUser = () => controller.abort(signal.reason);
     if (signal.aborted) abortFromUser();
@@ -34,7 +34,7 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         response = await fetch(endpoint, {
           method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
           headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-          body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })) }),
+          body: JSON.stringify({ retrieval, messages: messages.map(({ role, content }) => ({ role, content })) }),
         });
       } catch (error) {
         if (controller.signal.aborted) throw error;

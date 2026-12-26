@@ -203,3 +203,17 @@ it('resets the inactivity clock when successive chunks arrive', async () => {
   expect(response().getByText('Hello 世界')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it('sends web mode only when chosen and retains an explicit off setting for retries', async () => {
+  await setup(complete);
+  const mode = screen.getByRole('combobox', { name: 'Web search' });
+  fireEvent.change(mode, { target: { value: 'on' } });
+  send('Europa');
+  await response().findByText('Complete');
+  expect(requests[0].retrieval).toBe(true);
+  fireEvent.change(mode, { target: { value: 'off' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await response().findByText('Complete');
+  expect(requests[1].retrieval).toBe(false);
+  expect(requests[1].messages).toEqual(requests[0].messages);
+});

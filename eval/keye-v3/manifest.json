@@ -1,0 +1,7 @@
+{
+  "blind": {
+    "sha256": "284fa1ea8676723e3520f5b952e2e3b10a88bac8f16b6cc00a8b4a9610e4f068",
+    "count": 24,
+    "policy": "reserved-candidate-only"
+  }
+}

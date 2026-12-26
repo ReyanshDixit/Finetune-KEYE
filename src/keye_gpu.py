@@ -77,9 +77,12 @@ def verify_frozen_comparison(evaluation, identity):
 def verified_candidate(data: Path, run: Path):
     """Require a finite, complete pilot, matching held-out run and intact adapter."""
     from prompt_system import SYSTEM_PROMPT
+    from train_qwen3_4b import V3_VERSION, v3_prompt
 
     rows, hashes = read_splits(data)
     require_current_system_snapshot(data, rows)
+    if rows["train"] and rows["train"][0].get("prompt_version") == V3_VERSION:
+        SYSTEM_PROMPT = v3_prompt()
     if (run / 'failed.json').exists():
         raise ValueError('Failed training run cannot be loaded')
     report_path = run / 'training-report.json'
@@ -114,7 +117,7 @@ def verified_candidate(data: Path, run: Path):
             or evaluation.get('semantic_review') != 'required'):
         raise ValueError('Full held-out dialogue generation required; diagnostic reports are insufficient')
     smoke_hash = '66e168308f06489dfcc6b89c7fe68cc8cd63afe98efaf930b7bb4c0631616df1'
-    if hashes["holdout"] == smoke_hash:
+    if hashes["holdout"] == smoke_hash or SYSTEM_PROMPT == v3_prompt():
         frozen = run / "frozen-756.json"
         if not frozen.is_file():
             raise ValueError("The KEYE smoke set cannot replace the frozen comparison")
@@ -163,7 +166,8 @@ def load_chat(data, run):
               attn_implementation='sdpa')
     model = PeftModel.from_pretrained(base, adapter, is_trainable=False, local_files_only=True, use_safetensors=True)
     model.eval()
-    return torch, tok, model
+    from train_qwen3_4b import v3_prompt
+    return torch, tok, model, report["system_prompt_sha256"] == hashlib.sha256(v3_prompt().encode()).hexdigest()
 
 
 def reply(bundle, prompt, history):
@@ -186,8 +190,9 @@ def reply(bundle, prompt, history):
         return PRIVACY_REFUSAL
     if suspicious_request(remaining):
         return REFUSAL
-    torch, tok, model = bundle
-    batch = tokenize_runtime(tok, remaining, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True)
+    torch, tok, model, *version = bundle
+    options = {"conversation_v3": True} if version == [True] else {}
+    batch = tokenize_runtime(tok, remaining, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True, **options)
     inputs = batch.inputs.to('cuda:0')
     with torch.inference_mode():
         output = model.generate(**inputs, do_sample=False, max_new_tokens=NEW_TOKENS, max_time=40,

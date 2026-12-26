@@ -19,6 +19,16 @@ class Benchmark(unittest.TestCase):
             self.assertIn(row["grade"], ("review", "exact", "refusal"))
             self.assertTrue(row["expected"] and all(row["turns"]))
 
+    def test_replay_matches_versioned_system(self):
+        import hashlib
+        import json
+        from keye_replay import ROOT, expected_system
+
+        manifest = json.loads((ROOT / "datasets/keye-conversations-v3/manifest.json").read_bytes())
+        prompt_hash = manifest["public"]["system_prompt_migration"]["system_prompt_sha256"]
+        self.assertEqual(hashlib.sha256(expected_system(ROOT, False).encode()).hexdigest(), prompt_hash)
+        self.assertNotEqual(expected_system(ROOT, True), expected_system(ROOT, False))
+
     def test_grading_never_guesses_semantic_quality(self):
         math, fact = cases("regression")[:2]
         self.assertEqual(grade(math, "391"), "pass")
