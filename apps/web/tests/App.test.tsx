@@ -49,3 +49,21 @@ it('shows KEYE V1 and searches local sessions without changing the active contra
   fireEvent.click(within(list).getByRole('button', { name: 'Searchable weather topic' }));
   expect(screen.getByRole('article', { name: 'You message' })).toBeTruthy();
 });
+
+it('copies an answer, renames a session and deletes the last session safely', async () => {
+  const copy = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+  renderMock();
+  send('alpha');
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy answer' }, { timeout: 3000 }));
+  await waitFor(() => expect(copy).toHaveBeenCalledWith(expect.stringContaining('print(42)')));
+  const prompt = vi.spyOn(window, 'prompt').mockReturnValue('renamed');
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    fireEvent.click(screen.getByText('Rename session'));
+    expect(screen.getByRole('heading', { name: 'renamed' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Delete session'));
+    expect(screen.queryByText('renamed')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy();
+  } finally { prompt.mockRestore(); confirm.mockRestore(); }
+});
