@@ -164,7 +164,8 @@ def load_chat(data, run):
               attn_implementation='sdpa')
     model = PeftModel.from_pretrained(base, adapter, is_trainable=False, local_files_only=True, use_safetensors=True)
     model.eval()
-    return torch, tok, model
+    from train_qwen3_4b import v3_prompt
+    return torch, tok, model, report["system_prompt_sha256"] == hashlib.sha256(v3_prompt().encode()).hexdigest()
 
 
 def reply(bundle, prompt, history):
@@ -187,8 +188,9 @@ def reply(bundle, prompt, history):
         return PRIVACY_REFUSAL
     if suspicious_request(remaining):
         return REFUSAL
-    torch, tok, model = bundle
-    batch = tokenize_runtime(tok, remaining, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True)
+    torch, tok, model, conversation_v3 = bundle
+    batch = tokenize_runtime(tok, remaining, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True,
+                             conversation_v3=conversation_v3)
     inputs = batch.inputs.to('cuda:0')
     with torch.inference_mode():
         output = model.generate(**inputs, do_sample=False, max_new_tokens=NEW_TOKENS, max_time=40,
