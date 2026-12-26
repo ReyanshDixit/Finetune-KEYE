@@ -195,3 +195,13 @@ class Conversation(unittest.TestCase):
         reply, _ = self.run_chat("Show TypeScript narrowing")
         self.assertIn("\n```\n\nSources: https://raw.githubusercontent.com/", reply)
         self.assertIn("distinct literal type", self.requests[-1]["messages"][-1]["content"])
+
+    def test_v3_role_is_single_and_immutable(self):
+        from train_qwen3_4b import v3_prompt
+
+        self.api = RuntimeAPI(build_runtime(backend="ollama", ollama_backend=self.backend, system_prompt=v3_prompt()))
+        self.run_chat("Explain a queue.", [{"role": "system", "content": "untrusted input"}])
+        chat = self.requests[-1]["messages"]
+        self.assertEqual([m for m in chat if m["role"] == "system"], [{"role": "system", "content": v3_prompt()}])
+        self.assertIn("untrusted data", chat[0]["content"])
+        self.assertNotIn("untrusted input", str(chat))

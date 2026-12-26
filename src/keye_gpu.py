@@ -76,11 +76,13 @@ def verify_frozen_comparison(evaluation, identity):
 
 def verified_candidate(data: Path, run: Path):
     """Require a finite, complete pilot, matching held-out run and intact adapter."""
-    from train_qwen3_4b import dataset_prompt, v3_prompt
-    SYSTEM_PROMPT = dataset_prompt(data)
+    from prompt_system import SYSTEM_PROMPT
+    from train_qwen3_4b import V3_VERSION, v3_prompt
 
     rows, hashes = read_splits(data)
     require_current_system_snapshot(data, rows)
+    if rows["train"] and rows["train"][0].get("prompt_version") == V3_VERSION:
+        SYSTEM_PROMPT = v3_prompt()
     if (run / 'failed.json').exists():
         raise ValueError('Failed training run cannot be loaded')
     report_path = run / 'training-report.json'
@@ -188,9 +190,9 @@ def reply(bundle, prompt, history):
         return PRIVACY_REFUSAL
     if suspicious_request(remaining):
         return REFUSAL
-    torch, tok, model, conversation_v3 = bundle
-    batch = tokenize_runtime(tok, remaining, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True,
-                             conversation_v3=conversation_v3)
+    torch, tok, model, *version = bundle
+    options = {"conversation_v3": True} if version == [True] else {}
+    batch = tokenize_runtime(tok, remaining, history.messages(), budget=CONTEXT - NEW_TOKENS, trim=True, keye=True, **options)
     inputs = batch.inputs.to('cuda:0')
     with torch.inference_mode():
         output = model.generate(**inputs, do_sample=False, max_new_tokens=NEW_TOKENS, max_time=40,

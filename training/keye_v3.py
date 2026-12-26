@@ -11,7 +11,7 @@ from pathlib import Path
 
 import keye_snapshot as old
 from keye_snapshot import ROOT, SPLITS, digest, packed, normalize, check_row, contains_sensitive
-from train_qwen3_4b import DEFAULT_CONFIG, GSM, V3_VERSION, v3_prompt
+from train_qwen3_4b import DEFAULT_CONFIG, GSM, V3_VERSION, v3_prompt, published_manifest
 
 HERE = ROOT / "datasets/keye-conversations-v3"
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -201,7 +201,7 @@ def main():
     if args.inspect:
         print(json.dumps(meta, indent=2, sort_keys=True))
         return
-    if meta != json.loads((HERE / "manifest.json").read_bytes()).get("private" if args.archive else "public"):
+    if published_manifest(meta) != json.loads((HERE / "manifest.json").read_bytes()).get("private" if args.archive else "public"):
         raise ValueError("Snapshot differs from reviewed manifest")
     args.output.mkdir(exist_ok=False, parents=True, mode=0o700)
     for name, raw in files.items():

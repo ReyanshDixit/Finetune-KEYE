@@ -315,8 +315,10 @@ class Runtime:
         plan = plan_query(prompt, retrieval=request.get("retrieval"))
         web_snippets = []
         if plan["search"]:
-            if flag is False or contains_sensitive(prompt):
+            if flag is False:
                 return [], [], "search_unavailable", plan
+            if contains_sensitive(prompt):
+                raise ValueError("Search query contains probable sensitive information")
             try:
                 _clean_query(prompt)
             except ValueError:
@@ -457,8 +459,11 @@ class Runtime:
                 messages[-1]["content"] = sources["content"] + "\n\nQuestion:\n" + messages[-1]["content"]
             budget = self.model_context_window - req["max_output_tokens"] - self.safety_margin
             system = messages[0]["content"].encode("utf-8")
-            known_prompt = "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63"
-            system_tokens = 226 if hashlib.sha256(system).hexdigest() == known_prompt else len(system)
+            measured_tokens = {
+                "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44": 213,
+                "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63": 226,
+            }
+            system_tokens = measured_tokens.get(hashlib.sha256(system).hexdigest(), len(system))
 
             def estimate():
                 return system_tokens + 12 + sum(8 + len(m["content"].encode("utf-8")) for m in messages[1:])

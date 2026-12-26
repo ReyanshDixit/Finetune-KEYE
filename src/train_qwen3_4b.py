@@ -61,7 +61,7 @@ GSM = "openai/gsm8k-train"
 
 @lru_cache(maxsize=1)
 def v3_prompt():
-    return (DEFAULT_CONFIG.parents[1] / "services/orchestrator/prompts/model_one_system.md").read_text(encoding="utf-8").strip()
+    return (DEFAULT_CONFIG.parents[1] / "services/orchestrator/prompts/keye_v3.md").read_text(encoding="utf-8").strip()
 
 
 def dataset_prompt(data):
@@ -88,6 +88,14 @@ def validate_weights(weights):
         raise ValueError("Invalid import-family sampling weights")
     return weights
 
+def published_manifest(meta):
+    if meta.get("dataset") != "keye-conversations-v3-private":
+        return meta
+    result = {name: {key: meta[name][key] for key in ("records", "sha256")} for name in SPLITS}
+    result["manifest_sha256"] = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
+    return result
+
+
 def configured_weights(data, config):
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("dataset") in V3_DATASETS:
@@ -95,10 +103,10 @@ def configured_weights(data, config):
         kind = manifest["dataset"].rsplit("-", 1)[1]
         expected = json.loads((root / "manifest.json").read_bytes()).get(kind)
         weights = load_training_config(config)["sampling_weights"]
-        if (manifest != expected or weights != expected["sampling_weights"]
-                or sha256(root / "seed.jsonl") != expected["seed_sha256"]
-                or sha256(root / "sources.json") != expected["sources_sha256"]
-                or hashlib.sha256(v3_prompt().encode()).hexdigest() != expected["system_prompt_migration"]["system_prompt_sha256"]):
+        if (published_manifest(manifest) != expected or weights != manifest["sampling_weights"]
+                or sha256(root / "seed.jsonl") != manifest["seed_sha256"]
+                or sha256(root / "sources.json") != manifest["sources_sha256"]
+                or hashlib.sha256(v3_prompt().encode()).hexdigest() != manifest["system_prompt_migration"]["system_prompt_sha256"]):
             raise ValueError("Unverified v3 snapshot or training configuration")
         return weights
     if manifest.get("dataset") in {"keye-conversations-v2-seed", "keye-conversations-v2-private"}:

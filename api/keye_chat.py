@@ -28,7 +28,9 @@ def verified_runtime():
     with blob.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != GGUF:
             raise RuntimeError("invalid KEYE model blob")
-    return build_runtime(backend="ollama", ollama_backend=backend)
+    from orchestrator.injection_guard import load_system_prompt
+    system = load_system_prompt(ROOT / "services/orchestrator/prompts/keye_v3.md")
+    return build_runtime(backend="ollama", ollama_backend=backend, system_prompt=system)
 
 
 def main():

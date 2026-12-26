@@ -1,4 +1,19 @@
 {
+  "private": {
+    "holdout": {
+      "records": 18,
+      "sha256": "7137a280f16b6713f73cd6c2fa80c821a0417b722ce3004f925b936ed2bd6a86"
+    },
+    "manifest_sha256": "753654c6c01213e2270a2a54582a1b0b762e7a83cdf896933cd0ac506bd908a3",
+    "train": {
+      "records": 31487,
+      "sha256": "81c7fab989d055183a2868661d390e11084e2e5b0518bd81975bd0f9c6f56a91"
+    },
+    "validation": {
+      "records": 777,
+      "sha256": "93c3084c4628da8f4edf10b963d6d3cc6176c6d28b29f168af943a65dd44c408"
+    }
+  },
   "public": {
     "dataset": "keye-conversations-v3-public",
     "external_frozen_holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
