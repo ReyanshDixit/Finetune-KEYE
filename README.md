@@ -31,7 +31,7 @@ Local fine-tuning, held-out evaluation, and loopback inference for a small multi
 
 </div>
 
-**KEYE V1** is Reyansh Dixit's experimental adaptation of [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507). The [verified pilot](reports/runtime/keye-v1-baseline.md) used 2,048 examples and 128 optimizer steps. The mentor persona is applied at runtime. The [v2 snapshot](datasets/keye-conversations-v2/README.md) has no trained candidate yet. See [measured results and limitations](reports/runtime/keye-v1-release.md). Model promotion is blocked.
+**KEYE V1** is Reyansh Dixit's experimental adaptation of [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507). The [verified pilot](reports/runtime/keye-v1-baseline.md) used 2,048 examples and 128 optimizer steps. The mentor persona is applied at runtime. The [v3 snapshot](datasets/keye-conversations-v3/README.md) is the current experimental training candidate and has no trained adapter yet. See [v3 stabilization evidence](reports/runtime/keye-v3-stabilization.md). Model promotion is blocked.
 
 ## Overview
 
@@ -102,19 +102,25 @@ See the [system architecture](docs/SYSTEM_ARCHITECTURE.md), [runtime design](doc
 
 ### Chat workspace evidence
 
-The screenshots below are real repository captures of the local chat workspace. They record UI transport and fixture rendering. They are not live KEYE quality evidence.
+The screenshots below are real repository captures of the local chat workspace. They record UI layout and fixture rendering. They are not live KEYE quality evidence.
+
+<p align="center">
+  <img src="reports/runtime/keye-v3-ui/empty.jpg" alt="KEYE V1 empty chat workspace with Auto search mode" width="720">
+</p>
+
+The empty-state capture uses the current React interface with fixture runtime labelling. See the [v3 stabilization report](reports/runtime/keye-v3-stabilization.md).
+
+<p align="center">
+  <img src="reports/runtime/keye-v3-ui/code.jpg" alt="KEYE V1 fixture reply showing a Python duplicate-removal example" width="720">
+</p>
+
+The code capture shows a completed fixture reply with a fenced Python example. Fixture generation is labelled in the interface.
 
 <p align="center">
   <img src="reports/ui/evidence/20261224T143628Z-figtree-desktop.png" alt="Figtree desktop chat fixture with a completed Python example" width="720">
 </p>
 
-The Figtree desktop capture is a fixture preview with no model calls. See the [Figtree theme report](reports/ui/figtree-theme.md).
-
-<p align="center">
-  <img src="docs/ui/evidence/phase2-runtime.png" alt="Phase 2 chat workspace rendering a mock SSE Python example" width="720">
-</p>
-
-The Phase 2 capture used a loopback fake HTTP server replaying a checked-in SSE fixture. See the [Phase 2 evidence note](docs/ui/evidence/README.md).
+The earlier Figtree desktop capture is a fixture preview with no model calls. See the [Figtree theme report](reports/ui/figtree-theme.md).
 
 ## Quick Start
 
@@ -236,7 +242,7 @@ npm run build
 | [config/models.yaml](config/models.yaml) | Streaming runtime catalog for Model One and reserved Model Two |
 | [config/keye-references.json](config/keye-references.json) | Licensed technical reference index used by KEYE retrieval excerpts |
 | [training/qwen3_4b_qlora.json](training/qwen3_4b_qlora.json) | Historical QLoRA hyperparameters: NF4, rank 16, alpha 32, dropout 0.05 |
-| [scripts/qwen3-4b-cuda-requirements.txt](scripts/qwen3-4b-cuda-requirements.txt) | Direct CUDA pins: Torch 2.8.0, Transformers 4.55.4, PEFT 0.17.1, bitsandbytes 0.47.0 |
+| [scripts/qwen3-4b-cuda-requirements.txt](scripts/qwen3-4b-cuda-requirements.txt) | Direct CUDA pins: Torch 2.13.0, Transformers 5.27.1, PEFT 0.22.0, bitsandbytes 0.51.0 |
 | [Dockerfile](Dockerfile) | CPU image with Transformers 5.27.1, PEFT 0.22.0, and a checksum-pinned Torch 2.16.0+cpu wheel |
 
 Environment variables used by documented local servers:
@@ -312,7 +318,9 @@ The original pilot snapshot merged reviewed multilingual records and technical Q
 - Input tokens: 9,666,714 training and 292,078 validation. The holdout was integrity-checked, not tokenized during preparation.
 - The pilot sampler retains all 19 new technical training examples and uses relative sampling weights: Aya (1), OASST1 (2), OASST2 (2).
 
-The later v2 public seed contains 54 training, 8 validation, and 8 smoke-holdout dialogues. The optional private v2 build records 25,317 training and 772 validation rows after privacy quarantine. Neither v2 build has a trained candidate in this repository.
+The later v2 public seed contains 54 training, 8 validation, and 8 smoke-holdout dialogues. The optional private v2 build records 25,317 training and 772 validation rows after privacy quarantine.
+
+The current [v3 snapshot](datasets/keye-conversations-v3/README.md) records 31,487 private training rows, 777 validation rows, and 18 small-holdout rows. The public CPU preflight build records 6,782 training, 18 validation, and 18 small-holdout rows. Neither v2 nor v3 has a trained candidate in this repository. Training, promotion, and production deployment remain blocked.
 
 #### Sources and cleaning
 
@@ -362,9 +370,9 @@ The merged data passed the real pinned tokenizer and PyTorch CPU collator check:
 
 The historical T4 pilot reported validation loss moving from 2.292648 to 1.541875 after 128 updates. On the frozen 756-dialogue comparison, the parent produced 139 stop and 697 length finishes across 836 turns; the pilot adapter produced 618 stop and 218 length finishes. Completion rate is not a semantic grade.
 
-The later hardened local regression run recorded 151 cases and 163 turns: 9 exact passes, 1 fail, 11 length stops, and 130 cases that still require semantic or refusal review. Treating the review set as correct would overstate performance. Independent grading remains outstanding.
+The later v3 measurement reran the original 151 regression cases and opened 24 reserved generalization cases on the frozen pilot. The new regression run recorded 10/10 exact passes, 102 agreed review passes, 26 review fails, 3 disputed cases, and 10 length stops. The generalization run recorded 3/3 exact passes, 12 agreed review passes, 8 review fails, and 1 length stop. These are small application-benchmark results, not a general accuracy claim. Human review remains closed.
 
-Detailed evidence: [general results](docs/RESULTS.md), [coding results](docs/CODER_RESULTS.md), [dialogue baseline failures](docs/PRODUCTION_DIALOGUE_BASELINE_RESULTS.md), [technical preflight](reports/technical-merged-preflight.json), [KEYE V1 baseline](reports/runtime/keye-v1-baseline.md), [KEYE V1 release evidence](reports/runtime/keye-v1-release.md).
+Detailed evidence: [general results](docs/RESULTS.md), [coding results](docs/CODER_RESULTS.md), [dialogue baseline failures](docs/PRODUCTION_DIALOGUE_BASELINE_RESULTS.md), [technical preflight](reports/technical-merged-preflight.json), [KEYE V1 baseline](reports/runtime/keye-v1-baseline.md), [KEYE V1 release evidence](reports/runtime/keye-v1-release.md), [KEYE v3 stabilization](reports/runtime/keye-v3-stabilization.md).
 
 ## Local API
 
@@ -467,8 +475,8 @@ For vulnerability reporting, see [SECURITY.md](SECURITY.md) and the [privacy rul
 | --- | --- |
 | Architecture and research | [System architecture](docs/SYSTEM_ARCHITECTURE.md), [research decisions](docs/RESEARCH.md), [project flow](docs/PROJECT_FLOW.md) |
 | Data provenance and preparation | [Dataset card](docs/DATASET_CARD.md), [multilingual dataset](docs/PRODUCTION_DATA.md), [OASST1](docs/OASST1_MULTITURN_EXTENSION.md), [OASST2](docs/OASST2_MULTITURN_EXTENSION.md) |
-| Current dataset and training | [Prompt migration](docs/CRITICAL_ANALYST_PROMPT.md), [merged data](docs/TECHNICAL_MERGED_DATASET.md), [QLoRA runbook](docs/QWEN3_4B_QLORA.md), [KEYE conversations v2](datasets/keye-conversations-v2/README.md) |
-| Evaluation and comparisons | [General model](docs/RESULTS.md), [coding workflow](docs/CODING_MODEL.md), [eval contract](docs/eval/eval-contract.md), [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md), [VS Code data comparison](docs/DATASET_COMPARISON.md) |
+| Current dataset and training | [Prompt migration](docs/CRITICAL_ANALYST_PROMPT.md), [merged data](docs/TECHNICAL_MERGED_DATASET.md), [QLoRA runbook](docs/QWEN3_4B_QLORA.md), [KEYE conversations v2](datasets/keye-conversations-v2/README.md), [KEYE conversations v3](datasets/keye-conversations-v3/README.md) |
+| Evaluation and comparisons | [General model](docs/RESULTS.md), [coding workflow](docs/CODING_MODEL.md), [eval contract](docs/eval/eval-contract.md), [pre-training audit](docs/PRETRAINING_AUDIT_2026_12_24.md), [KEYE v3 stabilization](reports/runtime/keye-v3-stabilization.md), [VS Code data comparison](docs/DATASET_COMPARISON.md) |
 | Runtime and retrieval | [Rey beta](docs/REY_BETA.md), [KEYE GPU chat](docs/KEYE_GPU.md), [local API](docs/API.md), [public retrieval](docs/WEB_SEARCH.md), [chat UI](docs/ui/README.md) |
 | Security and deployment | [Security audit](docs/SECURITY_AUDIT.md), [iteration audit](docs/AUDIT_ITERATION.md), [safety dataset](docs/SAFETY_DATASET.md), [deployment preparation](docs/DEPLOYMENT.md) |
 
