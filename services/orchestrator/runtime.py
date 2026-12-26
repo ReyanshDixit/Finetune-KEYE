@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 
 from .paths import PACKAGES  # noqa: F401
@@ -250,7 +251,7 @@ class Runtime:
             record = resolve_model_id(model_name, self.catalog)
             model_name = record["id"]
         snippets, sources, search_status, plan = self._collect_snippets(request, prompt)
-        if search_status == "search_unavailable" and not plan["forced"]:
+        if search_status == "search_unavailable":
             remainder = independent_task(prompt)
             if remainder:
                 prompt = remainder
@@ -503,9 +504,7 @@ class Runtime:
         if local:
             return local
         req, prefix, context = self.assemble(request)
-        cached = self.caches.response.get(
-            req, req["model"], req["adapter"], context.prompt
-        )
+        cached = self._cached_completion(req, context)
         prefix_hit = self.caches.prefix.stats()["hits"] > 0
         if cached is not None:
             usage = dict(cached["usage"])
@@ -606,9 +605,16 @@ class Runtime:
             (req.get("plan") or {}).get("search")
         )
 
+    def _cached_completion(self, req, context):
+        if self.tuned and (req["sources"] or req["plan"]["search"]):
+            return None
+        return self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
+
     def _store_cached_completion(self, req, context, stored):
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
+        if self.tuned and (req["sources"] or req["plan"]["search"]):
+            return
         if self.model_one_mode and req.get("search_status") == "search_unavailable":
             return
         self.caches.response.set(
@@ -621,7 +627,10 @@ class Runtime:
             url = item.get("url") or ""
             retrieved_at = item.get("retrieved_at") or ""
             if valid_source(item):
-                citations.append(f"{url} (retrieved {retrieved_at})")
+                title = ""
+                if self.tuned and item.get("provider") and item.get("title"):
+                    title = " " + json.dumps(item["title"][:100], ensure_ascii=False)
+                citations.append(f"{url} (retrieved {retrieved_at}){title}")
         if not citations:
             return ""
         return "Sources: " + "; ".join(citations) + "."
@@ -633,6 +642,8 @@ class Runtime:
         if not source:
             return clause
         # Keep every already-produced character, including trailing whitespace.
+        if source.rstrip().endswith(("```", "~~~")):
+            return source + "\n\n" + clause
         if source[-1].isspace():
             return source + clause
         return source + " " + clause
@@ -668,7 +679,7 @@ class Runtime:
             model = record["id"]
             prompt, _history = self._history_and_prompt(request)
             plan = plan_query(prompt, retrieval=request.get("retrieval"))
-            search_on = bool(plan.get("search"))
+            search_on = bool(plan.get("search")) and request.get("retrieval") is not False
             retrieval_on = retrieval_on or search_on
         from .sse import start_event, tool_status_event
 
@@ -679,8 +690,9 @@ class Runtime:
         if search_on:
             self.last_tool_events.append({"name": "web_search", "state": "started"})
             yield tool_status_event("web_search", "started")
-            self.last_tool_events.append({"name": "web_fetch", "state": "started"})
-            yield tool_status_event("web_fetch", "started")
+            if not self.tuned:
+                self.last_tool_events.append({"name": "web_fetch", "state": "started"})
+                yield tool_status_event("web_fetch", "started")
         if self.backend == "ollama":
             yield from self._stream_ollama_sse(
                 request,
@@ -704,8 +716,15 @@ class Runtime:
         from .sse import completed_event, delta_event, error_event, tool_status_event, usage_event
 
         try:
+            messages = None
             req, prefix, context = self.assemble(request)
-            if search_on:
+            if search_on and self.tuned:
+                yield tool_status_event("web_search", "completed")
+                if req["sources"]:
+                    yield tool_status_event("web_fetch", "started")
+                    messages = self._ollama_messages(req, context)
+                    yield tool_status_event("web_fetch", "completed")
+            elif search_on:
                 self.last_tool_events.append({"name": "web_fetch", "state": "completed"})
                 yield tool_status_event("web_fetch", "completed")
                 self.last_tool_events.append({"name": "web_search", "state": "completed"})
@@ -717,7 +736,7 @@ class Runtime:
                 unavailable = self._unavailable(req)
                 yield from iter_contract_sse(message_id, unavailable.text, unavailable.usage)
                 return
-            cached = self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
+            cached = self._cached_completion(req, context)
             if cached is not None:
                 usage = dict(cached["usage"])
                 usage["cached_tokens"] = usage["prompt_tokens"]
@@ -726,7 +745,8 @@ class Runtime:
                 return
             if not self.breaker.allow():
                 raise CircuitOpenError("circuit breaker is open")
-            messages = self._ollama_messages(req, context)
+            if messages is None:
+                messages = self._ollama_messages(req, context)
             pieces = []
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
@@ -758,6 +778,8 @@ class Runtime:
                 if finalized.startswith(text):
                     suffix = finalized[len(text) :]
                     if suffix:
+                        if self.tuned and req["sources"]:
+                            yield tool_status_event("citations", "completed")
                         yield delta_event(message_id, suffix)
                     text = finalized
                 # If a rewrite would drop already-emitted characters, keep the

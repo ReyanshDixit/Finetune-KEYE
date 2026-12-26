@@ -176,3 +176,22 @@ class Conversation(unittest.TestCase):
         self.assertEqual(self.requests[-1]["messages"][-1]["content"], "explain latency.")
         self.run_chat("Explain how to pretrain a model from scratch.")
         self.assertEqual(len(self.requests), 2)
+
+    def test_manual_web_is_fresh_and_off_never_sends(self):
+        evidence = dict(provider="mediawiki", url="https://en.wikipedia.org/wiki/Io",
+                        retrieved_at="2025-01-05T10:00:00Z", title="Io", excerpt="A moon of Jupiter.")
+        with patch("orchestrator.runtime.search_and_fetch", return_value={"status": "ok", "results": [evidence]}) as search:
+            for _ in range(2):
+                reply, _ = self.run_chat("Look up Io", retrieval=True)
+                self.assertIn(') "Io".', reply)
+                self.assertIn("moon of Jupiter", self.requests[-1]["messages"][-1]["content"])
+            self.assertEqual(len(self.requests), 2)
+            self.assertIn("unavailable", self.run_chat("Look up Io", retrieval=False)[0])
+            self.assertIn("unavailable", self.run_chat("Look up a%40example.org", retrieval=True)[0])
+            self.assertEqual(search.call_count, 2)
+
+    def test_source_does_not_invalidate_markdown_fence(self):
+        self.chunks = [frame("```ts\ntype X = number\n```")]
+        reply, _ = self.run_chat("Show TypeScript narrowing")
+        self.assertIn("\n```\n\nSources: https://raw.githubusercontent.com/", reply)
+        self.assertIn("distinct literal type", self.requests[-1]["messages"][-1]["content"])
