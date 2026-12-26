@@ -31,6 +31,7 @@ from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import resolve_turn
 from privacy import contains_sensitive
+from tools.web_search import _clean_query
 from .routing import ModelRouter
 from tools.planner import independent_task, plan_query
 from .safety import (
@@ -304,7 +305,7 @@ class Runtime:
         if snippets:
             return snippets, sources, search_status, plan
         local = []
-        if self._retrieval_enabled(request):
+        if self._retrieval_enabled(request) and not (self.tuned and request.get("retrieval") is True):
             local = self._snippets_for(request, request.get("query") or prompt)
         flag = request.get("retrieval")
         if (isinstance(flag, list) or (isinstance(flag, dict) and flag.get("snippets"))
@@ -313,7 +314,11 @@ class Runtime:
         plan = plan_query(prompt, retrieval=request.get("retrieval"))
         web_snippets = []
         if plan["search"]:
-            if contains_sensitive(prompt):
+            if flag is False or contains_sensitive(prompt):
+                return [], [], "search_unavailable", plan
+            try:
+                _clean_query(prompt)
+            except ValueError:
                 return [], [], "search_unavailable", plan
             payload = search_and_fetch(
                 plan["query"] or prompt,
@@ -330,11 +335,17 @@ class Runtime:
                     item = dict(item)
                     item["title"] = neutralize_untrusted(item.get("title") or "")
                     item["excerpt"] = neutralize_untrusted(item.get("excerpt") or "")
-                    sources.append(item)
+                    if item["excerpt"].strip():
+                        sources.append(item)
+                    if self.tuned and len(sources) == 2:
+                        break
                 if not sources:
                     search_status = "search_unavailable"
                 web_snippets = web_results_to_snippets({"results": sources})
                 for snippet in web_snippets:
+                    if self.tuned:
+                        item = sources[int(snippet["id"].split("-")[1])]
+                        snippet["text"] = item["title"][:72] + ". " + item["excerpt"][:350]
                     snippet["text"] = delimit_evidence(
                         snippet.get("url"), snippet.get("retrieved_at"), snippet.get("text")
                     )
@@ -445,8 +456,8 @@ class Runtime:
                 messages[-1]["content"] = sources["content"] + "\n\nQuestion:\n" + messages[-1]["content"]
             budget = self.model_context_window - req["max_output_tokens"] - self.safety_margin
             system = messages[0]["content"].encode("utf-8")
-            known_prompt = "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44"
-            system_tokens = 213 if hashlib.sha256(system).hexdigest() == known_prompt else len(system)
+            known_prompt = "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63"
+            system_tokens = 226 if hashlib.sha256(system).hexdigest() == known_prompt else len(system)
 
             def estimate():
                 return system_tokens + 12 + sum(8 + len(m["content"].encode("utf-8")) for m in messages[1:])

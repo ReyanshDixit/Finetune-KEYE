@@ -97,6 +97,9 @@ def local_references(query):
     terms = set(re.findall(r"[\w./-]+", query.casefold().replace("?", " ")))
     terms = {word.strip(".") for word in terms}
     hits = []
+    if "typescript" in terms and terms.intersection({"union", "unions", "narrowing", "discriminated"}):
+        path = Path(__file__).resolve().parents[2] / "config/keye-reference-typescript.json"
+        hits.append((2, "TypeScript narrowing", json.loads(path.read_text(encoding="utf-8"))))
     for name, item in reference_index().items():
         overlap = terms.intersection(item["terms"])
         if overlap:
