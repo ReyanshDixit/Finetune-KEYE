@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -53,6 +54,23 @@ PILOT_POLICY = "authored-language-source-balanced-multi-turn-v2"
 WEIGHTED_POLICY = "reviewed-technical-reserved-source-weighted-v3"
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config/qwen3-4b-training.json"
 
+V3_DATASETS = {"keye-conversations-v3-private", "keye-conversations-v3-public"}
+V3_VERSION = "keye-conversation-v3"
+GSM = "openai/gsm8k-train"
+
+
+@lru_cache(maxsize=1)
+def v3_prompt():
+    return (DEFAULT_CONFIG.parents[1] / "services/orchestrator/prompts/model_one_system.md").read_text(encoding="utf-8").strip()
+
+
+def dataset_prompt(data):
+    from prompt_system import SYSTEM_PROMPT
+
+    manifest = json.loads((data / "manifest.json").read_bytes())
+    return v3_prompt() if manifest.get("dataset") in V3_DATASETS else SYSTEM_PROMPT
+
+
 def load_training_config(path):
     from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
     cfg = json.loads(path.read_text(encoding="utf-8"))
@@ -72,6 +90,17 @@ def validate_weights(weights):
 
 def configured_weights(data, config):
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("dataset") in V3_DATASETS:
+        root = DEFAULT_CONFIG.parents[1] / "datasets/keye-conversations-v3"
+        kind = manifest["dataset"].rsplit("-", 1)[1]
+        expected = json.loads((root / "manifest.json").read_bytes()).get(kind)
+        weights = load_training_config(config)["sampling_weights"]
+        if (manifest != expected or weights != expected["sampling_weights"]
+                or sha256(root / "seed.jsonl") != expected["seed_sha256"]
+                or sha256(root / "sources.json") != expected["sources_sha256"]
+                or hashlib.sha256(v3_prompt().encode()).hexdigest() != expected["system_prompt_migration"]["system_prompt_sha256"]):
+            raise ValueError("Unverified v3 snapshot or training configuration")
+        return weights
     if manifest.get("dataset") in {"keye-conversations-v2-seed", "keye-conversations-v2-private"}:
         root = DEFAULT_CONFIG.parents[1] / "datasets/keye-conversations-v2"
         kind = manifest["dataset"].rsplit("-", 1)[1]
@@ -137,7 +166,8 @@ def check_row(row):
     messages = row.get("messages")
     if isinstance(messages,list) and messages and isinstance(messages[0],dict) and messages[0].get("role")=="system":
         from prompt_system import SYSTEM_PROMPT
-        if messages[0] != {"role":"system","content":SYSTEM_PROMPT}:
+        expected = v3_prompt() if row.get("prompt_version") == V3_VERSION else SYSTEM_PROMPT
+        if messages[0] != {"role":"system","content":expected}:
             raise ValueError("Noncanonical system role")
         messages = messages[1:]
     if not isinstance(messages, list) or not messages or len(messages) % 2:
@@ -186,6 +216,9 @@ def require_current_system_snapshot(data, rows):
     """Block stale prompt/data bundles before tokenization or GPU work."""
     from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("dataset") in V3_DATASETS:
+        configured_weights(data, DEFAULT_CONFIG)
+        SYSTEM_PROMPT, PROMPT_VERSION = v3_prompt(), V3_VERSION
     migrated = manifest.get("system_prompt_migration", {})
     expected = hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()
     if migrated.get("version") != PROMPT_VERSION or migrated.get("system_prompt_sha256") != expected:
@@ -250,8 +283,11 @@ def imported_family(row):
         if category is None and source_category == "oasst1_dialogue":
             pinned = CURATED_OASST1_ROWS.get(row["group_id"])
             if pinned is not None:
+                original = {**row, "messages": check_row(row)}
+                if original.get("prompt_version") == V3_VERSION:
+                    original.pop("prompt_version")
                 digest = hashlib.sha256(json.dumps(
-                    {**row, "messages":check_row(row)}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                    original, ensure_ascii=False, sort_keys=True, separators=(",", ":")
                 ).encode("utf-8")).hexdigest()
                 if digest == pinned:
                     return None
@@ -388,6 +424,16 @@ def select_training(accepted, maximum, seed, weights=None):
     return selected
 
 
+def select_v3(accepted, maximum, seed, weights):
+    if not maximum or len(accepted) <= maximum:
+        return select_training(accepted, maximum, seed, weights)
+    math_rows = [pair for pair in accepted if pair[0]["source"] == GSM]
+    others = [pair for pair in accepted if pair[0]["source"] != GSM]
+    math_rows.sort(key=lambda pair: hashlib.sha256(f"{seed}/{pair[0]['group_id']}".encode()).digest())
+    keep = max(maximum - len(others), min(len(math_rows), maximum // 8))
+    return select_training(others + math_rows[:keep], maximum, seed, weights)
+
+
 def preflight(tok, rows, system, max_length, train_limit=None, seed=42, weights=None):
     encoded, stats = {}, {}
     # Holdout is checked for integrity only; never tokenized or scored by training.
@@ -404,7 +450,9 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42, weights=
         retained = Counter(row["language"] for row, _ in accepted)
         if not accepted or any(retained[lang] / count < .85 for lang, count in raw_counts.items()):
             raise ValueError(f"Excessive token-budget exclusions: {split}")
-        selected = select_training(accepted, train_limit, seed, weights) if split == "train" else accepted
+        v3 = system == v3_prompt()
+        sampler = select_v3 if v3 else select_training
+        selected = sampler(accepted, train_limit, seed, weights) if split == "train" else accepted
         if weights is not None and (sum(r["category"] == "technical_qa" for r in rows[split])
                 != sum(r["category"] == "technical_qa" for r, _ in selected)):
             raise ValueError(f"Reviewed technical examples excluded: {split}")
@@ -416,7 +464,8 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42, weights=
             "accepted": len(accepted), "excluded_by_language": dict(skipped),
             "retained_by_language": dict(retained), "selected": len(selected),
             "selected_by_language": dict(Counter(row["language"] for row, _ in selected)),
-            "selection_policy": (WEIGHTED_POLICY if weights is not None else PILOT_POLICY) if split == "train" else "all-retained",
+            "selection_policy": ("v3-math-eighth" if v3 else WEIGHTED_POLICY if weights is not None else PILOT_POLICY)
+            if split == "train" else "all-retained",
             "sampling_weights": weights if split == "train" else None,
             "accepted_total_tokens": sum(len(ids) for _, (ids, _) in accepted),
             "accepted_supervised_tokens": sum(sum(t != -100 for t in labels) for _, (_, labels) in accepted),
@@ -436,7 +485,7 @@ def preflight(tok, rows, system, max_length, train_limit=None, seed=42, weights=
                                               if target_multi is not None else None),
             "selected_by_category": dict(Counter(row["category"] for row, _ in selected)),
             "selected_by_source": dict(Counter(row["source"] for row, _ in selected)),
-            "selected_curated": sum(imported_family(row) is None for row, _ in selected),
+            "selected_curated": sum(imported_family(row) is None and row["source"] != GSM for row, _ in selected),
             "selected_imported_by_family": dict(Counter(
                 family for row, _ in selected if (family := imported_family(row)) is not None)),
             "selected_multi_turn_by_source": dict(Counter(
@@ -499,7 +548,7 @@ def check_tokenizer(args):
     os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
     from huggingface_hub import snapshot_download
     from transformers import AutoTokenizer
-    from prompt_system import SYSTEM_PROMPT
+    SYSTEM_PROMPT = dataset_prompt(args.data)
 
     rows, hashes = read_splits(args.data)
     require_current_system_snapshot(args.data, rows)
@@ -523,10 +572,12 @@ def train(args):
     from huggingface_hub import snapshot_download
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-    from prompt_system import SYSTEM_PROMPT
+    SYSTEM_PROMPT = dataset_prompt(args.data)
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA GPU unavailable; no CPU/paid fallback")
+    if json.loads((args.data / "manifest.json").read_bytes()).get("dataset") == "keye-conversations-v3-public":
+        raise ValueError("Use the mixed private v3 dataset for training. Public arithmetic is preflight only.")
     gpu = torch.cuda.get_device_properties(0)
     if gpu.total_memory < 14 * 1024**3:
         raise RuntimeError("At least 14 GiB GPU memory required for this experiment")

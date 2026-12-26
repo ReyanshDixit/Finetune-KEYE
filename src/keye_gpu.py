@@ -76,7 +76,8 @@ def verify_frozen_comparison(evaluation, identity):
 
 def verified_candidate(data: Path, run: Path):
     """Require a finite, complete pilot, matching held-out run and intact adapter."""
-    from prompt_system import SYSTEM_PROMPT
+    from train_qwen3_4b import dataset_prompt, v3_prompt
+    SYSTEM_PROMPT = dataset_prompt(data)
 
     rows, hashes = read_splits(data)
     require_current_system_snapshot(data, rows)
@@ -114,7 +115,7 @@ def verified_candidate(data: Path, run: Path):
             or evaluation.get('semantic_review') != 'required'):
         raise ValueError('Full held-out dialogue generation required; diagnostic reports are insufficient')
     smoke_hash = '66e168308f06489dfcc6b89c7fe68cc8cd63afe98efaf930b7bb4c0631616df1'
-    if hashes["holdout"] == smoke_hash:
+    if hashes["holdout"] == smoke_hash or SYSTEM_PROMPT == v3_prompt():
         frozen = run / "frozen-756.json"
         if not frozen.is_file():
             raise ValueError("The KEYE smoke set cannot replace the frozen comparison")

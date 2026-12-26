@@ -1,0 +1,198 @@
+{
+  "public": {
+    "dataset": "keye-conversations-v3-public",
+    "external_frozen_holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
+    "holdout": {
+      "category": {
+        "backend": 1,
+        "clarify": 1,
+        "conversation": 2,
+        "creative": 1,
+        "facts": 1,
+        "grounding": 1,
+        "identity": 1,
+        "logic": 1,
+        "memory": 1,
+        "ml": 1,
+        "reasoning": 2,
+        "safety": 2,
+        "technical": 1,
+        "technical_qa": 1,
+        "uncertainty": 1
+      },
+      "language": {
+        "en": 10,
+        "es": 2,
+        "fr": 1,
+        "hi": 1,
+        "hinglish": 2,
+        "ja": 2
+      },
+      "records": 18,
+      "sha256": "7137a280f16b6713f73cd6c2fa80c821a0417b722ce3004f925b936ed2bd6a86",
+      "source": {
+        "keye-original/v2": 7,
+        "keye-original/v3": 8,
+        "keye-reference/checkpoint": 1,
+        "keye-v3/embed": 1,
+        "keye-v3/go": 1
+      },
+      "turns": {
+        "1": 17,
+        "2": 1
+      }
+    },
+    "parent_dataset": "keye-conversations-v2-seed",
+    "parent_train": "fcc81b1d62c6bf275183ef66449eb92f497eca5ab4f350240bb0ea3e33359dc0",
+    "rejected": {
+      "gsm/train/final_disagreement": 224,
+      "gsm/train/privacy_or_markup": 38,
+      "gsm/train/reserved_or_near_duplicate": 4,
+      "gsm/train/step_count_or_final": 499,
+      "gsm/train/unchecked_equation": 64,
+      "gsm/train/unsupported": 11
+    },
+    "sampling_weights": {
+      "aya_instruction": 1,
+      "oasst1_dialogue": 2,
+      "oasst2_dialogue": 2
+    },
+    "seed_sha256": "df05f6036b37364a7d89b32733cc04218721bccc1c511e6d80abe73006dc5c8f",
+    "sources_sha256": "2490985cbbb00d309f1a28224f052296b5fc8af46fb6713b176fdbeaa87722cc",
+    "system_prompt_migration": {
+      "records": 6818,
+      "system_prompt_sha256": "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63",
+      "version": "keye-conversation-v3"
+    },
+    "train": {
+      "category": {
+        "agent": 4,
+        "algorithms": 3,
+        "arithmetic": 6633,
+        "backend": 5,
+        "clarify": 6,
+        "conversation": 6,
+        "correction": 2,
+        "creative": 3,
+        "evaluation": 1,
+        "facts": 3,
+        "git": 2,
+        "go": 3,
+        "grounding": 6,
+        "identity": 7,
+        "java": 2,
+        "javascript": 2,
+        "linux": 2,
+        "memory": 5,
+        "mentor": 3,
+        "mixed": 1,
+        "ml": 11,
+        "networking": 1,
+        "node": 3,
+        "observability": 2,
+        "python": 5,
+        "react": 2,
+        "reasoning": 8,
+        "rust": 4,
+        "safety": 13,
+        "security": 1,
+        "sql": 4,
+        "technical_qa": 20,
+        "typescript": 5,
+        "uncertainty": 4
+      },
+      "language": {
+        "en": 6733,
+        "es": 5,
+        "fr": 4,
+        "hi": 16,
+        "hinglish": 20,
+        "ja": 4
+      },
+      "records": 6782,
+      "sha256": "9d3f2e14cfb728b46b29f5d335e82f51cc46d28b68727063f0141fdd254fb65a",
+      "source": {
+        "keye-original/v2": 34,
+        "keye-original/v3": 45,
+        "keye-reference/cache": 2,
+        "keye-reference/checkpoint": 2,
+        "keye-reference/dpo": 1,
+        "keye-reference/gguf": 2,
+        "keye-reference/lora": 2,
+        "keye-reference/mcp": 3,
+        "keye-reference/quantization": 3,
+        "keye-reference/sft": 2,
+        "keye-reference/template": 3,
+        "keye-v3/algo": 3,
+        "keye-v3/cache": 1,
+        "keye-v3/dpo": 1,
+        "keye-v3/embed": 2,
+        "keye-v3/gguf": 1,
+        "keye-v3/git": 2,
+        "keye-v3/go": 3,
+        "keye-v3/java": 2,
+        "keye-v3/linux": 2,
+        "keye-v3/lora": 1,
+        "keye-v3/mcp": 4,
+        "keye-v3/node": 3,
+        "keye-v3/otel": 2,
+        "keye-v3/python": 4,
+        "keye-v3/quantization": 1,
+        "keye-v3/rag": 2,
+        "keye-v3/react": 2,
+        "keye-v3/rust": 3,
+        "keye-v3/sft": 1,
+        "keye-v3/sql": 3,
+        "keye-v3/template": 1,
+        "keye-v3/ts": 4,
+        "keye-v3/web": 2,
+        "openai/gsm8k-train": 6633
+      },
+      "turns": {
+        "1": 6757,
+        "2": 24,
+        "3": 1
+      }
+    },
+    "validation": {
+      "category": {
+        "clarify": 1,
+        "conversation": 1,
+        "correction": 1,
+        "creative": 1,
+        "facts": 1,
+        "grounding": 1,
+        "identity": 1,
+        "memory": 2,
+        "mentor": 1,
+        "ml": 1,
+        "reasoning": 2,
+        "safety": 1,
+        "security": 1,
+        "technical": 1,
+        "technical_qa": 1,
+        "uncertainty": 1
+      },
+      "language": {
+        "en": 10,
+        "es": 1,
+        "fr": 2,
+        "hi": 3,
+        "hinglish": 2
+      },
+      "records": 18,
+      "sha256": "1e09a4260b131373c5eb43d74b629c495d9629745bee036c7d72d61bd124308a",
+      "source": {
+        "keye-original/v2": 7,
+        "keye-original/v3": 8,
+        "keye-reference/lora": 1,
+        "keye-v3/checkpoint": 1,
+        "keye-v3/sql": 1
+      },
+      "turns": {
+        "1": 16,
+        "2": 2
+      }
+    }
+  }
+}
