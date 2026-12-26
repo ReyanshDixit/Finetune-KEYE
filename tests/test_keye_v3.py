@@ -39,11 +39,21 @@ class Providers(unittest.TestCase):
     def test_no_query_egress(self):
         with patch.object(web, "_http_json") as send:
             for provider in web.PROVIDERS.values():
-                for value in ("person%40example.org", "token=synthetic", "per\u200bson@example.org", "Authorization: Bearer syntheticvalue"):
+                for value in (
+                    "person%40example.org", "token=synthetic", "per\u200bson@example.org",
+                    "Authorization: Bearer syntheticvalue", "person%2540example.org",
+                    "search cGVyc29uQGV4YW1wbGUub3Jn", "token%3Dsynthetic", "user\x00name",
+                ):
                     with self.subTest(provider=provider.__name__, value=value), self.assertRaises(ValueError):
                         provider(value, "")
             send.assert_not_called()
         self.assertEqual(web.search_web("Europa", provider="fake", fake_mode=False)["status"], "search_unavailable")
+
+    def test_benign_security_search(self):
+        question = "How should a service rotate API keys?"
+        with patch.object(web, "_http_json", return_value={"pages": []}) as send:
+            web._search_mediawiki(question)
+            send.assert_called_once()
 
     def test_provider_hit(self):
         row = {"key": "Europa_(moon)", "title": "Europa (moon)", "excerpt": "<span>Moon</span> of Jupiter"}
@@ -57,7 +67,7 @@ class Providers(unittest.TestCase):
     def test_provider_failures_and_retry(self):
         with patch.object(web.urllib.request, "build_opener") as factory:
             send = factory.return_value.open
-            for payload in (b"[]", b"{" , b" " * (192 * 1024) + b"{}"):
+            for payload in (b"[]", b"{", b" " * (192 * 1024) + b"{}"):
                 send.return_value = io.BytesIO(payload)
                 self.assertEqual(web.search_web("Europa", provider="mediawiki")["status"], "search_unavailable")
             for code, attempts in ((301, 1), (429, 1), (503, 2)):

@@ -1,13 +1,15 @@
 """Provider-agnostic web search. Never fabricates results."""
 from __future__ import annotations
 
+import base64
+import binascii
 import html
 import json
-import re
-import unicodedata
 import os
+import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -90,12 +92,29 @@ def _clean_query(query):
     cleaned = " ".join(query.split())
     # Match the Wikipedia/search privacy rule: reject probable secrets and
     # contact data before any provider request, including fake-mode probes.
-    normalized = unicodedata.normalize("NFKC", urllib.parse.unquote(cleaned))
-    normalized = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
-    if contains_sensitive(cleaned) or contains_sensitive(normalized) or re.search(
-        r"\b(?:bearer\s+\S{8,}|(?:password|api[ _-]?key|token|secret)\s+(?:is\s+|[=:]\s*)\S+)", normalized, re.I
-    ):
-        raise ValueError("Search query contains probable sensitive information")
+    def screen(value):
+        for _ in range(3):
+            normalized = unicodedata.normalize("NFKC", value)
+            normalized = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
+            if (not normalized.strip() or any(unicodedata.category(c) in {"Cc", "Cs"} for c in normalized)
+                    or contains_sensitive(normalized) or re.search(
+                        r"\b(?:bearer\s+\S{8,}|(?:password|api[ _-]?key|token|secret)\s+(?:is\s+|[=:]\s*)\S+)",
+                        normalized, re.I)):
+                raise ValueError("Search query contains probable sensitive information")
+            decoded = urllib.parse.unquote(normalized)
+            if decoded == normalized:
+                return normalized
+            value = decoded
+        raise ValueError("Too many query encoding layers")
+
+    normalized = screen(cleaned)
+    for token in re.findall(r"[A-Za-z0-9+/_-]{12,}={0,2}", normalized):
+        try:
+            plain = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True).decode()
+        except (binascii.Error, UnicodeError):
+            continue
+        if plain.isprintable():
+            screen(plain)
     return cleaned
 
 
