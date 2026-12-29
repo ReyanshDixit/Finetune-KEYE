@@ -3,7 +3,8 @@
 import argparse
 import hashlib
 import json
-import multiprocessing
+import stat
+import subprocess
 import os
 from pathlib import Path
 import re
@@ -96,13 +97,13 @@ def read_safe_prefix(path):
     if not path.exists():
         return []
     rows = []
-    with path.open(encoding="utf-8") as source:
+    with path.open("rb") as source:
         for line in source:
-            if not line.endswith("\n"):
+            if not line.endswith(b"\n"):
                 break
             try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError:
+                rows.append(json.loads(line.decode("utf-8", errors="strict")))
+            except (UnicodeDecodeError, json.JSONDecodeError):
                 break
     return rows
 
@@ -116,23 +117,31 @@ def worker(rows, output, limit):
 
 
 def supervise(rows, output, limit, seconds):
-    child = multiprocessing.get_context("spawn").Process(target=worker, args=(rows, output, limit))
-    child.start()
+    cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "--execute", "--worker",
+           "--output", str(output), "--limit", str(limit)]
+    child = subprocess.Popen(cmd, start_new_session=True)
+    timed_out = termination_unconfirmed = interrupted = False
     try:
-        child.join(seconds)
-    finally:
-        timed_out = child.is_alive()
-        if timed_out:
+        child.wait(timeout=seconds)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+        timed_out = isinstance(exc, subprocess.TimeoutExpired)
+        interrupted = not timed_out
+        try:
             child.kill()
-            child.join()
-    candidate = read_safe_prefix(output / "review-candidate.jsonl")
-    diagnostic = read_safe_prefix(output / "PRIVATE-diagnostics.jsonl")
+        except OSError:
+            pass
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            termination_unconfirmed = True
+    candidate = [] if termination_unconfirmed else read_safe_prefix(output / "review-candidate.jsonl")
+    diagnostic = [] if termination_unconfirmed else read_safe_prefix(output / "PRIVATE-diagnostics.jsonl")
     paired = min(len(candidate), len(diagnostic))
     if paired > len(rows) or any(candidate[i]["case_id"] != diagnostic[i]["case_id"] or
            candidate[i]["case_id"] != rows[i]["case_id"] for i in range(paired)):
         raise ValueError("output pairing mismatch")
     captured = sum(r["capture_state"] == "captured" for r in diagnostic[:paired])
-    complete = (not timed_out and child.exitcode == 0
+    complete = (not timed_out and not interrupted and not termination_unconfirmed and child.returncode == 0
                 and len(candidate) == len(diagnostic) == len(rows) == captured)
     meta = {"classification": "PRIVATE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
             "corpus_sha256": CORPUS_SHA, "model_tag": TAG, "model_digest": DIGEST,
@@ -141,7 +150,8 @@ def supervise(rows, output, limit, seconds):
             "diagnostic_records": len(diagnostic), "paired_records": paired,
             "captured": captured, "partial_or_unavailable": paired - captured,
             "status": "capture_complete" if complete else "partial",
-            "timed_out": timed_out, "worker_exit": child.exitcode}
+            "timed_out": timed_out, "interrupted": interrupted,
+            "termination_unconfirmed": termination_unconfirmed, "worker_exit": child.returncode}
     with private_open(output / "PRIVATE-summary.json") as sink:
         write_line(sink, meta)
     return meta, complete
@@ -150,6 +160,7 @@ def supervise(rows, output, limit, seconds):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--wall-seconds", type=int, default=900)
@@ -161,6 +172,8 @@ def main(argv=None):
                                        .read_text(encoding="utf-8").strip().encode()).hexdigest()
     if actual_system_sha != SYSTEM_SHA:
         parser.error("pinned system prompt checksum mismatch")
+    if args.worker and not args.execute:
+        parser.error("internal worker requires explicit execution")
     if not args.execute:
         print(json.dumps({"status": "NOT_EXECUTED", "planned": len(rows),
                           "classification": "PRIVATE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE"}))
@@ -168,13 +181,21 @@ def main(argv=None):
     if args.output is None:
         parser.error("--execute requires a new private output directory outside the repository")
     output = args.output.resolve()
-    if (output == ROOT or ROOT in output.parents or output.exists()
+    if (output == ROOT or ROOT in output.parents
             or any((ancestor / ".git").exists() for ancestor in output.parents)):
+        parser.error("output must be a new directory outside the repository")
+    if args.worker:
+        if (not output.is_dir() or stat.S_IMODE(output.stat().st_mode) != 0o700
+                or output.stat().st_uid != os.getuid() or any(output.iterdir())):
+            parser.error("worker requires empty owner-only output directory")
+        worker(rows, output, args.limit)
+        return 0
+    if output.exists():
         parser.error("output must be a new directory outside the repository")
     output.mkdir(mode=0o700)
     meta, complete = supervise(rows, output, args.limit, args.wall_seconds)
     print(json.dumps({k: meta[k] for k in ("classification", "status", "planned", "paired_records",
-                                          "captured", "partial_or_unavailable", "timed_out")}))
+                                          "captured", "partial_or_unavailable", "timed_out", "termination_unconfirmed")}))
     return 0 if complete else 1
 
 

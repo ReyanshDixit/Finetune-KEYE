@@ -9,7 +9,7 @@ python3 -B eval/capture_instruction_following.py
 python3 -B eval/capture_instruction_following.py --execute --output /tmp/keye-semantic-unique --limit 100 --wall-seconds 900
 ```
 
-Without explicit execution, the command checks the frozen corpus and prompt hashes and prints NOT_EXECUTED; it does not contact Ollama or create output. The second command requires the pinned locally installed model and a new directory outside any checkout. It uses the existing local replay's model/digest and system/decoding-control checks. Web search is unavailable and no generated code is executed. Use a distinct path per run. The wall budget caps the local capture worker; an interrupted Ollama request may still need daemon-side cleanup, so confirm the runtime is idle before restarting a partial run. There are no automatic retries.
+Without explicit execution, the command checks the frozen corpus and prompt hashes and prints NOT_EXECUTED; it does not contact Ollama or create output. The second command requires the pinned locally installed model and a new directory outside any checkout. It uses the existing local replay's model/digest and system/decoding-control checks. Web search is unavailable and no generated code is executed. Use a distinct path per run. The wall budget caps the local capture worker; after timeout the supervisor requests termination and waits at most five additional seconds. Unconfirmed termination is explicitly reported, and no live output is counted. An interrupted Ollama request may still need daemon-side cleanup, so confirm both worker and runtime are idle before restarting a partial run. There are no automatic retries.
 
 Output directory permissions are 0700, and files are 0600 and created exclusively.
 

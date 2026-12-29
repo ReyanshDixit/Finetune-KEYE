@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -100,32 +101,46 @@ class CaptureTests(unittest.TestCase):
             path = Path(td) / "partial"
             path.write_text('{"case_id":"a"}\n{"ca')
             self.assertEqual(capture.read_safe_prefix(path), [{"case_id": "a"}])
+            path.write_bytes(b'{"case_id":"a"}\n{"response":"' + bytes([0xe0, 0xa4]))
+            self.assertEqual(capture.read_safe_prefix(path), [{"case_id": "a"}])
 
     def test_wall_budget_stops_and_reports_partial(self):
         class FakeProcess:
-            exitcode = None
-            running = True
-            def start(self):
-                pass
-            def join(self, timeout=None):
-                if timeout is not None:
-                    self.assert_budget = timeout
-            def is_alive(self):
-                return self.running
+            returncode = None
+            killed = False
+            waits = []
+            def wait(self, timeout=None):
+                self.waits.append(timeout)
+                if not self.killed:
+                    raise subprocess.TimeoutExpired("fake", timeout)
+                self.returncode = -9
             def kill(self):
-                self.running = False
-                self.exitcode = -9
+                self.killed = True
         process = FakeProcess()
         with tempfile.TemporaryDirectory() as td, patch.object(
-                capture.multiprocessing, "get_context") as context:
-            context.return_value.Process.return_value = process
+                capture.subprocess, "Popen", return_value=process):
             meta, complete = capture.supervise(capture.load_corpus(), Path(td), 100, 7)
-            self.assertEqual(process.assert_budget, 7)
+            self.assertEqual(process.waits, [7, 5])
             self.assertTrue(meta["timed_out"])
             self.assertFalse(complete)
             self.assertEqual(meta["paired_records"], 0)
             self.assertEqual(meta["worker_exit"], -9)
             self.assertEqual(meta["status"], "partial")
+
+    def test_stubborn_worker_returns_unconfirmed_without_reading_live_records(self):
+        class FakeStubborn:
+            returncode = None
+            def wait(self, timeout=None):
+                raise subprocess.TimeoutExpired("fake", timeout)
+            def kill(self):
+                pass
+        with tempfile.TemporaryDirectory() as td, patch.object(
+                capture.subprocess, "Popen", return_value=FakeStubborn()), patch.object(
+                    capture, "read_safe_prefix", side_effect=AssertionError("live output must not be read")):
+            meta, complete = capture.supervise(capture.load_corpus(), Path(td), 100, 7)
+            self.assertTrue(meta["termination_unconfirmed"])
+            self.assertFalse(complete)
+            self.assertEqual(meta["paired_records"], 0)
 
     def test_no_write_inside_repository(self):
         with self.assertRaises(SystemExit):
