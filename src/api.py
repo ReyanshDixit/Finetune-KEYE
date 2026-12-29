@@ -210,8 +210,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 from retrieval import grounded_user_prompt
-                from web_search import MAX_QUERY
-                retrieval=self.server.searcher(prompt[:MAX_QUERY])
+                retrieval=self.server.searcher(prompt)
                 if not isinstance(retrieval,dict):
                     raise ValueError("invalid retrieval")
                 prompt=validate_text(grounded_user_prompt(prompt,retrieval),MAX_PROMPT_CHARS)
@@ -237,7 +236,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def handle_search(self,raw):
-        from web_search import DEFAULT_LANGUAGE,validate_language,validate_query
+        from web_search import DEFAULT_LANGUAGE,validate_language
+        from search_providers import checked_query
         if self.server.searcher is None:
             self.reply(503,{"error":"search_disabled"})
             return
@@ -245,10 +245,13 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
             if not isinstance(body,dict) or "query" not in body or set(body)-{"query","language","provider"}:
                 raise BadInput("invalid search fields")
-            query=validate_query(body["query"])
+            query=checked_query(body["query"])
             language=validate_language(body.get("language",DEFAULT_LANGUAGE))
-            provider=body.get("provider","wikipedia")
-            if provider not in ("wikipedia","web"):
+            provider=body.get("provider")
+            configured = (os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
+            if "provider" in body and (provider not in ("wikipedia","web","searxng","fake")
+                    or (provider in ("searxng","fake") and provider != configured)
+                    or (configured == "fake" and provider != configured)):
                 raise BadInput("invalid search fields")
         except (ValueError,UnicodeError,RecursionError):
             self.reply(400,{"error":"invalid_search_query"})
@@ -258,8 +261,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if provider=="web":
-                from retrieval import web_search
-                payload=web_search(query,language=language)
+                from search_providers import legacy_web
+                payload=legacy_web(query,language)
+            elif provider=="wikipedia":
+                from search_providers import retrieve
+                payload=retrieve(query,language=language,provider="wikipedia")
             else:
                 payload=self.server.searcher(query) if language==DEFAULT_LANGUAGE else self.server.searcher(query,language=language)
             status=200
@@ -309,8 +315,8 @@ def main():
     generator=real_generator()
     searcher=None
     if os.environ.get("ASSISTANT_WEB_SEARCH")=="1":
-        from web_search import search
-        searcher=search
+        from search_providers import retrieve
+        searcher=retrieve
     with LocalServer((args.host,args.port),key,generator,searcher=searcher) as server:
         print(f"Local assistant listening on port {args.port}",flush=True)
         try:

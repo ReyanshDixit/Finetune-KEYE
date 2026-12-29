@@ -12,7 +12,7 @@ if ZERO:
 import gradio as gr
 import torch
 from runtime import generate, load_models
-from web_search import search
+from search_providers import retrieve as search
 from token_chunks import format_retrieved_evidence
 DEVICE="cuda" if ZERO or torch.cuda.is_available() else "cpu"
 MODELS=load_models(DEVICE)
