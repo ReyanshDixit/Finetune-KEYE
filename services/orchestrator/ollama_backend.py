@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 import re
 import socket
 import urllib.error
@@ -52,8 +54,36 @@ class TransientModelError(RuntimeError):
     """Retryable live-backend failure."""
 
 
+_VISUAL_LOCAL = ContextVar("visual_local_transport", default=False)
+_VISUAL_TAG = "keye-v1-tuned:latest"
+_VISUAL_DIGEST = "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+@contextmanager
+def visual_local_transport(enabled):
+    token = _VISUAL_LOCAL.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _VISUAL_LOCAL.reset(token)
+
+
+def visual_backend_supported(backend):
+    return (getattr(backend, "host", None) == "http://127.0.0.1:11434"
+            and getattr(backend, "model", None) == _VISUAL_TAG
+            and getattr(backend, "expected_digest", None) == _VISUAL_DIGEST)
+
+
 def _opener():
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    handlers = [urllib.request.ProxyHandler({})]
+    if _VISUAL_LOCAL.get():
+        handlers.append(_NoRedirect())
+    return urllib.request.build_opener(*handlers)
 
 
 def _join(host, path):
@@ -87,10 +117,20 @@ class OllamaBackend:
 
     def probe(self):
         """Return tag payload or raise ModelUnavailableError."""
+        if _VISUAL_LOCAL.get() and not visual_backend_supported(self):
+            raise ModelUnavailableError("visual chat requires the pinned local KEYE model", retryable=False)
         payload = self._request_json("GET", "/api/tags")
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
             raise ModelUnavailableError("local model inventory is unavailable", retryable=True)
+        if _VISUAL_LOCAL.get():
+            matches = [item for item in models if isinstance(item, dict) and item.get("name") == self.model]
+            if (len(matches) != 1 or matches[0].get("digest") != self.expected_digest
+                    or matches[0].get("remote_model") or matches[0].get("remote_host")):
+                raise ModelUnavailableError("pinned local visual chat model unavailable", retryable=False)
+            info = self._request_json("POST", "/api/show", {"model": self.model})
+            if info.get("remote_model") or info.get("remote_host"):
+                raise ModelUnavailableError("remote visual chat model rejected", retryable=False)
         for item in models:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
                 if item["name"] in (self.model, self.model + ":latest"):
@@ -189,6 +229,8 @@ class OllamaBackend:
         text = "".join(parts)
         if not text.strip():
             raise ModelUnavailableError("local model returned no readable answer")
+        if _VISUAL_LOCAL.get():
+            self.probe()
         yield {
             "kind": "done",
             "text": text,

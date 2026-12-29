@@ -29,7 +29,8 @@ from .injection_guard import (
     prepare_snippet,
     sanitize_history_messages,
 )
-from .ollama_backend import ModelUnavailableError, OllamaBackend
+from .ollama_backend import ModelUnavailableError, OllamaBackend, visual_local_transport
+from .visual_context import request_observation, snippet as visual_snippet, SOURCE as VISUAL_SOURCE
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import resolve_turn
@@ -236,6 +237,7 @@ class Runtime:
     def _request_dict(self, request):
         if not isinstance(request, dict):
             raise TypeError("request must be a mapping")
+        visual = request_observation(self, request)
         prompt, messages = self._history_and_prompt(request)
         adapter = request.get("adapter") or self.default_adapter_id
         if self.model_one_mode:
@@ -279,7 +281,7 @@ class Runtime:
             self.last_injection_detected = bool(history_flagged or current_flagged)
             user_prompt = delimit_user_content(prompt)
         return {
-            "prefix": request.get("_prefix", ""),
+            "prefix": ("Based only on an unverified local visual observation. " if visual is not None and snippets else "") + request.get("_prefix", ""),
             "prompt": user_prompt,
             "raw_prompt": prompt,
             "system_prompt": system_prompt,
@@ -294,6 +296,7 @@ class Runtime:
             "plan": plan,
             "search_status": search_status,
             "sources": sources,
+            **({"visual_observation": True} if visual is not None else {}),
             "max_output_tokens": request.get("max_output_tokens", self.max_output_tokens),
             "model_context_window": request.get(
                 "model_context_window", self.model_context_window
@@ -302,6 +305,12 @@ class Runtime:
         }
 
     def _collect_snippets(self, request, prompt):
+        visual = request_observation(self, request)
+        if visual is not None:
+            plan = plan_query(prompt, retrieval=False)
+            if plan["search"]:
+                return [], [], "search_unavailable", plan
+            return [visual_snippet(visual)], [], None, plan
         sources = []
         search_status = None
         plan = {"search": False, "fetch": False, "forced": False, "reasons": [], "query": prompt}
@@ -381,6 +390,8 @@ class Runtime:
         return combined, sources, search_status, plan
 
     def _maybe_summarize(self, req):
+        if req.get("visual_observation"):
+            return ""
         if self.model_one_mode and self.backend == "ollama":
             return ""
         history = req["messages"]
@@ -402,13 +413,14 @@ class Runtime:
                 "tokens": count_tokens(req["system_prompt"]),
             }
             self.caches.prefix.set(req["system_prompt"], prefix)
-        query_embedding = self.caches.embedding.get(req["query"])
-        if query_embedding is None:
-            self.caches.embedding.set(req["query"], {"kind": "query", "tokens": count_tokens(req["query"])})
-        for snippet in req["snippets"]:
-            text = snippet if isinstance(snippet, str) else snippet.get("text", "")
-            if self.caches.embedding.get(text) is None:
-                self.caches.embedding.set(text, {"kind": "snippet", "tokens": count_tokens(text)})
+        if not req.get("visual_observation"):
+            query_embedding = self.caches.embedding.get(req["query"])
+            if query_embedding is None:
+                self.caches.embedding.set(req["query"], {"kind": "query", "tokens": count_tokens(req["query"])})
+            for snippet in req["snippets"]:
+                text = snippet if isinstance(snippet, str) else snippet.get("text", "")
+                if self.caches.embedding.get(text) is None:
+                    self.caches.embedding.set(text, {"kind": "snippet", "tokens": count_tokens(text)})
         summary = self._maybe_summarize(req)
         context = self.builder.build(
             system_prompt=req["system_prompt"],
@@ -421,6 +433,12 @@ class Runtime:
             max_output_tokens=req["max_output_tokens"],
             safety_margin=req["safety_margin"],
         )
+        if req.get("visual_observation") and req["snippets"]:
+            expected = req["snippets"][0]["text"]
+            if not any(item["id"] == VISUAL_SOURCE and item["text"] == expected
+                       and is_delimited_evidence(item["text"]) for item in context.snippets):
+                from context.builder import ContextBudgetExceeded
+                raise ContextBudgetExceeded("visual observation cannot fit intact")
         if req["sources"]:
             if req["plan"].get("compact_retrieval"):
                 expected = {snippet["id"]: snippet["text"] for snippet in req["snippets"]
@@ -508,12 +526,13 @@ class Runtime:
 
     def _generate_ollama(self, req, context):
         messages = self._ollama_messages(req, context)
-        generated = self.primary_model.generate(
-            context.prompt,
-            req["max_output_tokens"],
-            task=req["task"],
-            messages=messages,
-        )
+        with visual_local_transport(req.get("visual_observation")):
+            generated = self.primary_model.generate(
+                context.prompt,
+                req["max_output_tokens"],
+                task=req["task"],
+                messages=messages,
+            )
         generated["route"] = "primary"
         generated["fallback_used"] = False
         return generated
@@ -521,6 +540,7 @@ class Runtime:
     def _prepare_turn(self, request):
         if not self.model_one_mode or not isinstance(request, dict):
             return request, None
+        request_observation(self, request)
         resolve_model_id(request.get("model") or "primary", self.catalog)
         prompt, history = self._history_and_prompt(request)
         limit = request.get("max_output_tokens", self.max_output_tokens)
@@ -641,6 +661,8 @@ class Runtime:
         )
 
     def _cached_completion(self, req, context):
+        if req.get("visual_observation"):
+            return None
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return None
         cached = self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
@@ -649,6 +671,8 @@ class Runtime:
         return cached
 
     def _store_cached_completion(self, req, context, stored):
+        if req.get("visual_observation"):
+            return
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
         if self.tuned and (req["sources"] or req["plan"]["search"]):
@@ -688,7 +712,7 @@ class Runtime:
         return source + " " + clause
 
     def _verify_source_urls(self, req):
-        return self.model_one_mode and bool((req.get("plan") or {}).get("search") and req.get("sources"))
+        return self.model_one_mode and bool(req.get("visual_observation") or ((req.get("plan") or {}).get("search") and req.get("sources")))
 
     def _finalize_model_one_text(self, text, req):
         if self._search_required_unavailable(req):
@@ -802,20 +826,21 @@ class Runtime:
                 if not verified_stream:
                     yield delta_event(message_id, req["prefix"])
             try:
-                for event in self.primary_model.stream(
-                    context.prompt,
-                    req["max_output_tokens"],
-                    task=req["task"],
-                    messages=messages,
-                ):
-                    if event.get("kind") == "delta" and event.get("text"):
-                        pieces.append(event["text"])
-                        if not verified_stream:
-                            yield delta_event(message_id, event["text"])
-                    elif event.get("kind") == "done":
-                        finish_reason = event.get("finish_reason", "stop")
-                        prompt_tokens = event.get("prompt_tokens") or prompt_tokens
-                        completion_tokens = event.get("completion_tokens") or 0
+                with visual_local_transport(req.get("visual_observation")):
+                    for event in self.primary_model.stream(
+                        context.prompt,
+                        req["max_output_tokens"],
+                        task=req["task"],
+                        messages=messages,
+                    ):
+                        if event.get("kind") == "delta" and event.get("text"):
+                            pieces.append(event["text"])
+                            if not verified_stream:
+                                yield delta_event(message_id, event["text"])
+                        elif event.get("kind") == "done":
+                            finish_reason = event.get("finish_reason", "stop")
+                            prompt_tokens = event.get("prompt_tokens") or prompt_tokens
+                            completion_tokens = event.get("completion_tokens") or 0
                 self.breaker.record_success()
             except Exception:
                 self.breaker.record_failure()
