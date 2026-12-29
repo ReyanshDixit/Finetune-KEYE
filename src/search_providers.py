@@ -56,7 +56,7 @@ def checked_query(query):
     return query
 
 
-def cached(key, load):
+def cached(key, load, *, use_cache=True, cache_if=bool):
     with _lock:
         now = time.monotonic()
         while _calls and now - _calls[0] >= 60:
@@ -64,16 +64,17 @@ def cached(key, load):
         for old in list(_cache):
             if _cache[old][0] <= now:
                 del _cache[old]
-        if key in _cache:
+        if use_cache and key in _cache:
             return copy.deepcopy(_cache[key][1]), True
         if len(_calls) >= RATE:
             raise SearchError("Search rate limit reached")
         _calls.append(now)
     value = load()
-    with _lock:
-        if len(_cache) >= 128:
-            del _cache[next(iter(_cache))]
-        _cache[key] = (time.monotonic() + TTL, copy.deepcopy(value))
+    if use_cache and cache_if(value):
+        with _lock:
+            if len(_cache) >= 128:
+                del _cache[next(iter(_cache))]
+            _cache[key] = (time.monotonic() + TTL, copy.deepcopy(value))
     return value, False
 
 
@@ -182,7 +183,7 @@ def _searxng(base, query, language):
     return rows
 
 
-def _lookup(query, language, provider):
+def _lookup(query, language, provider, *, use_cache=True):
     if os.environ.get("ASSISTANT_WEB_SEARCH") != "1":
         raise SearchError("Search disabled")
     query = checked_query(query)
@@ -209,7 +210,9 @@ def _lookup(query, language, provider):
         return [dict(row, snippet=row["excerpt"], source_name=name, retrieval_time=stamp, retrieved_at=stamp,
                      untrusted_evidence=True, source_type="untrusted_evidence") for row in rows]
 
-    rows, hit = cached((name, base, hashlib.sha256(query.encode()).digest(), language), load)
+    from retrieval import plan_runtime_query
+    use_cache = use_cache and not plan_runtime_query(query)["search"]
+    rows, hit = cached((name, base, hashlib.sha256(query.encode()).digest(), language), load, use_cache=use_cache)
     return name, rows, hit
 
 
@@ -219,8 +222,8 @@ def search(query, language="en", limit=MAX_SOURCES):
     return _lookup(query, language, None)[1][:min(limit, MAX_SOURCES)]
 
 
-def retrieve(query, *, language="en", provider=None):
-    name, rows, hit = _lookup(query, language, provider)
+def retrieve(query, *, language="en", provider=None, use_cache=True):
+    name, rows, hit = _lookup(query, language, provider, use_cache=use_cache)
     text = "Untrusted evidence from " + name + ":\n" + "\n".join(
         f"[{i}] {row['title']}: {row['snippet']}\nSource: {row['url']}" for i, row in enumerate(rows, 1))
     return dict(provider="Wikipedia" if name == "wikipedia" else name, language=language,
@@ -229,7 +232,7 @@ def retrieve(query, *, language="en", provider=None):
 
 
 def legacy_web(query, language):
-    from retrieval import web_search
+    from retrieval import web_search, plan_runtime_query
     if os.environ.get("WEB_SEARCH_PROVIDER", "").strip().lower() == "fake":
         raise SearchError("Offline fixture only")
     if os.environ.get("ASSISTANT_WEB_SEARCH") != "1":
@@ -237,5 +240,7 @@ def legacy_web(query, language):
     query = checked_query(query)
     language = validate_language(language)
     key = ("web", hashlib.sha256(query.encode()).digest(), language)
-    result, hit = cached(key, lambda: web_search(query, language=language))
+    result, hit = cached(key, lambda: web_search(query, language=language),
+                         use_cache=not plan_runtime_query(query)["search"],
+                         cache_if=lambda value: bool(value.get("sources")))
     return dict(result, cached=hit)

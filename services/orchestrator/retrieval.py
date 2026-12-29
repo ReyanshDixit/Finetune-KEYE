@@ -84,7 +84,7 @@ def _src_retrieval():
 
 def search_and_fetch(query, *, fake_mode=True, fetch_pages=True):
     """Run provider-agnostic search through src.retrieval and packages.tools."""
-    return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages)
+    return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, use_cache=False)
 
 
 @lru_cache(maxsize=1)
