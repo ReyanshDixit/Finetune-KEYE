@@ -45,3 +45,11 @@ quality triage removes 178 weak/repeated candidates from the verified
 2,500 source index, leaving 2,322 for individual review. Dataset tests
 14/14; human-import test verifies blank ratings fail and a synthetic
 unit-test fixture is not mixed with evaluation evidence. No train admission.
+
+Final exact-tree regression: 394 unit tests (7 existing skips), 98 eval,
+20 training, 14 dataset tests, compileall, README dry-run, authenticated
+portfolio dry-run, shell syntax and git diff --check all exit 0. The
+unchanged release gate exits 1. Latest hosted PR-event Dataset checks
+initially failed the existing report-heading check; no validator was
+modified. Restored the five required PR headings, verified the local
+report checker exits 0, and re-push this result note to retrigger CI.
