@@ -138,9 +138,27 @@ def markdown_to_safe_html(text):
     return sanitize_html(_render(text, True))
 
 
+def _validate_markdown_fences(text):
+    fence = None
+    for line in text.splitlines():
+        match = _FENCE.match(line)
+        if not match:
+            continue
+        marker, suffix = match.groups()
+        if fence is None:
+            if not suffix.endswith(marker):
+                fence = marker
+        elif marker.startswith(fence) and not suffix.strip():
+            fence = None
+    if fence is not None:
+        raise ValueError("Incomplete code fence")
+
+
 def format_content(text, output):
     if output == "text":
         return markdown_to_text(text)
     if output == "html":
         return markdown_to_safe_html(text)
+    if output == "markdown":
+        _validate_markdown_fences(text)
     return text

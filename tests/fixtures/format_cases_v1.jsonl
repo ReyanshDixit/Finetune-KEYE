@@ -1,0 +1,100 @@
+{"case_id":"markdown_to_text-01","criterion":"markdown_to_text","input":"# First heading","expected":"First heading","notes":"Level one"}
+{"case_id":"markdown_to_text-02","criterion":"markdown_to_text","input":"## Second heading","expected":"Second heading","notes":"Level two"}
+{"case_id":"markdown_to_text-03","criterion":"markdown_to_text","input":"### Third section","expected":"Third section","notes":"Level three"}
+{"case_id":"markdown_to_text-04","criterion":"markdown_to_text","input":"#### Fourth section","expected":"Fourth section","notes":"Level four"}
+{"case_id":"markdown_to_text-05","criterion":"markdown_to_text","input":"##### Fifth section","expected":"Fifth section","notes":"Level five"}
+{"case_id":"markdown_to_text-06","criterion":"markdown_to_text","input":"###### Sixth section","expected":"Sixth section","notes":"Level six"}
+{"case_id":"markdown_to_text-07","criterion":"markdown_to_text","input":"Make **this strong** now","expected":"Make this strong now","notes":"Asterisk bold"}
+{"case_id":"markdown_to_text-08","criterion":"markdown_to_text","input":"This is __important__","expected":"This is important","notes":"Underscore bold"}
+{"case_id":"markdown_to_text-09","criterion":"markdown_to_text","input":"A *small* change","expected":"A small change","notes":"Asterisk emphasis"}
+{"case_id":"markdown_to_text-10","criterion":"markdown_to_text","input":"A _quiet_ note","expected":"A quiet note","notes":"Underscore emphasis"}
+{"case_id":"markdown_to_text-11","criterion":"markdown_to_text","input":"- Apples\n- Pears","expected":"- Apples\n- Pears","notes":"Unsupported lists stay literal"}
+{"case_id":"markdown_to_text-12","criterion":"markdown_to_text","input":"- Parent\n  - Child","expected":"- Parent\n  - Child","notes":"Nested list indentation"}
+{"case_id":"markdown_to_text-13","criterion":"markdown_to_text","input":"1. Measure\n2. Compare","expected":"1. Measure\n2. Compare","notes":"Numbered list"}
+{"case_id":"markdown_to_text-14","criterion":"markdown_to_text","input":"> A useful quote","expected":"> A useful quote","notes":"Blockquote stays literal"}
+{"case_id":"markdown_to_text-15","criterion":"markdown_to_text","input":"| Item | Cost |\n| --- | --- |\n| Pen | 2 |","expected":"| Item | Cost |\n| --- | --- |\n| Pen | 2 |","notes":"Table stays literal"}
+{"case_id":"markdown_to_text-16","criterion":"markdown_to_text","input":"```python\n  print(7)\n```","expected":"  print(7)\n","notes":"Preserve code indentation"}
+{"case_id":"markdown_to_text-17","criterion":"markdown_to_text","input":"Run `len(items)` here","expected":"Run len(items) here","notes":"Inline code"}
+{"case_id":"markdown_to_text-18","criterion":"markdown_to_text","input":"Read [the guide](https://example.invalid/guide)","expected":"Read the guide (https://example.invalid/guide)","notes":"Link destination survives"}
+{"case_id":"markdown_to_text-19","criterion":"markdown_to_text","input":"## **Summary**\nUse `x_y`","expected":"Summary\nUse x_y","notes":"Mixed formatting"}
+{"case_id":"markdown_to_text-20","criterion":"markdown_to_text","input":"Literal <div> & text","expected":"Literal <div> & text","notes":"Text is not HTML"}
+{"case_id":"markdown_to_text-21","criterion":"markdown_to_text","input":"### Line\r\nNext\r\n","expected":"Line\r\nNext\r\n","notes":"CRLF retained"}
+{"case_id":"markdown_to_text-22","criterion":"markdown_to_text","input":"**नमस्कार** Welt","expected":"नमस्कार Welt","notes":"Unicode"}
+{"case_id":"markdown_to_text-23","criterion":"markdown_to_text","input":"~~~sh\necho test\n~~~","expected":"echo test\n","notes":"Tilde fence"}
+{"case_id":"markdown_to_text-24","criterion":"markdown_to_text","input":"```a + b```","expected":"a + b","notes":"Single line code"}
+{"case_id":"markdown_to_text-25","criterion":"markdown_to_text","input":"A **broken marker","expected":"A **broken marker","notes":"Ambiguous construct remains literal"}
+{"case_id":"markdown_to_safe_html-01","criterion":"markdown_to_safe_html","input":"# Start here","expected":"<h1>Start here</h1>","notes":"Heading one"}
+{"case_id":"markdown_to_safe_html-02","criterion":"markdown_to_safe_html","input":"## Learn first","expected":"<h2>Learn first</h2>","notes":"Heading two"}
+{"case_id":"markdown_to_safe_html-03","criterion":"markdown_to_safe_html","input":"### A checkpoint","expected":"<h3>A checkpoint</h3>","notes":"Heading three"}
+{"case_id":"markdown_to_safe_html-04","criterion":"markdown_to_safe_html","input":"#### Another heading","expected":"<h4>Another heading</h4>","notes":"Heading four"}
+{"case_id":"markdown_to_safe_html-05","criterion":"markdown_to_safe_html","input":"##### A fifth heading","expected":"<h4>A fifth heading</h4>","notes":"Allowed heading clamp"}
+{"case_id":"markdown_to_safe_html-06","criterion":"markdown_to_safe_html","input":"###### A sixth heading","expected":"<h4>A sixth heading</h4>","notes":"Allowed heading clamp"}
+{"case_id":"markdown_to_safe_html-07","criterion":"markdown_to_safe_html","input":"**Bold choice**","expected":"<p><strong>Bold choice</strong></p>","notes":"Bold"}
+{"case_id":"markdown_to_safe_html-08","criterion":"markdown_to_safe_html","input":"*Soft emphasis*","expected":"<p><em>Soft emphasis</em></p>","notes":"Emphasis"}
+{"case_id":"markdown_to_safe_html-09","criterion":"markdown_to_safe_html","input":"Inspect `a < b`","expected":"<p>Inspect <code>a &lt; b</code></p>","notes":"Inline code escaped"}
+{"case_id":"markdown_to_safe_html-10","criterion":"markdown_to_safe_html","input":"[docs](https://example.invalid/docs)","expected":"<p><a href=\"https://example.invalid/docs\">docs</a></p>","notes":"Safe link"}
+{"case_id":"markdown_to_safe_html-11","criterion":"markdown_to_safe_html","input":"- One\n- Two","expected":"<p>- One</p><p>- Two</p>","notes":"Unsupported list literal lines"}
+{"case_id":"markdown_to_safe_html-12","criterion":"markdown_to_safe_html","input":"- Outer\n  - Inner","expected":"<p>- Outer</p><p>  - Inner</p>","notes":"Nested list literal"}
+{"case_id":"markdown_to_safe_html-13","criterion":"markdown_to_safe_html","input":"> Another quote","expected":"<p>&gt; Another quote</p>","notes":"Quote marker escaped"}
+{"case_id":"markdown_to_safe_html-14","criterion":"markdown_to_safe_html","input":"| X | Y |\n| --- | --- |\n| 1 | 2 |","expected":"<p>| X | Y |</p><p>| --- | --- |</p><p>| 1 | 2 |</p>","notes":"Table readable literal"}
+{"case_id":"markdown_to_safe_html-15","criterion":"markdown_to_safe_html","input":"```py\nx < 3\n```","expected":"<pre><code>x &lt; 3\n</code></pre>","notes":"Fenced code escaped"}
+{"case_id":"markdown_to_safe_html-16","criterion":"markdown_to_safe_html","input":"```rust\nlet x = 2;","expected":"<pre><code>let x = 2;</code></pre>","notes":"Unclosed code balanced"}
+{"case_id":"markdown_to_safe_html-17","criterion":"markdown_to_safe_html","input":"A **missing final marker","expected":"<p>A **missing final marker</p>","notes":"Unclosed bold literal"}
+{"case_id":"markdown_to_safe_html-18","criterion":"markdown_to_safe_html","input":"| odd | columns\n| ---","expected":"<p>| odd | columns</p><p>| ---</p>","notes":"Malformed table readable"}
+{"case_id":"markdown_to_safe_html-19","criterion":"markdown_to_safe_html","input":"## Alpha\r\nBeta\nGamma\r","expected":"<h2>Alpha</h2><p>Beta</p><p>Gamma</p>","notes":"Mixed line endings"}
+{"case_id":"markdown_to_safe_html-20","criterion":"markdown_to_safe_html","input":"```empty\n```","expected":"<pre><code></code></pre>","notes":"Empty code block"}
+{"case_id":"markdown_to_safe_html-21","criterion":"markdown_to_safe_html","input":"- Code follows\n  ```py\n  x = 8\n  ```","expected":"<p>- Code follows</p><pre><code>  x = 8\n</code></pre>","notes":"Fence inside list"}
+{"case_id":"markdown_to_safe_html-22","criterion":"markdown_to_safe_html","input":"Literal <mark>text</mark> & more","expected":"<p>Literal &lt;mark&gt;text&lt;/mark&gt; &amp; more</p>","notes":"Raw markup escaped"}
+{"case_id":"markdown_to_safe_html-23","criterion":"markdown_to_safe_html","input":"## **Review** and `42`","expected":"<h2><strong>Review</strong> and <code>42</code></h2>","notes":"Mixed inline"}
+{"case_id":"markdown_to_safe_html-24","criterion":"markdown_to_safe_html","input":"**こんにちは** _world_","expected":"<p><strong>こんにちは</strong> <em>world</em></p>","notes":"Unicode"}
+{"case_id":"markdown_to_safe_html-25","criterion":"markdown_to_safe_html","input":"~~~js\nconst flag = true;\n~~~","expected":"<pre><code>const flag = true;\n</code></pre>","notes":"Tilde fence balanced"}
+{"case_id":"sanitize_html-01","criterion":"sanitize_html","input":"<unknown>plain unknown</unknown>","expected":"plain unknown","notes":"Unknown tag stripped"}
+{"case_id":"sanitize_html-02","criterion":"sanitize_html","input":"<mark>marked text</mark>","expected":"marked text","notes":"Unlisted element"}
+{"case_id":"sanitize_html-03","criterion":"sanitize_html","input":"<p id=\"intro\" class=\"x\">paragraph</p>","expected":"<p>paragraph</p>","notes":"Unlisted attributes"}
+{"case_id":"sanitize_html-04","criterion":"sanitize_html","input":"<strong style=\"color:red\">safe bold</strong>","expected":"<strong>safe bold</strong>","notes":"Inline style dropped"}
+{"case_id":"sanitize_html-05","criterion":"sanitize_html","input":"<a href=\"https://example.invalid/a?x=1&amp;y=2\" title=\"ignored\">read</a>","expected":"<a href=\"https://example.invalid/a?x=1&amp;y=2\">read</a>","notes":"Safe HTTPS and entity"}
+{"case_id":"sanitize_html-06","criterion":"sanitize_html","input":"<a href=\"mailto:contact@example.invalid\">contact</a>","expected":"<a href=\"mailto:contact@example.invalid\">contact</a>","notes":"Synthetic mailto"}
+{"case_id":"sanitize_html-07","criterion":"sanitize_html","input":"2 < 5 & 7 > 3","expected":"2 &lt; 5 &amp; 7 &gt; 3","notes":"Literal comparison"}
+{"case_id":"sanitize_html-08","criterion":"sanitize_html","input":"</p>stray closing","expected":"stray closing","notes":"Stray closing ignored"}
+{"case_id":"sanitize_html-09","criterion":"sanitize_html","input":"<br/>next line","expected":"<br>next line","notes":"Void self-closing"}
+{"case_id":"sanitize_html-10","criterion":"sanitize_html","input":"<hr/>separator","expected":"<hr>separator","notes":"Void horizontal rule"}
+{"case_id":"sanitize_html-11","criterion":"sanitize_html","input":"<p>&lt;tag&gt; &amp; &#169;</p>","expected":"<p>&lt;tag&gt; &amp; ©</p>","notes":"Entity decoding and escaping"}
+{"case_id":"sanitize_html-12","criterion":"sanitize_html","input":"<p><em>unclosed text","expected":"<p><em>unclosed text</em></p>","notes":"Balance open elements"}
+{"case_id":"sanitize_html-13","criterion":"sanitize_html","input":"<p><strong>crossed</p></strong>","expected":"<p><strong>crossed</strong></p>","notes":"Balance crossed elements"}
+{"case_id":"sanitize_html-14","criterion":"sanitize_html","input":"<ul><li>first</li><li>second</li></ul>","expected":"<ul><li>first</li><li>second</li></ul>","notes":"Allowed lists"}
+{"case_id":"sanitize_html-15","criterion":"sanitize_html","input":"<a href=\"http://example.invalid/clear\">http link</a>","expected":"<a href=\"http://example.invalid/clear\">http link</a>","notes":"HTTP allowed"}
+{"case_id":"sanitize_html-16","criterion":"sanitize_html","input":"<a href=\"javascript:noop\">unsafe destination</a>","expected":"unsafe destination","notes":"Dangerous href stripped"}
+{"case_id":"sanitize_html-17","criterion":"sanitize_html","input":"<p onclick=\"noop()\">event-free</p>","expected":"<p>event-free</p>","notes":"Event attribute stripped"}
+{"case_id":"sanitize_html-18","criterion":"sanitize_html","input":"<script>noop()</script><p>visible</p>","expected":"noop()<p>visible</p>","notes":"Active tag stripped; text remains inert"}
+{"case_id":"sanitize_html-19","criterion":"sanitize_html","input":"<iframe src=\"https://example.invalid/frame\">fallback</iframe>","expected":"fallback","notes":"Frame element stripped"}
+{"case_id":"sanitize_html-20","criterion":"sanitize_html","input":"<a href=\"https://example.invalid/path\" target=\"_blank\">safe target</a>","expected":"<a href=\"https://example.invalid/path\">safe target</a>","notes":"Target stripped"}
+{"case_id":"json_envelope-01","criterion":"json_envelope","input":"{\"generated\":\"**Default markup**\"}","expected":{"status":200,"content":"**Default markup**","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-02","criterion":"json_envelope","input":"{\"generated\":\"### Explicit Markdown\",\"format\":\"markdown\"}","expected":{"status":200,"content":"### Explicit Markdown","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-03","criterion":"json_envelope","input":"{\"generated\":\"**Plain conversion**\",\"format\":\"text\"}","expected":{"status":200,"content":"Plain conversion","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-04","criterion":"json_envelope","input":"{\"generated\":\"_HTML conversion_\",\"format\":\"html\"}","expected":{"status":200,"content":"<p><em>HTML conversion</em></p>","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-05","criterion":"json_envelope","input":"{\"generated\":\"Hello, नमस्ते\"}","expected":{"status":200,"content":"Hello, नमस्ते","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-06","criterion":"json_envelope","input":"{\"generated\":\"日本語の例\",\"format\":\"text\"}","expected":{"status":200,"content":"日本語の例","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-07","criterion":"json_envelope","input":"{\"generated\":\"Quoted \\\"message\\\"\"}","expected":{"status":200,"content":"Quoted \"message\"","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-08","criterion":"json_envelope","input":"{\"generated\":\"Line A\\nLine B\",\"format\":\"text\"}","expected":{"status":200,"content":"Line A\nLine B","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-09","criterion":"json_envelope","input":"{\"generated\":\"Path C:\\\\demo\",\"format\":\"markdown\"}","expected":{"status":200,"content":"Path C:\\demo","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-10","criterion":"json_envelope","input":"{\"generated\":\"Price: 12.50\"}","expected":{"status":200,"content":"Price: 12.50","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-11","criterion":"json_envelope","input":"{\"generated\":\"Read [guide](https://example.invalid/ref)\",\"format\":\"text\"}","expected":{"status":200,"content":"Read guide (https://example.invalid/ref)","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-12","criterion":"json_envelope","input":"{\"generated\":\"Raw <b>text</b>\",\"format\":\"html\"}","expected":{"status":200,"content":"<p>Raw &lt;b&gt;text&lt;/b&gt;</p>","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-13","criterion":"json_envelope","input":"{\"generated\":\"**Résumé**\",\"format\":\"html\"}","expected":{"status":200,"content":"<p><strong>Résumé</strong></p>","usage":"absent"},"notes":"Actual authenticated completion response; fixture generation"}
+{"case_id":"json_envelope-14","criterion":"json_envelope","input":"{\"serialize\":{\"choices\":[{\"message\":{\"content\":\"Usage fixture\"}}],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":1,\"total_tokens\":3}}}","expected":{"status":200,"content":"Usage fixture","usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}},"notes":"Actual Handler.reply serialization, not a claim that completions emit usage"}
+{"case_id":"json_envelope-15","criterion":"json_envelope","input":"{\"serialize\":{\"choices\":[{\"message\":{\"content\":\"Extension fixture\"}}],\"extension\":{\"label\":\"extra\"}}}","expected":{"status":200,"content":"Extension fixture","usage":"absent","extension":{"label":"extra"}},"notes":"Actual Handler.reply serialization with optional extension, not an endpoint feature claim"}
+{"case_id":"code_fence-01","criterion":"code_fence","input":"{\"generated\":\"```python\\nprint(1)\",\"format\":\"html\"}","expected":{"status":200,"content":"<pre><code>print(1)</code></pre>"},"notes":"Unclosed backtick fence balanced in HTML"}
+{"case_id":"code_fence-02","criterion":"code_fence","input":"{\"generated\":\"~~~python\\nprint(2)\",\"format\":\"html\"}","expected":{"status":200,"content":"<pre><code>print(2)</code></pre>"},"notes":"Unclosed tilde fence balanced in HTML"}
+{"case_id":"code_fence-03","criterion":"code_fence","input":"{\"generated\":\"```py\\nprint(3)\\n```\",\"format\":\"markdown\"}","expected":{"status":200,"content":"```py\nprint(3)\n```"},"notes":"Language tag preserved by Markdown"}
+{"case_id":"code_fence-04","criterion":"code_fence","input":"{\"generated\":\"```rust\\nlet x = 4;\\n```\",\"format\":\"markdown\"}","expected":{"status":200,"content":"```rust\nlet x = 4;\n```"},"notes":"Complete Rust fence"}
+{"case_id":"code_fence-05","criterion":"code_fence","input":"{\"generated\":\"There is no fence here.\",\"format\":\"markdown\"}","expected":{"status":200,"content":"There is no fence here."},"notes":"No manufactured fence"}
+{"case_id":"code_fence-06","criterion":"code_fence","input":"{\"generated\":\"```python\\n```\",\"format\":\"html\"}","expected":{"status":200,"content":"<pre><code></code></pre>"},"notes":"Empty HTML fence"}
+{"case_id":"code_fence-07","criterion":"code_fence","input":"{\"generated\":\"- Example\\n  ```py\\n  a = 5\\n  ```\",\"format\":\"html\"}","expected":{"status":200,"content":"<p>- Example</p><pre><code>  a = 5\n</code></pre>"},"notes":"Indented fence"}
+{"case_id":"code_fence-08","criterion":"code_fence","input":"{\"generated\":\"```py\\nx = 1\\n```\\n~~~sh\\necho two\",\"format\":\"html\"}","expected":{"status":200,"content":"<pre><code>x = 1\n</code></pre><pre><code>echo two</code></pre>"},"notes":"Two blocks; unfinished final block closes"}
+{"case_id":"code_fence-09","criterion":"code_fence","input":"{\"generated\":\"```sql\\n  SELECT 1;\\n```\",\"format\":\"text\"}","expected":{"status":200,"content":"  SELECT 1;\n"},"notes":"Text preserves code indentation"}
+{"case_id":"code_fence-10","criterion":"code_fence","input":"{\"generated\":\"```go\\nfmt.Println(6)\",\"format\":\"text\"}","expected":{"status":200,"content":"fmt.Println(6)"},"notes":"Text has no incomplete delimiter"}
+{"case_id":"code_fence-11","criterion":"code_fence","input":"{\"generated\":\"```py\\nprint(7)\",\"format\":\"markdown\"}","expected":{"status":503,"content":"model_unavailable"},"notes":"Reject incomplete Markdown backtick fence"}
+{"case_id":"code_fence-12","criterion":"code_fence","input":"{\"generated\":\"~~~py\\nprint(8)\",\"format\":\"markdown\"}","expected":{"status":503,"content":"model_unavailable"},"notes":"Reject incomplete Markdown tilde fence"}
+{"case_id":"code_fence-13","criterion":"code_fence","input":"{\"generated\":\"```py\\nprint(9)\\n```\\n```sh\\necho nine\\n```\",\"format\":\"markdown\"}","expected":{"status":200,"content":"```py\nprint(9)\n```\n```sh\necho nine\n```"},"notes":"Multiple complete blocks"}
+{"case_id":"code_fence-14","criterion":"code_fence","input":"{\"generated\":\"~~~ruby\\nputs 10\\n~~~\",\"format\":\"markdown\"}","expected":{"status":200,"content":"~~~ruby\nputs 10\n~~~"},"notes":"Complete tilde fence and language tag"}
+{"case_id":"code_fence-15","criterion":"code_fence","input":"{\"generated\":\"````text\\n```inner\\n````\",\"format\":\"markdown\"}","expected":{"status":200,"content":"````text\n```inner\n````"},"notes":"Valid longer fence permits inner shorter marker"}
