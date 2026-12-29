@@ -55,6 +55,8 @@ curl -sN http://127.0.0.1:8091/v1/chat/stream \
   -d '{"messages":[{"role":"user","content":"Explain a cache hit in one sentence."}],"max_output_tokens":16}'
 ```
 
+For an opt-in short answer, request `max_output_tokens: 99` and ask for one direct sentence. This bounds provider generation, not total response length: deterministic harness answers and required citation suffixes can be additional text. A `message.completed` event with `finish_reason: length` is a partial answer, not a verified complete result. The runtime requests `think: false`; unexpected nonempty or malformed reasoning fields and textual reasoning markers fail closed rather than being emitted. This does not guarantee correctness, detect every possible unmarked reasoning trace, or promise zero latency. The default token budget stays unchanged.
+
 The runtime posts to `{OLLAMA_HOST}/api/chat` with `"stream": true` and emits each NDJSON content piece as a `message.delta` frame. `POST /v1/chat/stream` flushes each SSE frame as it is produced. A client disconnect ends that response without taking down the loopback server. It keeps the Model One system prompt, inspects every user turn in the request history, wraps user text, injects retrieved pages as `<untrusted_evidence>`, and runs search/fetch before generation when the planner asks for search or the client sets `retrieval: true`.
 
 If the daemon is down, the request times out, the host returns an HTTP error, or the local model tag is missing, the stream ends with `error` and `code: "model_unavailable"`. Connection and timeout failures set `retryable: true`. A missing model sets `retryable: false`. The live path never switches to fake mode.
