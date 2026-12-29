@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useRef, useState, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, memo, useRef, useState, type ReactNode } from 'react';
 
 function highlighted(text: string, language?: string) {
   if (!language || text.length > 32000 || !/^(?:py|python|js|javascript|ts|typescript|jsx|tsx|json|java|go|rust|rs|c|cpp|c\+\+|sql|sh|bash|shell|ruby|rb|yaml|yml)$/i.test(language)) return text;
@@ -43,6 +43,10 @@ export function CodeBlock({ children, pending = false }: { children?: ReactNode;
 }
 
 
+const StreamingCodeBlock = memo(function StreamingCodeBlock({ language, text }: { language?: string; text: string }) {
+  return <CodeBlock pending><code className={language ? `language-${language}` : undefined}>{text}</code></CodeBlock>;
+});
+
 export function StreamingMessage({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   const opener = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n/gm;
@@ -58,7 +62,7 @@ export function StreamingMessage({ text }: { text: string }) {
     const close = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\r?\\n|$)`, 'gm');
     close.lastIndex = start;
     const end = close.exec(text);
-    parts.push(<CodeBlock key={`code-${match.index}`} pending><code className={language ? `language-${language}` : undefined}>{text.slice(start, end?.index ?? text.length)}</code></CodeBlock>);
+    parts.push(<StreamingCodeBlock key={`code-${match.index}`} language={language} text={text.slice(start, end?.index ?? text.length)} />);
     offset = end ? close.lastIndex : text.length;
     if (!end) break;
     opener.lastIndex = offset;

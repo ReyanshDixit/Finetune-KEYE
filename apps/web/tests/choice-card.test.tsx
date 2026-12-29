@@ -102,6 +102,20 @@ describe('explicit choice fence', () => {
     expect(screen.getByRole('button', { name: 'Copy code' }).getAttribute('title')).toBe('Copy unavailable');
     expect(writeText).toHaveBeenCalledExactlyOnceWith('hello\n');
   });
+  it('preserves closed streaming code while later partial code changes', () => {
+    const closed = '```python\nprint(1)\n```\n\n';
+    const { rerender } = render(<StreamingMessage text={closed + '~~~js\nconst x'} />);
+    const first = screen.getByRole('region', { name: 'python code block' });
+    expect(first.textContent).toBe('print(1)\n');
+    rerender(<StreamingMessage text={closed + '~~~js\nconst x = 2;\n~~~\nDone.'} />);
+    expect(screen.getByRole('region', { name: 'python code block' })).toBe(first);
+    expect(screen.getByRole('region', { name: 'js code block' }).textContent).toBe('const x = 2;\n');
+    expect(screen.getByRole('button', { name: 'Copy python code' })).toHaveProperty('disabled', true);
+    expect(screen.getByText('Done.')).toBeTruthy();
+    rerender(<StreamingMessage text={'```python\nprint(3)\n```'} />);
+    expect(screen.getByRole('region', { name: 'python code block' }).textContent).toBe('print(3)\n');
+  });
+
   it('streams closed and unfinished fences while leaving links and choices inert until final Markdown', () => {
     const partial = '[link](https://example.invalid)\n\n' + valid + '\n\n~~~js\nconst x = 1;';
     const { container } = render(<StreamingMessage text={partial} />);
