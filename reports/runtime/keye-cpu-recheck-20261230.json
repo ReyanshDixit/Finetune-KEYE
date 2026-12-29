@@ -1,0 +1,32 @@
+{
+  "classification": "LOCAL_CPU_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+  "model": "keye-v1-tuned:latest",
+  "model_digest": "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244",
+  "system_sha256": "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63",
+  "platform": "x86_64",
+  "options": {
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 2048,
+    "num_predict": 64,
+    "num_gpu": 0,
+    "num_thread": 4
+  },
+  "planned": 100,
+  "status": "request_failure",
+  "rows": [
+    {
+      "index": 1,
+      "prompt_sha256": "0fbd044df4e161bd790d78ab6e4367686d77fc91aea57a5c358f83b649ddbb98",
+      "status": "error",
+      "error_type": "TimeoutError"
+    }
+  ],
+  "elapsed_seconds": 30.490996156993788,
+  "attempted": 1,
+  "successes": 0,
+  "errors": 1,
+  "p50_ms": null,
+  "p95_ms": null,
+  "complete": false
+}
