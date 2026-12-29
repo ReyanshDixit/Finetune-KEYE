@@ -1,7 +1,7 @@
 {
   "baseline_sha": "ae2c08fbf59772e9e14c21b258c977d97d04f44b",
   "new_adapter_sha": null,
-  "generated_at": "2026-12-29T12:22:51.126923+00:00",
+  "generated_at": "2026-12-29T12:23:55.895975+00:00",
   "final_status": "BLOCKED",
   "adapter_status": "BLOCKED",
   "comparison_matrix": [
@@ -528,14 +528,25 @@
       },
       {
         "command": "git diff --check main HEAD",
-        "exit_code_or_result": "pending final branch validation; see PR section"
+        "exit_code_or_result": "0"
       }
-    ]
+    ],
+    "publication": {
+      "branch_created": 0,
+      "logical_commits": 7,
+      "branch_diff_check": 0,
+      "protected_diff": 0,
+      "push": 0,
+      "draft_pr_created": true
+    }
   },
   "pr": {
     "branch": "agent/refinement-cycle-1",
-    "url": null,
+    "url": "https://github.com/ReyanshDixit/Finetune-KEYE/pull/111",
+    "number": 111,
     "merged": false,
-    "status": "pending publication"
+    "status": "open_draft",
+    "initial_head": "4ee858e0503f8adf1147d5f1e1ce782423aff1e1",
+    "hosted_ci": "pending_final_head"
   }
 }

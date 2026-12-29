@@ -146,10 +146,19 @@ Candidate status: BLOCKED, not staged or promoted. I did not create promotion-ca
 | `python3 src/release_gate.py` | 1, seven blocks |
 | `git diff --check (working diff)` | 0 |
 | `gh auth status (ordinary sandbox)` | 1, DNS unavailable; not an authentication conclusion |
-| `git diff --check main HEAD` | pending final branch validation; see PR section |
+| `git diff --check main HEAD` | 0, committed branch passed |
 
 Earlier local discovery/file/hash checks, report materialization, and command outputs are recorded in their respective phase reports; a mistyped one-line inspection command exited 1 and was corrected without changes. Exact substantive verification logs and private inputs remain in the owner's refinement folder. README readiness status remains factually correct, so no change to it.
 
 ## PR
 
-Branch: agent/refinement-cycle-1. Draft status pending publication. Merge prohibited while release gate exit 1, no compatible training GPU or genuine human calibration. Private rows, adapter weights, system prompt, raw review mapping and hash list are excluded from Git. Commit and PR metadata will be updated with actual publication result.
+Branch: agent/refinement-cycle-1. [Draft PR #111](https://github.com/ReyanshDixit/Finetune-KEYE/pull/111), open and unmerged. Seven logical commits pushed successfully (initial head 4ee858e0503f8adf1147d5f1e1ce782423aff1e1); final documentation records the confirmed link. Merge prohibited: release gate exit 1, no compatible training GPU or genuine human calibration. Private rows, adapter weights, system prompt, raw review mapping and private hash list excluded from Git. Hosted CI final-head checks are pending at this point; no green claim is made.
+
+| Publication command | Exit/result |
+|---|---|
+| git checkout -b agent/refinement-cycle-1 | 0 |
+| seven logical git add/commit operations | 0 each |
+| git diff --check main HEAD | 0 |
+| git diff --exit-code main HEAD -- protected paths | 0 |
+| git push -u origin agent/refinement-cycle-1 | 0 |
+| Create draft PR against main | confirmed, #111 |
