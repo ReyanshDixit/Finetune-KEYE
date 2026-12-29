@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { visualObservation } from './transport';
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const LIMITATION = 'Unverified visual observation. Image content alone cannot establish authenticity, identity, origin, or factual truth.';
@@ -21,7 +22,7 @@ function encode(file: File, signal: AbortSignal): Promise<string> {
   });
 }
 
-export function VisionPanel({ disabled = false, onBusy }: { disabled?: boolean; onBusy?: (busy: boolean) => void }) {
+export function VisionPanel({ disabled = false, onBusy, onAttachObservation }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [question, setQuestion] = useState('What is visible in this image?');
   const [answer, setAnswer] = useState('');
@@ -63,7 +64,7 @@ export function VisionPanel({ disabled = false, onBusy }: { disabled?: boolean; 
       <label>Question<input value={question} maxLength={500} disabled={busy || disabled} onChange={e => setQuestion(e.target.value)} /></label>
       <div className="vision-actions"><button type="submit" disabled={!file || !question.trim() || busy || disabled}>Analyze image</button>{busy && <button type="button" onClick={() => run.current?.abort()}>Stop</button>}</div>
       <p className="vision-note">{LIMITATION} Image sent only to the configured local model. This tool does not save the image or add it to chat history.</p>
-      {busy && <p role="status">Local model analyzing image…</p>}{error && <p role="alert">{error}</p>}{answer && <div aria-live="polite"><h3>Local observation</h3><p className="vision-result">{answer}</p></div>}
+      {busy && <p role="status">Local model analyzing image…</p>}{error && <p role="alert">{error}</p>}{answer && <div aria-live="polite"><h3>Local observation</h3><p className="vision-result">{answer}</p>{onAttachObservation && <button type="button" disabled={disabled || Boolean(busy) || !visualObservation(answer)} onClick={() => onAttachObservation(answer)} title={visualObservation(answer) ? "Attach to next new local chat message" : "Observation is too large or not eligible for attachment"}>Attach observation</button>}</div>}
     </form>
   </details>;
 }

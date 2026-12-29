@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
-import { runtimeTransport, TransportError, type ChatMessage, type ChatTransport } from './transport';
+import { runtimeTransport, TransportError, visualObservation, type VisualObservation, type ChatMessage, type ChatTransport } from './transport';
 import { VisionPanel } from './VisionPanel';
 import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
@@ -62,29 +62,51 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const [framesEnabled, setFramesEnabled] = useState(false);
   const [framesBusy, setFramesBusy] = useState(false);
   const visualBusy = visionBusy || framesBusy;
+  const [visualChatEnabled, setVisualChatEnabled] = useState(false);
+  const visualChatAvailable = useRef(false);
+  const [pendingVisual, setPendingVisual] = useState<VisualObservation | null>(null);
+  const [visualTurnLocal, setVisualTurnLocal] = useState(false);
+  const [visualNotice, setVisualNotice] = useState("");
+  const pendingVisualRef = useRef<VisualObservation | null>(null);
+  const clearVisual = useCallback(() => { pendingVisualRef.current = null; setPendingVisual(null); setVisualNotice(""); }, []);
+  const invalidateVisual = useCallback(() => {
+    if (pendingVisualRef.current === null) return;
+    clearVisual();
+    setVisualNotice("Local visual attachment cleared because the runtime is unavailable. Review your message before sending without it.");
+  }, [clearVisual]);
+  const updateVisualCapability = useCallback((enabled: boolean) => {
+    visualChatAvailable.current = enabled;
+    setVisualChatEnabled(enabled);
+    if (!enabled) invalidateVisual();
+  }, [invalidateVisual]);
+  useEffect(() => () => { pendingVisualRef.current = null; visualChatAvailable.current = false; }, []);
   const settings = useRef<HTMLDetailsElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (transport !== runtimeTransport) return;
+    if (transport !== runtimeTransport) { updateVisualCapability(false); return; }
     const controller = new AbortController();
+    let version = 0;
     const check = async () => {
+      const requestVersion = ++version;
       try {
         const response = await fetch('/healthz', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
         if (!response.ok) throw Error();
-        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean };
+        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean };
+        if (controller.signal.aborted || requestVersion !== version) return;
         if (status.status !== 'ok') throw Error();
         setVisionEnabled(status.vision_enabled === true);
         setFramesEnabled(status.vision_enabled === true && status.vision_frames_enabled === true);
+        updateVisualCapability(status.vision_enabled === true && status.visual_chat_enabled === true);
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
-      } catch { if (!controller.signal.aborted) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); } }
+      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); updateVisualCapability(false); } }
     };
     void check();
     window.addEventListener('focus', check);
-    return () => { controller.abort(); window.removeEventListener('focus', check); };
-  }, [transport]);
+    return () => { controller.abort(); visualChatAvailable.current = false; window.removeEventListener('focus', check); };
+  }, [transport, updateVisualCapability]);
   useEffect(() => {
     if (!drawer) return;
     nav.current?.querySelector('button')?.focus();
@@ -111,7 +133,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   useEffect(() => {
     if (!saveLocal) return;
     const conflict = () => {
-      saving.current = false; setSaveLocal(false);
+      saving.current = false; setSaveLocal(false); clearVisual();
       setStorageIssue('Saved history changed in another tab. Reload to use saved chats; current chats remain in memory.');
     };
     const persist = () => {
@@ -126,9 +148,10 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const timer = setTimeout(persist, 250);
     window.addEventListener('pagehide', persist);
     return () => { clearTimeout(timer); window.removeEventListener('pagehide', persist); window.removeEventListener('storage', storageChanged); };
-  }, [saveLocal, conversations, active]);
+  }, [saveLocal, conversations, active, clearVisual]);
   function toggleLocalHistory() {
     if (saving.current) {
+      clearVisual();
       saving.current = false; setSaveLocal(false);
       try { clearHistory(savedRevision.current); savedRevision.current = null; setStorageIssue(''); }
       catch { setStorageIssue('Could not clear saved chats. Clear this site’s browser data to remove them.'); }
@@ -177,8 +200,22 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   useEffect(() => { const element = list.current; if (!element || typeof ResizeObserver === 'undefined') return; const observer = new ResizeObserver(scrollEnd); observer.observe(element); if (element.firstElementChild) observer.observe(element.firstElementChild); return () => observer.disconnect(); }, [active, messages.length, scrollEnd]);
   useEffect(() => () => run.current?.abort(), []);
 
+  function attachObservation(text: string) {
+    const observation = visualObservation(text);
+    if (transport !== runtimeTransport || !visualChatEnabled || !visualChatAvailable.current || run.current || visualBusy || !observation) return;
+    pendingVisualRef.current = observation; setPendingVisual(observation); setVisualNotice("");
+  }
+
   async function start(prompt: string, kind: 'send' | 'retry' | 'edit') {
     if (!prompt.trim() || run.current || visualBusy) return;
+    const attached = kind === 'send' ? pendingVisualRef.current : null;
+    if (kind === 'send' && (pendingVisual !== pendingVisualRef.current
+        || (attached && (transport !== runtimeTransport || !visualChatAvailable.current || !visualChatEnabled)))) {
+      clearVisual();
+      setVisualNotice("Local visual attachment changed or became unavailable. No message was sent. Review your message and send again if intended.");
+      return;
+    }
+    clearVisual();
     // Warm the formatter while generating; saved completed messages also request it on restore.
     warmFormatter();
     const conversation = active; const assistantId = kind === 'send' ? uid() : lastAssistant?.id ?? uid();
@@ -192,7 +229,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       }
     }
     request.push({ role: 'user', content: prompt });
-    const controller = new AbortController(); run.current = controller; setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
+    const controller = new AbortController(); run.current = controller; setVisualTurnLocal(Boolean(attached)); setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
     setConversations(cs => cs.map(c => {
       if (c.id !== conversation) return c;
       const prefix = kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)));
@@ -202,7 +239,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
     const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
     try {
-      for await (const frame of transport.stream(request, controller.signal, web === 'auto' ? undefined : web === 'on')) {
+      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : web === 'auto' ? undefined : web === 'on')) {
         if (controller.signal.aborted || run.current !== controller) break;
         if (terminal) break;
         if (frame.event === 'message.start') {
@@ -233,11 +270,12 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received || wireId !== undefined ? 'partial' : 'error', tools: [], ...(controller.signal.aborted ? {} : { error: error instanceof TransportError ? error.message : 'The stream ended unexpectedly.', retryable: error instanceof TransportError ? error.retryable : true }) }));
     } finally { batch.discard(); if (run.current === controller) {
       if (document.activeElement === stopControl.current) input.current?.focus();
-      run.current = null; setRunningConversation(null);
+      run.current = null; setVisualTurnLocal(false); setRunningConversation(null);
     } }
   }
   const stop = () => run.current?.abort();
   function select(id: string) {
+    clearVisual();
     setDrawer(false);
     if (id === active) return;
     if (settings.current) settings.current.open = false;
@@ -304,9 +342,11 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
         {!messages.length ? <div className="empty"><h2>How can I help?</h2><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
-      <section className="compose-area" aria-label="Message composer">{visionEnabled && <VisionPanel disabled={busy || framesBusy} onBusy={setVisionBusy} />}{framesEnabled && <VideoFramesPanel disabled={busy || visionBusy} onBusy={setFramesBusy} />}<div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || visualBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
+      <section className="compose-area" aria-label="Message composer">{visionEnabled && <VisionPanel disabled={busy || framesBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled ? attachObservation : undefined} />}{framesEnabled && <VideoFramesPanel disabled={busy || visionBusy} onBusy={setFramesBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled ? attachObservation : undefined} />}<div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || visualBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { clearVisual(); setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
-        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title={connection}>KEYE V1</span><div className="composer-actions"><select className="web-mode" disabled={busyHere} aria-label="Web search" title="Auto searches current questions. Web sends this question to the configured provider. Off keeps it local." value={web} onChange={e => setWeb(e.target.value as typeof web)}><option value="auto">Auto</option><option value="on">Web</option><option value="off">Off</option></select>{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || visualBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
+        {visualNotice && <p className="vision-note" role="status">{visualNotice}</p>}
+        {pendingVisual && <div className="vision-note" role="status" aria-label="Pending visual attachment">Unverified observation attached to the next new message only. Web search is off for that turn. The attachment itself is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearVisual}>Remove attachment</button></div>}
+        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title={connection}>KEYE V1</span><div className="composer-actions"><select className="web-mode" disabled={busyHere || Boolean(pendingVisual) || visualTurnLocal} aria-label="Web search" title="Auto searches current questions. Web sends this question to the configured provider. Off keeps it local." value={pendingVisual || visualTurnLocal ? "off" : web} onChange={e => setWeb(e.target.value as typeof web)}><option value="auto">Auto</option><option value="on">Web</option><option value="off">Off</option></select>{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || visualBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
 
       </section>
     </main></div>;

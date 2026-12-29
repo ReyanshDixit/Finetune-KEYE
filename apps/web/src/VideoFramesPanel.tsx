@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { visualObservation } from './transport';
 import { sampleVideoFrames, type SampledFrames } from './videoFrames';
 
 const LIMITATION = 'Unverified visual observation. Two ordered still frames are not continuous video or proof of timing, motion, identity, authenticity, or events between them.';
 const MODEL = 'qwen3-vl:2b-instruct-q4_K_M';
 
-export function VideoFramesPanel({ disabled = false, onBusy }: { disabled?: boolean; onBusy?: (busy: boolean) => void }) {
+export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [samples, setSamples] = useState<SampledFrames | null>(null);
   const [question, setQuestion] = useState('Describe the visible differences between the first and second frame.');
@@ -80,7 +81,7 @@ export function VideoFramesPanel({ disabled = false, onBusy }: { disabled?: bool
       <p className="vision-note">{LIMITATION} The video and audio stay in this browser. Only two sampled PNGs are sent after you choose Analyze sampled frames. Nothing is added to chat history.</p>
       {busy && <p role="status">{busy === 'sampling' ? 'Sampling two frames locally…' : 'Local model analyzing two frames…'}</p>}
       {error && <p role="alert">{error}</p>}
-      {answer && <div aria-live="polite"><h3>Local frame observation</h3><p className="vision-result">{answer}</p></div>}
+      {answer && <div aria-live="polite"><h3>Local frame observation</h3><p className="vision-result">{answer}</p>{onAttachObservation && <button type="button" disabled={disabled || Boolean(busy) || !visualObservation(answer)} onClick={() => onAttachObservation(answer)} title={visualObservation(answer) ? "Attach to next new local chat message" : "Observation is too large or not eligible for attachment"}>Attach observation</button>}</div>}
     </form>
   </details>;
 }
