@@ -1,0 +1,45 @@
+{
+  "classification": "DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+  "baseline_sha": "2c68ff8c49f3f00fb680e6ece3dbf2b88e5d61f6",
+  "cycles": [
+    {
+      "cycle": 1,
+      "browser": {
+        "PASS": 42,
+        "FAIL": 17,
+        "UNCLEAR": 1
+      },
+      "targeted_retests": {
+        "PASS": 9,
+        "FAIL": 9
+      },
+      "gate_blocker_count": 7,
+      "merged_prs": [
+        165,
+        166,
+        167,
+        168
+      ],
+      "training_runs": 1,
+      "report": "cycle-1.md"
+    },
+    {
+      "cycle": 2,
+      "browser": {
+        "PASS": 50,
+        "FAIL": 10,
+        "UNCLEAR": 0
+      },
+      "gate_blocker_count": 7,
+      "merged_prs": [
+        169
+      ],
+      "training_runs": 0,
+      "report": "cycle-2.md",
+      "additional_targeted_marker_retest": "marker absent; generic uncertainty remains FAIL"
+    }
+  ],
+  "gate_delta": 0,
+  "stop_reason": "two matched cycles zero actual release gate delta; remaining approved work blocked on evidence, hardware, human review and authorized deployment",
+  "promotion_authorized": false
+}
