@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 _ALLOWED = frozenset("p br strong em code pre ul ol li blockquote h1 h2 h3 h4 table thead tbody tr th td a hr".split())
 _VOID = {"br", "hr"}
 _INLINE = re.compile(
-    r"`([^`\n]+)`|\[([^\]\n]+)\]\(([^()\s]+)\)|"
+    r"`([^`\n]+)`|\[([^\[\]\n]+)\]\(([^()\s]+)\)|"
     r"(?<!\w)(\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\4(?!\w)"
 )
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -111,6 +111,9 @@ def _render(text, html):
                     parts.append("</code></pre>")
             else:
                 parts.append(escape(raw, quote=False) if html else raw)
+        elif match and match[2].endswith(match[1]):
+            code = match[2][:-len(match[1])]
+            parts.append(f"<code>{escape(code, quote=False)}</code>" if html else code + end)
         elif match:
             fence = match[1]
             if html:

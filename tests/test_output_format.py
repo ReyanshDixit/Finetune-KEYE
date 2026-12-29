@@ -40,6 +40,11 @@ class ReviewedFormats(unittest.TestCase):
     def test_literal_code(self):
         self.assertEqual(markdown_to_text('```py\n  a_b = x ** 2\n```'), '  a_b = x ** 2\n')
 
+    def test_single_line_fence(self):
+        source = "```a < b```"
+        self.assertEqual(markdown_to_text(source), "a < b")
+        self.assertEqual(markdown_to_safe_html(source), "<code>a &lt; b</code>")
+
     def test_raw_markup(self):
         self.assertEqual(markdown_to_safe_html('<script>x</script>'), '<p>&lt;script&gt;x&lt;/script&gt;</p>')
 
