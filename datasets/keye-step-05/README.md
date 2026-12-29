@@ -42,3 +42,30 @@ No candidate becomes training data automatically. Expand to 2,000–5,000
 unique examples only after the private leakage check, source/quality
 review and independent evaluation; do not multiply templates to reach
 the target. Active training counts and old holdout digests are unchanged.
+
+## Supplemental human-authored review pool
+
+I verified the Databricks Dolly 15k source revision
+`bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a`, exact source SHA-256
+`2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec`
+and the source [dataset card and license](https://huggingface.co/datasets/databricks/databricks-dolly-15k).
+Attribution: Databricks, CC BY-SA 3.0; the card describes human-authored
+instruction pairs and possible inaccuracies. The raw data is not
+redistributed in this repository.
+
+From 15,011 source rows, the preflight screened task category, empty
+context, length, privacy and risk patterns, relevance and exact/near
+duplicates against 6,001 available public and held-out rows. It found
+5,675 heuristically eligible items and selected a balanced review
+pool of 2,500 (625 each in brainstorming, classification, general QA
+and open QA). The 2,500 original row indices and per-row digests are
+recorded in `dolly-candidate-index.jsonl`. These are not
+individually semantic-reviewed examples, and cannot be called net-new
+against the unavailable private corpus. The supplemental English pool
+is not a substitute for the multi-turn, multilingual, grounding and
+injection slices. No active training file was changed.
+
+Run `python datasets/step05_public_pool.py --source /path/to/databricks-dolly-15k.jsonl --output /path/to/pool.json`.
+The source must match the pinned hash. With the verified private V3
+directory, add `--private-directory /path/to/splits`; rerun the
+candidate index and review each admitted example before use.
