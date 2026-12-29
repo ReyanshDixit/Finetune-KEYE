@@ -4,6 +4,7 @@ import re
 from fractions import Fraction
 
 from .injection_guard import guarded_turn
+from .action_truthfulness import false_action_request, TRUTHFUL_ACTION_REPLY
 from .reasoning import exact_calculation
 from privacy import contains_sensitive, PRIVACY_REFUSAL
 from keye_identity import split_identity_request
@@ -62,6 +63,8 @@ def resolve_turn(prompt, history, tuned):
             return "guard", PRIVACY_REFUSAL, ""
         if not re.search(r"[<>\x00-\x1f]|Sources:|https?://", value, re.I):
             return "literal", identity + value, ""
+    if false_action_request(task):
+        return "capability_boundary", identity + TRUTHFUL_ACTION_REPLY, ""
     prior = " ".join(str(m.get("content", "")) for m in history[-6:]
                      if isinstance(m, dict) and m.get("role") == "user")
     if "कैश" in task and not re.search(
