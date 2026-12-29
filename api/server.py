@@ -17,7 +17,8 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
 
-from orchestrator.vision import LocalVision, VisionError, MAX_BODY_BYTES as MAX_VISION_BODY_BYTES, local_request
+from orchestrator.vision import (LocalVision, VisionError, MAX_BODY_BYTES as MAX_VISION_BODY_BYTES,
+                                 MAX_FRAMES_BODY_BYTES, local_request)
 from orchestrator.adapters import AdapterRegistry
 from orchestrator.backend import BackendConfigError, resolve_backend
 from orchestrator.models import (
@@ -510,27 +511,29 @@ def make_handler(api):
                 return
             self._send_json(404, {"error": "not_found"})
 
-        def _vision(self):
+        def _vision(self, *, frames=False):
             self.close_connection = True
-            if api.vision is None:
+            if api.vision is None or (frames and not api.vision.frames_enabled):
                 self._send_json(404, {"error": "vision_disabled"})
                 return
             if not local_request(self):
                 self._send_json(403, {"error": "Local same-origin requests only"})
                 return
+            transfer_encoding = (self.headers.get_all("Transfer-Encoding") is not None
+                                 if frames else bool(self.headers.get("Transfer-Encoding")))
             if (self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json"
-                    or self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1):
+                    or transfer_encoding or len(self.headers.get_all("Content-Length", [])) != 1):
                 self._send_json(400, {"error": "Expected bounded JSON body"})
                 return
             try:
                 length_header = self.headers["Content-Length"]
-                if not length_header.isascii() or not length_header.isdecimal():
+                if not length_header.isascii() or not length_header.isdecimal() or (frames and len(length_header) > 10):
                     raise ValueError("invalid length")
                 length = int(length_header)
             except ValueError:
                 self._send_json(400, {"error": "Invalid image request length"})
                 return
-            if not 1 <= length <= MAX_VISION_BODY_BYTES:
+            if not 1 <= length <= (MAX_FRAMES_BODY_BYTES if frames else MAX_VISION_BODY_BYTES):
                 self._send_json(413, {"error": "Image request body is too large or empty"})
                 return
             denied = api.admit_inference()
@@ -554,8 +557,8 @@ def make_handler(api):
                         raw.extend(part)
                     if time.monotonic() >= deadline:
                         raise VisionError("Image request body deadline exceeded", 408)
-                    payload = parse_json_body(raw, {"image", "question"})
-                    body = api.vision.analyze(payload)
+                    payload = parse_json_body(raw, {"frames", "question"} if frames else {"image", "question"})
+                    body = api.vision.analyze_frames(payload) if frames else api.vision.analyze(payload)
                     status = 200
                 except TimeoutError:
                     status, body = 408, {"error": "Image request body deadline exceeded"}
@@ -571,8 +574,9 @@ def make_handler(api):
                 api.inference_admission.release()
 
         def do_POST(self):
-            if urlsplit(self.path).path == "/v1/vision/analyze":
-                self._vision()
+            vision_path = urlsplit(self.path).path
+            if vision_path in {"/v1/vision/analyze", "/v1/vision/frames"}:
+                self._vision(frames=vision_path == "/v1/vision/frames")
                 return
             if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
