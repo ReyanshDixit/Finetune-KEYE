@@ -1,0 +1,10 @@
+BLOCKED general_heuristic_floor
+BLOCKED cpu_latency_100_samples
+PASS authenticated_api_smoke
+PASS audited_dependencies
+BLOCKED human_semantic_cases
+BLOCKED human_security_cases
+BLOCKED format_cases
+BLOCKED multilingual_functional_evidence
+BLOCKED deployment_load_and_rollback_evidence
+NOT READY FOR PRODUCTION
