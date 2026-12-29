@@ -31,6 +31,7 @@ from orchestrator.models import (
 from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.runtime import Runtime
 from orchestrator.visual_context import enabled as visual_chat_enabled, validate_observation
+from orchestrator.document_context import enabled as document_chat_enabled, validate_document
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
 from orchestrator.sse import delta_event, error_event
 from orchestrator.stream import iter_text_chunks
@@ -152,6 +153,17 @@ def validate_chat_request(payload):
     if retrieval is not None and type(retrieval) not in (bool, dict, list):
         raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
     visual = None
+    document = None
+    if isinstance(retrieval, dict) and "document_attachment" in retrieval:
+        if os.environ.get("KEYE_DOCUMENT_CHAT") != "1":
+            raise RequestError("invalid_request", "document chat is disabled")
+        if set(retrieval) != {"document_attachment"}:
+            raise RequestError("invalid_request", "document attachment cannot be combined with other retrieval fields")
+        try:
+            document = validate_document(retrieval["document_attachment"])
+        except ValueError as exc:
+            raise RequestError("invalid_request", str(exc)) from exc
+        retrieval = False
     if isinstance(retrieval, dict) and "visual_observation" in retrieval:
         if os.environ.get("KEYE_VISUAL_CHAT") != "1":
             raise RequestError("invalid_request", "visual chat is disabled")
@@ -184,6 +196,8 @@ def validate_chat_request(payload):
         request["retrieval"] = retrieval
     if visual is not None:
         request["visual_observation"] = visual
+    if document is not None:
+        request["document_attachment"] = document
     system_messages = [item["content"] for item in cleaned if item["role"] == "system"]
     if system_messages:
         request["system_prompt"] = system_messages[-1]
@@ -327,6 +341,7 @@ class RuntimeAPI:
             health["vision_enabled"] = True
         health["vision_frames_enabled"] = bool(self.vision is not None and getattr(self.vision, "frames_enabled", False))
         health["visual_chat_enabled"] = visual_chat_enabled(self.runtime)
+        health["document_chat_enabled"] = document_chat_enabled(self.runtime)
         return health
 
     def adapters(self):
@@ -358,6 +373,8 @@ class RuntimeAPI:
             request = validate_chat_request(payload)
             if "visual_observation" in request and not visual_chat_enabled(self.runtime):
                 raise RequestError("invalid_request", "visual chat is not enabled for this local runtime")
+            if "document_attachment" in request and not document_chat_enabled(self.runtime):
+                raise RequestError("invalid_request", "document chat is not enabled for this local runtime")
         except RequestError as exc:
             self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, exc.retryable)
@@ -474,11 +491,11 @@ def make_handler(api):
             except Exception:
                 return
 
-        def _write_sse(self, frames):
+        def _write_sse(self, frames, *, private_attachment=False):
             self._disable_nagle()
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store" if private_attachment else "no-cache")
             self.send_header("X-Accel-Buffering", "no")
             self.send_header("Transfer-Encoding", "chunked")
             if self.close_connection:
@@ -600,25 +617,31 @@ def make_handler(api):
             if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
                 return
+            private_attachment = True
             try:
                 raw = self._read_chat_body()
                 payload = parse_json_body(raw)
-                if (isinstance(payload.get("retrieval"), dict) and "visual_observation" in payload["retrieval"]
-                        and not local_request(self)):
-                    raise RequestError("invalid_request", "visual chat requires a local same-origin request")
+                retrieval = payload.get("retrieval")
+                private_attachment = isinstance(retrieval, dict) and bool(
+                    {"visual_observation", "document_attachment"} & retrieval.keys())
+                if private_attachment and not local_request(self):
+                    if "visual_observation" in payload["retrieval"]:
+                        raise RequestError("invalid_request", "visual chat requires a local same-origin request")
+                    if "document_attachment" in payload["retrieval"]:
+                        raise RequestError("invalid_request", "document chat requires a local same-origin request")
             except RequestError as exc:
                 api.runtime.note_request(error=True)
-                self._write_sse([error_event(exc.code, exc.message, exc.retryable)])
+                self._write_sse([error_event(exc.code, exc.message, exc.retryable)], private_attachment=private_attachment)
                 return
             denied = api.admit_inference()
             if denied:
                 api.runtime.note_request(error=True)
                 message = ("Local model is busy; try again later" if denied == "model_busy"
                            else "Local inference rate limit reached; try again later")
-                self._write_sse([error_event(denied, message, True)])
+                self._write_sse([error_event(denied, message, True)], private_attachment=private_attachment)
                 return
             try:
-                self._write_sse(api.iter_chat_stream(payload))
+                self._write_sse(api.iter_chat_stream(payload), private_attachment=private_attachment)
             finally:
                 api.inference_admission.release()
 

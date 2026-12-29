@@ -31,6 +31,7 @@ from .injection_guard import (
 )
 from .ollama_backend import ModelUnavailableError, OllamaBackend, visual_local_transport
 from .visual_context import request_observation, snippet as visual_snippet, SOURCE as VISUAL_SOURCE
+from .document_context import request_document, snippet as document_snippet, SOURCE as DOCUMENT_SOURCE
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import resolve_turn
@@ -238,6 +239,7 @@ class Runtime:
         if not isinstance(request, dict):
             raise TypeError("request must be a mapping")
         visual = request_observation(self, request)
+        document = request_document(self, request)
         prompt, messages = self._history_and_prompt(request)
         adapter = request.get("adapter") or self.default_adapter_id
         if self.model_one_mode:
@@ -245,7 +247,8 @@ class Runtime:
             system_prompt = self.system_prompt
         else:
             system_prompt = request.get("system_prompt") or self.system_prompt
-        self.caches.note_request_identity(system_prompt, adapter)
+        if document is None:
+            self.caches.note_request_identity(system_prompt, adapter)
         if self.adapters is not None and adapter:
             try:
                 self.adapters.get(adapter)
@@ -256,7 +259,7 @@ class Runtime:
             record = resolve_model_id(model_name, self.catalog)
             model_name = record["id"]
         snippets, sources, search_status, plan = self._collect_snippets(request, prompt)
-        if search_status == "search_unavailable":
+        if search_status == "search_unavailable" and document is None:
             remainder = independent_task(prompt)
             if remainder:
                 prompt = remainder
@@ -281,7 +284,9 @@ class Runtime:
             self.last_injection_detected = bool(history_flagged or current_flagged)
             user_prompt = delimit_user_content(prompt)
         return {
-            "prefix": ("Based only on an unverified local visual observation. " if visual is not None and snippets else "") + request.get("_prefix", ""),
+            "prefix": (("Based only on an unverified local visual observation. " if visual is not None and snippets else "")
+                       + ("Based on the attached, unverified local document. " if document is not None and snippets else "")
+                       + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
             "system_prompt": system_prompt,
@@ -297,6 +302,7 @@ class Runtime:
             "search_status": search_status,
             "sources": sources,
             **({"visual_observation": True} if visual is not None else {}),
+            **({"document_attachment": True} if document is not None else {}),
             "max_output_tokens": request.get("max_output_tokens", self.max_output_tokens),
             "model_context_window": request.get(
                 "model_context_window", self.model_context_window
@@ -305,6 +311,12 @@ class Runtime:
         }
 
     def _collect_snippets(self, request, prompt):
+        document = request_document(self, request)
+        if document is not None:
+            plan = plan_query(prompt, retrieval=False)
+            if plan["search"]:
+                return [], [], "search_unavailable", plan
+            return [document_snippet(document)], [], None, plan
         visual = request_observation(self, request)
         if visual is not None:
             plan = plan_query(prompt, retrieval=False)
@@ -390,7 +402,7 @@ class Runtime:
         return combined, sources, search_status, plan
 
     def _maybe_summarize(self, req):
-        if req.get("visual_observation"):
+        if req.get("visual_observation") or req.get("document_attachment"):
             return ""
         if self.model_one_mode and self.backend == "ollama":
             return ""
@@ -406,14 +418,15 @@ class Runtime:
 
     def assemble(self, request):
         req = self._request_dict(request)
-        prefix = self.caches.prefix.get(req["system_prompt"])
+        prefix = None if req.get("document_attachment") else self.caches.prefix.get(req["system_prompt"])
         if prefix is None:
             prefix = {
                 "system_prompt": req["system_prompt"],
                 "tokens": count_tokens(req["system_prompt"]),
             }
-            self.caches.prefix.set(req["system_prompt"], prefix)
-        if not req.get("visual_observation"):
+            if not req.get("document_attachment"):
+                self.caches.prefix.set(req["system_prompt"], prefix)
+        if not (req.get("visual_observation") or req.get("document_attachment")):
             query_embedding = self.caches.embedding.get(req["query"])
             if query_embedding is None:
                 self.caches.embedding.set(req["query"], {"kind": "query", "tokens": count_tokens(req["query"])})
@@ -439,6 +452,12 @@ class Runtime:
                        and is_delimited_evidence(item["text"]) for item in context.snippets):
                 from context.builder import ContextBudgetExceeded
                 raise ContextBudgetExceeded("visual observation cannot fit intact")
+        if req.get("document_attachment") and req["snippets"]:
+            expected = req["snippets"][0]["text"]
+            if not any(item["id"] == DOCUMENT_SOURCE and item["text"] == expected
+                       and is_delimited_evidence(item["text"]) for item in context.snippets):
+                from context.builder import ContextBudgetExceeded
+                raise ContextBudgetExceeded("document cannot fit intact")
         if req["sources"]:
             if req["plan"].get("compact_retrieval"):
                 expected = {snippet["id"]: snippet["text"] for snippet in req["snippets"]
@@ -526,7 +545,7 @@ class Runtime:
 
     def _generate_ollama(self, req, context):
         messages = self._ollama_messages(req, context)
-        with visual_local_transport(req.get("visual_observation")):
+        with visual_local_transport(req.get("visual_observation") or req.get("document_attachment")):
             generated = self.primary_model.generate(
                 context.prompt,
                 req["max_output_tokens"],
@@ -541,6 +560,7 @@ class Runtime:
         if not self.model_one_mode or not isinstance(request, dict):
             return request, None
         request_observation(self, request)
+        request_document(self, request)
         resolve_model_id(request.get("model") or "primary", self.catalog)
         prompt, history = self._history_and_prompt(request)
         limit = request.get("max_output_tokens", self.max_output_tokens)
@@ -608,7 +628,7 @@ class Runtime:
         cached_tokens = prefix["tokens"] if prefix_hit or prefix else 0
         # Prefix cache: first lookup is a miss that then stores; subsequent
         # assembles of the same system prompt count as prefix hits.
-        if self.caches.prefix.stats()["hits"] > 0:
+        if not req.get("document_attachment") and self.caches.prefix.stats()["hits"] > 0:
             cached_tokens = prefix["tokens"]
         else:
             cached_tokens = 0
@@ -661,7 +681,7 @@ class Runtime:
         )
 
     def _cached_completion(self, req, context):
-        if req.get("visual_observation"):
+        if req.get("visual_observation") or req.get("document_attachment"):
             return None
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return None
@@ -671,7 +691,7 @@ class Runtime:
         return cached
 
     def _store_cached_completion(self, req, context, stored):
-        if req.get("visual_observation"):
+        if req.get("visual_observation") or req.get("document_attachment"):
             return
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
@@ -712,7 +732,7 @@ class Runtime:
         return source + " " + clause
 
     def _verify_source_urls(self, req):
-        return self.model_one_mode and bool(req.get("visual_observation") or ((req.get("plan") or {}).get("search") and req.get("sources")))
+        return self.model_one_mode and bool(req.get("visual_observation") or req.get("document_attachment") or ((req.get("plan") or {}).get("search") and req.get("sources")))
 
     def _finalize_model_one_text(self, text, req):
         if self._search_required_unavailable(req):
@@ -826,7 +846,7 @@ class Runtime:
                 if not verified_stream:
                     yield delta_event(message_id, req["prefix"])
             try:
-                with visual_local_transport(req.get("visual_observation")):
+                with visual_local_transport(req.get("visual_observation") or req.get("document_attachment")):
                     for event in self.primary_model.stream(
                         context.prompt,
                         req["max_output_tokens"],
@@ -872,7 +892,7 @@ class Runtime:
                 # Preserve already-emitted ordinary/partial-search deltas.
             if completion_tokens <= 0:
                 completion_tokens = count_tokens(text)
-            cached_tokens = prefix["tokens"] if self.caches.prefix.stats()["hits"] > 0 else 0
+            cached_tokens = prefix["tokens"] if not req.get("document_attachment") and self.caches.prefix.stats()["hits"] > 0 else 0
             usage = {
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,

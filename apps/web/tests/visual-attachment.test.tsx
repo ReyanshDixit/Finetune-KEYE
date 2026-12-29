@@ -32,7 +32,13 @@ function runtime(enabled = true, element: ReactElement = <App />) {
   return { view, fetcher, calls, disable: () => { visual = false; fireEvent(window, new Event('focus')); } };
 }
 
+function openTools() {
+  const button = screen.getByRole('button', { name: 'Composer tools' });
+  if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
+}
+
 async function observe() {
+  openTools();
   const summary = await screen.findByText('Describe image');
   if (!summary.parentElement?.hasAttribute('open')) fireEvent.click(summary);
   const file = new File(['synthetic'], 'raw-local-name.png', { type: 'image/png' });
@@ -41,7 +47,7 @@ async function observe() {
   await screen.findByText(observation);
 }
 
-function attach() { fireEvent.click(screen.getByRole('button', { name: 'Attach observation' })); }
+function attach() { openTools(); fireEvent.click(screen.getByRole('button', { name: 'Attach observation' })); }
 function send(text: string) {
   fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));

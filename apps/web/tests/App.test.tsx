@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/App';
-import { createMockTransport } from '../src/transport';
+import { createMockTransport, type ChatTransport } from '../src/transport';
 import type { Scenario } from '../src/stream';
 
 afterEach(cleanup);
@@ -66,4 +66,70 @@ it('copies an answer, renames a session and deletes the last session safely', as
     expect(screen.queryByText('renamed')).toBeNull();
     expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy();
   } finally { prompt.mockRestore(); confirm.mockRestore(); }
+});
+
+
+it('opens actual composer tools, focuses web control, closes with Escape and keeps the draft', () => {
+  renderMock();
+  const button = screen.getByRole('button', { name: 'Composer tools' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('combobox', { name: 'Web search' })).toBeNull();
+  fireEvent.change(composer(), { target: { value: 'Draft' } });
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  const mode = screen.getByRole('combobox', { name: 'Web search' });
+  expect(document.activeElement).toBe(mode);
+  fireEvent.change(mode, { target: { value: 'off' } });
+  fireEvent.keyDown(mode, { key: 'Escape' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(button);
+  expect((composer() as HTMLTextAreaElement).value).toBe('Draft');
+  fireEvent.click(button);
+  expect((screen.getByRole('combobox', { name: 'Web search' }) as HTMLSelectElement).value).toBe('off');
+});
+
+it('shows decorative waiting dots only until response text arrives and closes the plus panel on send', async () => {
+  const { container } = renderMock();
+  fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
+  send('Waiting indicator');
+  expect(screen.getByRole('button', { name: 'Composer tools' }).getAttribute('aria-expanded')).toBe('false');
+  expect(container.querySelector('.loading-dots')?.getAttribute('aria-hidden')).toBe('true');
+  expect(container.querySelectorAll('.loading-dots i')).toHaveLength(3);
+  await screen.findByText('Complete', {}, { timeout: 3000 });
+  expect(container.querySelector('.loading-dots')).toBeNull();
+});
+
+
+it('adds a finalized choice to the existing draft without sending or replacing text', async () => {
+  const poll = '```keye-choice\n{"question":"Which language?","options":["Python","Rust","Go"]}\n```';
+  const stream = vi.fn(async function* () {
+    yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'choice-fixture' } } as const;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: poll } } as const;
+    yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
+  });
+  const transport: ChatTransport = { label: 'Choice fixture', stream };
+  render(<App transport={transport} />);
+  send('Ask for a choice');
+  const choice = await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
+  fireEvent.click(choice);
+  expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft\nRust');
+  expect(document.activeElement).toBe(composer());
+  expect(stream).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
+  expect(screen.queryByRole('button', { name: 'B. Rust' })).toBeNull();
+  expect(stream).toHaveBeenCalledTimes(1);
+});
+
+
+it('omits only blank placeholder sessions while keeping an unsent draft reachable', () => {
+  renderMock();
+  const list = screen.getByRole('navigation', { name: 'Conversation list' });
+  expect(within(list).queryByRole('button', { name: 'New conversation' })).toBeNull();
+  fireEvent.change(composer(), { target: { value: 'Draft remains reachable' } });
+  expect(within(list).getByRole('button', { name: 'New conversation' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  expect(within(list).getAllByRole('button', { name: 'New conversation' })).toHaveLength(1);
+  fireEvent.click(within(list).getByRole('button', { name: 'New conversation' }));
+  expect((composer() as HTMLTextAreaElement).value).toBe('Draft remains reachable');
 });

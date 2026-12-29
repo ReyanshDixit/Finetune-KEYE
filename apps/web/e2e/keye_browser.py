@@ -58,8 +58,8 @@ def check(browser):
 
     expect(form).to_be_visible()
     print("desktop", form.bounding_box())
-    assert abs(form.bounding_box()["width"] - 760) <= 1
-    assert 100 <= form.bounding_box()["height"] <= 160
+    assert abs(form.bounding_box()["width"] - 656) <= 1
+    assert 96 <= form.bounding_box()["height"] <= 115
     capture(page, "empty")
     send("17 × 23")
     done()
@@ -85,6 +85,7 @@ def check(browser):
     expect(page.get_by_role("alert")).to_be_visible()
     capture(page, "error")
     fresh()
+    page.get_by_role("button", name="Composer tools").click()
     page.get_by_label("Web search", exact=True).select_option("on")
     send("Chandrayaan-3")
     done()
@@ -94,7 +95,7 @@ def check(browser):
     page.set_viewport_size({"width": 390, "height": 844})
     print("mobile", form.bounding_box())
     assert abs(form.bounding_box()["width"] - 366) <= 1
-    assert 96 <= form.bounding_box()["height"] <= 160
+    assert 42 <= form.bounding_box()["height"] <= 60
     capture(page, "mobile")
     page.get_by_role("button", name="Open sessions").click()
     page.get_by_role("button", name="New session").click()

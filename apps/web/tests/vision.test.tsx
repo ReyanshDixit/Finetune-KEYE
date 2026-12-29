@@ -31,3 +31,31 @@ it('rejects an unsupported file before calling the endpoint', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Analyze image' }));
   expect(await screen.findByRole('alert')).toBeTruthy(); expect(mocked).not.toHaveBeenCalled();
 });
+
+
+it('previews only a selected local PNG and revokes the URL when removed', async () => {
+  const create = vi.fn().mockReturnValue('blob:local-preview');
+  const revoke = vi.fn();
+  const oldCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const oldRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  try {
+    render(<VisionPanel />);
+    fireEvent.click(screen.getByText('Describe image'));
+    const image = new File(['synthetic'], 'preview.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText(/PNG image/), { target: { files: [image] } });
+    const preview = await screen.findByRole('img', { name: 'Selected local image preview' });
+    expect(preview.getAttribute('src')).toBe('blob:local-preview');
+    expect(create).toHaveBeenCalledExactlyOnceWith(image);
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove image' }));
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:local-preview');
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    if (oldCreate) Object.defineProperty(URL, 'createObjectURL', oldCreate); else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (oldRevoke) Object.defineProperty(URL, 'revokeObjectURL', oldRevoke); else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  }
+});

@@ -2,7 +2,42 @@ import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type VisualObservation = { kind: 'unverified_visual_observation'; text: string; verified: false };
-export type ChatRetrieval = boolean | { visual_observation: VisualObservation };
+const DOCUMENT_FORMATS = ['txt','md','csv','json','py','js','ts','jsx','tsx','rs','go','java','c','cpp','h','hpp','sh','bash','sql','html','css','yaml','yml','toml'] as const;
+export type DocumentFormat = typeof DOCUMENT_FORMATS[number];
+export type DocumentAttachment = { kind: 'untrusted_local_document'; text: string; format: DocumentFormat; verified: false };
+export const DOCUMENT_MAX_BYTES = 2048;
+export const DOCUMENT_ACCEPT = DOCUMENT_FORMATS.map(format => `.${format}`).join(',');
+export type ChatRetrieval = boolean | { visual_observation: VisualObservation } | { document_attachment: DocumentAttachment };
+const documentFormats = new Set<string>(DOCUMENT_FORMATS);
+const documentMimes = new Set(['', 'text/plain', 'text/markdown', 'text/csv', 'application/json', 'application/javascript', 'text/javascript', 'application/typescript', 'text/typescript', 'text/html', 'text/css', 'text/x-python', 'text/x-c', 'text/x-c++', 'text/x-java-source', 'text/x-go', 'text/x-rust', 'text/x-shellscript', 'application/x-sh', 'application/sql', 'text/x-sql', 'application/yaml', 'application/x-yaml', 'text/yaml', 'text/x-yaml', 'application/toml', 'text/x-toml']);
+export function documentAttachment(text: unknown, format: unknown): DocumentAttachment | null {
+  if (typeof format !== 'string' || !documentFormats.has(format) || typeof text !== 'string' || !text.trim()
+      || text.length > DOCUMENT_MAX_BYTES || new TextEncoder().encode(text).length > DOCUMENT_MAX_BYTES
+      || /data\s*:\s*[^,]{0,100};base64,|[A-Za-z0-9+/]{128,}={0,2}/i.test(text)
+      || /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(text)
+      || Array.from(text).some(character => {
+        const code = character.codePointAt(0)!;
+        return (code >= 0xD800 && code <= 0xDFFF) || (code < 32 && !'\r\n\t'.includes(character)) || (code >= 0x7f && code <= 0x9f);
+      })) return null;
+  return { kind: 'untrusted_local_document', text, format: format as DocumentFormat, verified: false };
+}
+export async function readDocumentAttachment(file: File): Promise<DocumentAttachment> {
+  const format = file.name.split('.').at(-1)?.toLowerCase();
+  if (!file.name.includes('.') || !format || !documentFormats.has(format) || !documentMimes.has(file.type.toLowerCase())
+      || file.size < 1 || file.size > DOCUMENT_MAX_BYTES) throw new Error('Choose a supported plain-text file no larger than 2 KiB.');
+  const raw = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error('Could not read plain-text file.'));
+    reader.onerror = reader.onabort = () => reject(new Error('Could not read plain-text file.'));
+    reader.readAsArrayBuffer(file);
+  });
+  let text: string;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(raw); }
+  catch { throw new Error('The document must contain valid UTF-8 plain text.'); }
+  const attachment = documentAttachment(text, format);
+  if (!attachment) throw new Error('Invalid or oversized document text.');
+  return attachment;
+}
 export function visualObservation(text: unknown): VisualObservation | null {
   if (typeof text !== 'string' || !text.trim() || text.length > 2048
       || new TextEncoder().encode(text).length > 2048 || /data\s*:\s*image|[A-Za-z0-9+/]{128,}={0,2}/i.test(text)
@@ -28,11 +63,20 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
   return { label, async *stream(messages, signal, retrieval) {
     let retrievalPayload = retrieval;
     if (typeof retrieval === 'object') {
-      const supplied = retrieval?.visual_observation;
-      const checked = visualObservation(supplied?.text);
-      if (endpoint !== '/v1/chat/stream' || !checked || supplied?.kind !== checked.kind || supplied.verified !== false)
-        throw new TransportError('Invalid local visual attachment.', false);
-      retrievalPayload = { visual_observation: checked };
+      if (retrieval && 'document_attachment' in retrieval) {
+        const supplied = retrieval.document_attachment;
+        const checked = documentAttachment(supplied?.text, supplied?.format);
+        if (endpoint !== '/v1/chat/stream' || Object.keys(retrieval).length !== 1 || !checked
+            || !supplied || Object.keys(supplied).length !== 4 || supplied.kind !== checked.kind || supplied.verified !== false)
+          throw new TransportError('Invalid local document attachment.', false);
+        retrievalPayload = { document_attachment: checked };
+      } else {
+        const supplied = retrieval?.visual_observation;
+        const checked = visualObservation(supplied?.text);
+        if (endpoint !== '/v1/chat/stream' || !checked || supplied?.kind !== checked.kind || supplied.verified !== false)
+          throw new TransportError('Invalid local visual attachment.', false);
+        retrievalPayload = { visual_observation: checked };
+      }
     }
     const controller = new AbortController();
     const abortFromUser = () => controller.abort(signal.reason);

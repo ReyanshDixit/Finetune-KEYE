@@ -74,6 +74,7 @@ it('shows the video panel only when runtime advertises the additional frame opt-
   const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'ok', mode: 'fake', vision_enabled: true, vision_frames_enabled: false }) });
   vi.stubGlobal('fetch', fetcher);
   render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
   await screen.findByText('Describe image');
   expect(screen.queryByText('Describe video frames')).toBeNull();
   fetcher.mockResolvedValue({ ok: true, json: async () => ({ status: 'ok', mode: 'fake', vision_enabled: true, vision_frames_enabled: true }) });
