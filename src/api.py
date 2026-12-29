@@ -27,6 +27,20 @@ class Generation:
     content: str
     finish_reason: str
 
+def _validate_code_fences(content):
+    opened = None
+    for line in content.splitlines():
+        match = re.match(r"^\s*(`{3,}|~{3,})(.*)$", line)
+        if not match:
+            continue
+        marker, suffix = match.groups()
+        if opened is None:
+            opened = marker
+        elif marker[0] == opened[0] and len(marker) >= len(opened) and not suffix.strip():
+            opened = None
+    if opened is not None:
+        raise ValueError("Incomplete code fence")
+
 def validate_generation(result, *, output="markdown"):
     if isinstance(result,str): result=Generation(result,"stop")
     if not isinstance(result,Generation) or result.finish_reason not in ("stop","length"):
@@ -40,9 +54,8 @@ def validate_generation(result, *, output="markdown"):
         raise ValueError("Sensitive generation content")
     try: content.encode("utf-8")
     except UnicodeError as exc: raise ValueError("Invalid generation Unicode") from exc
-    fence=chr(96)*3
-    if output == "markdown" and sum(line.lstrip().startswith(fence) for line in content.splitlines())%2:
-        raise ValueError("Incomplete code fence")
+    if output == "markdown":
+        _validate_code_fences(content)
     return result
 
 class BadInput(ValueError):
