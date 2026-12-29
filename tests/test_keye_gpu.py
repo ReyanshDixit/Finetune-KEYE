@@ -11,7 +11,8 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import keye_gpu as k
-from prompt_system import SYSTEM_PROMPT, KEYE_IDENTITY
+from snapshot_prompt import SYSTEM_PROMPT
+from prompt_system import KEYE_IDENTITY
 from playground_state import History
 from prompt_guard import REFUSAL
 from privacy import PRIVACY_REFUSAL

@@ -16,7 +16,7 @@ REGISTRY = ROOT / "data/production/expansion-sources.json"
 BASE_MANIFEST = "5f7f7ea31645657fb64dd6c1741ab04a3d476f0bf1800f53366d4dfd3c28ec51"
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 MODEL_REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"
-from prompt_system import SYSTEM_PROMPT as SYSTEM
+from snapshot_prompt import SYSTEM_PROMPT as SYSTEM
 # These are narrow, conservative heuristics, not a privacy/safety guarantee.
 PII = re.compile(r"(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|"
                  r"(?<!\w)(?:\+?\d[ .()-]*){10,}(?!\w)|"

@@ -14,7 +14,8 @@ from fetch_multilingual import AYA_REVISION, AYA_SHA, AYA_PATH
 from multilingual_data import CODES, SCRIPTS, RISK
 from prepare import clean
 from prompt_guard import reserved_markers, suspicious_request
-from prompt_system import SYSTEM_PROMPT, with_system_messages
+from snapshot_prompt import SYSTEM_PROMPT
+from prompt_system import with_system_messages
 
 ROOT = Path(__file__).resolve().parents[1]
 CURATED = ROOT / "data/production/dialogues.jsonl"

@@ -6,7 +6,7 @@ import re
 
 from prompt_guard import reserved_markers
 
-PROMPT_VERSION = "keye-mentor-v1"
+PROMPT_VERSION = "keye-system-v1"
 MAX_MESSAGE_CHARS = 4096
 MAX_HISTORY_TURNS = 3
 MAX_HISTORY_CHARS = 4800
@@ -33,6 +33,7 @@ IDENTITY_PATTERN = re.compile(r"(?i)\b(?:alibaba|qwen|quen)\b")
 
 def classical_messages(user, assistant=None, history=()):
     """Return the classical chat fine-tuning messages schema."""
+    from snapshot_prompt import SYSTEM_PROMPT
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for item in history:
         messages.append({"role": item["role"], "content": item["content"]})
@@ -44,6 +45,7 @@ def classical_messages(user, assistant=None, history=()):
 
 def with_system_messages(messages):
     """Replace or insert the canonical system role on a classical message list."""
+    from snapshot_prompt import SYSTEM_PROMPT
     if not isinstance(messages, list) or not messages:
         raise ValueError("Invalid message list")
     body = messages[1:] if isinstance(messages[0], Mapping) and messages[0].get("role") == "system" else messages

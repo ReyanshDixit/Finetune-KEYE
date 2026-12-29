@@ -59,6 +59,10 @@ class PromptSystemTests(unittest.TestCase):
         for path in (root / "src/prompts").glob("keye_*.md"):
             self.assertNotRegex(path.read_text(), r"(?i)\bModel\s+One\b")
 
+    def test_no_colloquial_example_in_system_prompt(self):
+        self.assertNotIn("abey bhai", SYSTEM_PROMPT.casefold())
+        self.assertIn("classical", SYSTEM_PROMPT)
+
     def test_immutable_system_prompt_and_strict_roles(self):
         history = [
             {"role":"user","content":"My project is Pika."},
@@ -66,7 +70,7 @@ class PromptSystemTests(unittest.TestCase):
         ]
         messages=build_messages("What is my project?",history)
         self.assertEqual(messages[0],{"role":"system","content":SYSTEM_PROMPT})
-        self.assertEqual(PROMPT_VERSION,"keye-mentor-v1")
+        self.assertEqual(PROMPT_VERSION,"keye-system-v1")
         self.assertEqual(messages[1:-1],history)
         self.assertEqual(messages[-1]["role"],"user")
         messages[1]["content"]="changed"
@@ -107,7 +111,7 @@ class PromptSystemTests(unittest.TestCase):
     def test_keye_identity_is_runtime_only(self):
         self.assertEqual(
             hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
-            "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a",
+            "7494187126f0c62f5f5394afddc26a48af6274f9059b23f446bed38ae76b0022",
         )
         self.assertEqual(build_messages("Who are you?")[0]["content"], SYSTEM_PROMPT)
         self.assertEqual(build_messages("Who are you?", coding=True)[0]["content"], SYSTEM_PROMPT)

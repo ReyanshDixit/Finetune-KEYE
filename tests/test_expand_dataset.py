@@ -48,7 +48,7 @@ class ExpansionTests(unittest.TestCase):
         result = e.encode_record(row,source,tokenizer,lambda x:("en",1),1024)
         self.assertEqual(result["messages"][0],{"role":"system","content":e.SYSTEM})
         self.assertNotIn("unrelated assistant",str(result["messages"]))
-        from prompt_system import SYSTEM_PROMPT
+        from snapshot_prompt import SYSTEM_PROMPT
         self.assertEqual(e.SYSTEM,SYSTEM_PROMPT)
         with self.assertRaisesRegex(ValueError,"token_limit"):
             e.encode_record(row,source,tokenizer,lambda x:("en",1),3)
