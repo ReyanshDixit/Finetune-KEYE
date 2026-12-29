@@ -5,7 +5,7 @@ No merge commit exists for this work. See [change note](step-05-change-note.md)
 for command exit codes, existing and proposed dataset counts, evaluation
 and maintenance evidence, protected paths and rollback.
 
-The draft PR is pending creation. 32 candidates quarantined, 31
+Draft PR: https://github.com/ReyanshDixit/Finetune-KEYE/pull/110. Verified implementation head 061b4f2cb336c2423b4915ae48e6045cf60d16e1 and tree 8ef9d04f9ae751fbf62135eb9df1197edee74323 in a fresh remote branch checkout. Exact git diff --check main HEAD and protected-path diff both exited 0. The subsequent commit records this result only. 32 candidates quarantined, 31
 provisional unique, 0 admitted; private leakage and target dataset
 volume unverified. Reference injection fixtures 100/100 and citation
 fixtures 10/10 are not live model results. No actual human agreement

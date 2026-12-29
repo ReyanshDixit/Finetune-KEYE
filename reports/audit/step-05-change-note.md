@@ -104,7 +104,7 @@ independent judge agreement is available. Paired intervals report
 | python3 eval/step05_metrics.py | 0 | 100 reference cases, 10 citation fixtures |
 | python3 src/release_gate.py | 1 | Report only: NOT READY FOR PRODUCTION |
 | bash -n /tmp/keye5-results/readme-workflow.sh | 0 | Parsed workflow shell |
-| git diff --check | 0 | clean |
+| git diff --check main HEAD | 0 | confirmed in fresh remote-branch checkout |
 
 The release gate passed authenticated API smoke and audited dependency
 evidence but blocked general heuristic floor, CPU latency, human
@@ -115,8 +115,7 @@ and deployment/rollback evidence. No threshold change.
 
 The private snapshot is unavailable in the connected cloud environment;
 the personal Mac was offline and Library searches did not locate the
-archive. Live model/judge scoring credentials and a human reviewer
-were not available. I have not established readiness or 2,000 net-new
+archive. Live model/judge scoring credentials (HF_TOKEN and OPENAI_API_KEY unset), local model runtime, CUDA and independent human review were not available. I have not established readiness or 2,000 net-new
 training rows. Portfolio full-clone access and workflow token
 permissions/hosted generated-PR behavior remain unverified.
 
