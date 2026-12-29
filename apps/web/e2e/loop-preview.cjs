@@ -31,6 +31,9 @@ const fake = createServer((req, res) => {
     const frames = [frame('message.start', { request_id: 'visual', message_id: 'sample', role: 'assistant', model: 'model-one' })];
     const stall = prompt.includes('idle-stall') && !stalledOnce;
     if (stall) { stalledOnce = true; frames.push(delta('This prefix arrived before the connection stalled.')); }
+    else if (prompt.includes('stream-code')) {
+      frames.push(delta('Here is a snippet.\n\n```python\n'), delta('print("hello")'), delta('\n```\nDone.'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+    }
     else if (prompt.includes('style-sample')) {
       frames.push(frame('tool.status', {name: 'citations', state: 'completed'}), delta('## Clear, considered answers\n\nA readable paragraph with *lighter body text* and a compact example.\n\n```python\nvalues = [1, 2, 2]\nprint(set(values))\n```\n\nRead [Source: Python documentation](https://docs.python.org/).'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 34, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     }
@@ -45,7 +48,7 @@ const fake = createServer((req, res) => {
       frames.push(delta('A complete response from the local fixture.'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 8, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }),
         frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     }
-    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('motion-sample') ? 350 : prompt.includes('slow') ? 1200 : 90); }
+    for (const chunk of frames) { if (res.destroyed) return; res.write(chunk); await wait(prompt.includes('stream-code') ? 550 : prompt.includes('motion-sample') ? 350 : prompt.includes('slow') ? 1200 : 90); }
     if (!stall) res.end();
   });
 });
@@ -198,6 +201,20 @@ async function until(fn, timeout=15000) {
       await evaluate("document.querySelector('.composer-form .stop').click()");
       await until(() => evaluate("Boolean(document.querySelector('.status.aborted'))"));
       assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,cells,stop,errors}));return;
+    }
+    if (cycle === 'stream-code') {
+      await prompt('Show stream-code');
+      await until(() => evaluate("document.querySelector('.status.streaming') && document.querySelector('.code-block pre')?.textContent?.includes('print(')"));
+      const partial=await evaluate("(()=>{const box=document.querySelector('.code-block'),pre=box.querySelector('pre'),head=box.querySelector('.code-head'),button=head.querySelector('button');return {text:pre.textContent,language:pre.getAttribute('data-language'),heading:head.textContent,copyDisabled:button.disabled,copyWidth:button.getBoundingClientRect().width,position:getComputedStyle(head).position,radius:getComputedStyle(box).borderTopLeftRadius,padding:getComputedStyle(pre).paddingTop,hasHighlight:!!box.querySelector('.code-string'),complete:!!document.querySelector('.status.complete')}})()");
+      assert.equal(partial.text,'print("hello")');assert.equal(partial.language,'python');assert.equal(partial.heading,'');assert.ok(partial.copyDisabled&&partial.hasHighlight&&!partial.complete);assert.equal(partial.copyWidth,32);assert.equal(partial.position,'absolute');assert.equal(partial.radius,'14px');assert.equal(partial.padding,'14px');
+      await capture('stream-code-partial');
+      await until(() => evaluate("document.querySelector('.status.complete')&&!document.querySelector('.code-head button').disabled"));
+      const final=await evaluate("(()=>{const box=document.querySelector('.code-block'),pre=box.querySelector('pre'),button=box.querySelector('button');return {text:pre.textContent,heading:box.querySelector('.code-head').textContent,copy:button.getAttribute('aria-label'),disabled:button.disabled}})()");
+      assert.equal(final.text,'print("hello")\n');assert.equal(final.heading,'');assert.equal(final.copy,'Copy python code');assert.equal(final.disabled,false);
+      await send('Emulation.setDeviceMetricsOverride',{width:320,height:720,deviceScaleFactor:1,mobile:true});
+      assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"));
+      await capture('stream-code-final-mobile');
+      assert.deepEqual(errors,[]);console.log(JSON.stringify({stamp,partial,final,errors}));return;
     }
     if (cycle === 'style') {
       await evaluate("document.fonts.ready.then(()=>true)");

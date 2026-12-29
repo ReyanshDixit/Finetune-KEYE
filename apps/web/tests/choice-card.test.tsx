@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MarkdownMessage from '../src/MarkdownMessage';
+import { StreamingMessage } from '../src/CodeBlock';
 import { parseChoice } from '../src/ChoiceCard';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -76,11 +77,40 @@ describe('explicit choice fence', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const assignment = 'const x = "hello"; // note';
     const { container } = render(<MarkdownMessage text={`\`\`\`js\n${assignment}\n\`\`\``} />);
-    expect(screen.getByRole('region', { name: 'js code block' }).textContent).toBe(`${assignment}\n`);
+    const region = screen.getByRole('region', { name: 'js code block' });
+    expect(region.textContent).toBe(`${assignment}\n`);
+    expect(region.getAttribute('data-language')).toBe('js');
+    expect(screen.queryByText('js', { exact: true })).toBeNull();
+    expect(container.querySelector('.code-head')?.textContent).toBe('');
     expect(container.querySelector('.code-string')?.textContent).toBe('"hello"');
     expect(container.querySelector('.code-keyword')?.textContent).toBe('const');
     fireEvent.click(screen.getByRole('button', { name: 'Copy js code' }));
     expect(writeText).toHaveBeenCalledExactlyOnceWith(`${assignment}\n`);
-    await screen.findByText('Copied', { selector: 'button' });
+    await screen.findByText('Copied', { selector: '.sr-only' });
+    expect(screen.getByRole('button', { name: 'Copy js code' }).getAttribute('title')).toBe('Copied');
   });
+  it('keeps unlabeled code free of visible headings and reports clipboard refusal accessibly', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('Clipboard blocked'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { container } = render(<MarkdownMessage text={'```\nhello\n```'} />);
+    const code = screen.getByRole('region', { name: 'Code block' });
+    expect(code.textContent).toBe('hello\n');
+    expect(screen.queryByText('Code', { exact: true })).toBeNull();
+    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+    await screen.findByText('Copy unavailable', { selector: '.sr-only' });
+    expect(screen.getByRole('button', { name: 'Copy code' }).getAttribute('title')).toBe('Copy unavailable');
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('hello\n');
+  });
+  it('streams closed and unfinished fences while leaving links and choices inert until final Markdown', () => {
+    const partial = '[link](https://example.invalid)\n\n' + valid + '\n\n~~~js\nconst x = 1;';
+    const { container } = render(<StreamingMessage text={partial} />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Choose an answer' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'keye-choice code block' }).textContent).toContain('Which language?');
+    expect(screen.getByRole('region', { name: 'js code block' }).textContent).toBe('const x = 1;');
+    expect(container.querySelector('.code-keyword')?.textContent).toBe('const');
+    expect(screen.getAllByRole('button').every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+  });
+
 });

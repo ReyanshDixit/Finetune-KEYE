@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
 import { runtimeTransport, TransportError, visualObservation, readDocumentAttachment, DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, type DocumentAttachment, type VisualObservation, type ChatMessage, type ChatTransport } from './transport';
 import { VisionPanel } from './VisionPanel';
+import { StreamingMessage } from './CodeBlock';
 import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
 
@@ -41,7 +42,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
     {assistant && <div className={m.status === 'complete' || (streaming && !waiting) ? 'message-meta sr-only' : 'message-meta'}>{waiting && <span className="loading-dots" aria-hidden="true"><i /><i /><i /></span>}<span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
-      {m.text && (assistant ? streaming ? <PlainMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} onChoice={m.status === 'complete' ? onChoice : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
+      {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} onChoice={m.status === 'complete' ? onChoice : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
     </div>
     {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
     {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
