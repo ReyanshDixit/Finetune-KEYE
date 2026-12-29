@@ -1,6 +1,7 @@
 """Bounded, CPU-only local KEYE latency measurement; never updates release evidence."""
 import argparse
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -140,7 +141,7 @@ def run(full, budget, sink):
         verify_tag(deadline)
         loaded_cpu(deadline)
         prompts = workload()[:planned]
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError) as exc:
         prompts = []
         reason = "preflight_" + type(exc).__name__
     for index, prompt in enumerate(prompts, 1):
@@ -149,7 +150,7 @@ def run(full, budget, sink):
             break
         try:
             row = measure(prompt, system, index, deadline)
-        except (OSError, ValueError, TypeError, KeyError) as exc:
+        except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError) as exc:
             rows.append({"index": index, "prompt_sha256": sha(prompt), "status": "error",
                          "error_type": type(exc).__name__})
             reason = "request_failure"
