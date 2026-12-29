@@ -162,7 +162,7 @@ def retrieved_urls_only(text, sources):
     spans = []
     # Reject reference definitions and complex Markdown destinations, which
     # cannot be safely interpreted by this deliberately small verifier.
-    if re.search(r"\[[^\]\r\n]*\]\s*:", text):
+    if re.search(r"\]\s*:", text):
         return False
     for link in re.finditer(r"\]\s*\(", text):
         destination = re.match(r"\s*(?:<([^<>\s]+)>|([^()<>\s]+))\s*\)", text[link.end():])

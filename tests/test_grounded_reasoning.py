@@ -25,6 +25,7 @@ INVALID_CITATIONS = (
     "[x](https&#58;//fake.example/path)",
     "[x](https" + chr(92) + "://fake.example/path)",
     "[x][f]\n[f]: //fake.example/path",
+    "[x][f" + chr(92) + "]]\n[f" + chr(92) + "]]: //fake.example/path",
     "[x](https://example.org/grounded) (Retrieved: 1900-01-01T00:00:00Z)",
     "<https://example.org/grounded> (Retrieved: 1900-01-01T00:00:00Z)",
     "<https://example.org/grounded>. (retrieved)",
