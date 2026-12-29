@@ -456,6 +456,15 @@ def validate_lora(config):
         raise RuntimeError("LoRA architecture or base identity mismatch")
 
 
+def load_local_base(model_class, weights, quant, dtype):
+    base = model_class.from_pretrained(str(weights), local_files_only=True, trust_remote_code=False,
+        use_safetensors=True, quantization_config=quant, torch_dtype=dtype, use_kernels=False,
+        device_map={"": 0}, attn_implementation=PROFILE["attention"])
+    if getattr(base, "use_kernels", None) is not False:
+        raise RuntimeError("optional hub kernels must stay disabled for the offline pilot")
+    return base
+
+
 def _worker(run, weights, started, remaining, pause_after, resume_path):
     try:
         _run(run, weights, started, remaining, pause_after, resume_path)
@@ -527,9 +536,7 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
     quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
                                bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.float16)
     torch.cuda.reset_peak_memory_stats(0)
-    base = AutoModelForCausalLM.from_pretrained(str(weights), local_files_only=True, trust_remote_code=False,
-            use_safetensors=True, quantization_config=quant, torch_dtype=torch.float16,
-            device_map={"": 0}, attn_implementation=PROFILE["attention"])
+    base = load_local_base(AutoModelForCausalLM, weights, quant, torch.float16)
     if not getattr(base, "is_loaded_in_4bit", False) or base.config._attn_implementation != PROFILE["attention"]:
         raise RuntimeError("unexpected quantization or attention backend")
     quantized = [module for module in base.modules() if isinstance(module, bnb.nn.Linear4bit)]

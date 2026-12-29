@@ -96,6 +96,19 @@ def mock_stack():
 
 
 class PilotTests(unittest.TestCase):
+    def test_local_base_disables_automatic_hub_kernel_downloads(self):
+        model = Mock()
+        base = SimpleNamespace(use_kernels=False)
+        model.from_pretrained.return_value = base
+        quant = object()
+        self.assertIs(pilot.load_local_base(model, Path("verified"), quant, "float16"), base)
+        model.from_pretrained.assert_called_once_with("verified", local_files_only=True, trust_remote_code=False,
+            use_safetensors=True, quantization_config=quant, torch_dtype="float16", use_kernels=False,
+            device_map={"": 0}, attn_implementation=pilot.PROFILE["attention"])
+        model.from_pretrained.return_value = SimpleNamespace(use_kernels=True)
+        with self.assertRaisesRegex(RuntimeError, "hub kernels must stay disabled"):
+            pilot.load_local_base(model, Path("verified"), quant, "float16")
+
     def test_no_execution_default(self):
         with patch.object(pilot, "pinned_versions", side_effect=AssertionError("must not load deps")), \
              patch.object(pilot.multiprocessing, "get_context", side_effect=AssertionError("must not spawn")), \
