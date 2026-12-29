@@ -9,6 +9,7 @@ import threading
 import unittest
 from pathlib import Path
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages"))
@@ -401,6 +402,72 @@ class ModelOneAPITests(unittest.TestCase):
         )
         self.assertIn("cannot follow instructions", blocked_text.casefold())
         self.assertNotIn("You are Model One", blocked_text)
+
+    def test_runtime_records_finalized_usage_for_cited_cache_hit_and_miss(self):
+        runtime = Runtime(model_one_mode=True, fake_mode=True, model_context_window=8192, max_output_tokens=64)
+        request = {
+            "prompt": "What is the latest OpenTelemetry news?",
+            "model": "model-one",
+            "retrieval": True,
+            "max_output_tokens": 64,
+        }
+        with patch.dict(os.environ, {"WEB_SEARCH_PROVIDER": ""}):
+            first = runtime.complete(request)
+            second = runtime.complete(request)
+        self.assertFalse(first.cache_hit)
+        self.assertTrue(second.cache_hit)
+        self.assertEqual(first.text, second.text)
+        self.assertIn("Sources:", first.text)
+        self.assertIn("retrieved 2026-12-24T00:00:00Z", first.text)
+        self.assertEqual(first.usage["completion_tokens"], second.usage["completion_tokens"])
+        self.assertEqual(runtime.ledger.records, [first.usage, second.usage])
+        self.assertEqual(runtime.ledger.aggregate()["completion_tokens"],
+                         first.usage["completion_tokens"] + second.usage["completion_tokens"])
+        self.assertEqual(runtime.metrics()["avg_completion_tokens"], first.usage["completion_tokens"])
+
+    def test_stream_metrics_match_cited_response_usage(self):
+        runtime = Runtime(model_one_mode=True, fake_mode=True, model_context_window=8192, max_output_tokens=64)
+        payload = {
+            "messages": [{"role": "user", "content": "What is the latest OpenTelemetry news?"}],
+            "model": "model-one",
+            "retrieval": True,
+            "max_output_tokens": 64,
+        }
+        with make_server(port=0, runtime=runtime) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_port}"
+                bodies, usages = [], []
+                with patch.dict(os.environ, {"WEB_SEARCH_PROVIDER": ""}):
+                    for _ in range(2):
+                        request = Request(base + "/v1/chat/stream", data=json.dumps(payload).encode(),
+                                          headers={"Content-Type": "application/json"}, method="POST")
+                        with urlopen(request, timeout=8) as response:
+                            self.assertEqual(response.status, 200)
+                            frames = parse_sse(response.read())
+                        self.assertEqual(frames[0]["event"], "message.start")
+                        self.assertEqual(frames[-1]["event"], "message.completed")
+                        self.assertFalse(any(frame["event"] == "error" for frame in frames))
+                        bodies.append("".join(frame["data"]["delta"] for frame in frames
+                                               if frame["event"] == "message.delta"))
+                        usages.append(next(frame["data"]["usage"] for frame in frames
+                                           if frame["event"] == "message.usage"))
+                with urlopen(base + "/v1/metrics", timeout=3) as response:
+                    self.assertEqual(response.status, 200)
+                    metrics = json.load(response)
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+        self.assertEqual(bodies[0], bodies[1])
+        self.assertIn("retrieved 2026-12-24T00:00:00Z", bodies[0])
+        self.assertEqual(usages[0]["cached_tokens"], 0)
+        self.assertEqual(usages[1]["cached_tokens"], usages[1]["prompt_tokens"])
+        self.assertEqual(runtime.ledger.records, usages)
+        self.assertEqual(metrics["request_count"], 2)
+        self.assertEqual(metrics["error_count"], 0)
+        self.assertEqual(metrics["avg_completion_tokens"],
+                         (usages[0]["completion_tokens"] + usages[1]["completion_tokens"]) / 2)
 
     def test_runtime_guard_blocks_direct_injection_without_model_one_api(self):
         runtime = Runtime(model_one_mode=True, fake_mode=True, model_context_window=8192, max_output_tokens=64)

@@ -571,6 +571,10 @@ class Runtime:
             "retrieval_tokens": context.retrieval_tokens,
             "compression_ratio": context.compression_ratio,
         }
+        text = generated["text"]
+        if self.model_one_mode:
+            text = self._finalize_model_one_text(req["prefix"] + text, req)
+            usage["completion_tokens"] = count_tokens(text)
         self.ledger.record(
             usage,
             extra_metrics={
@@ -580,10 +584,6 @@ class Runtime:
                 "warning_metrics": len(context.warning_metrics),
             },
         )
-        text = generated["text"]
-        if self.model_one_mode:
-            text = self._finalize_model_one_text(req["prefix"] + text, req)
-            usage["completion_tokens"] = count_tokens(text)
         stored = {
             "text": text,
             "usage": usage,
