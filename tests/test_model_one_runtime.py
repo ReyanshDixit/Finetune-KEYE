@@ -317,7 +317,11 @@ class ModelOneAPITests(unittest.TestCase):
             method="POST",
         )
         with urlopen(request, timeout=8) as response:
-            return response.status, response.read()
+            status, body = response.status, response.read()
+        admission = self.server.api.inference_admission
+        self.assertTrue(admission.acquire(timeout=3), "stream handler did not release inference admission")
+        admission.release()
+        return status, body
 
     def test_models_route_and_health_hide_qwen_branding(self):
         status, payload = self._get("/v1/models")
