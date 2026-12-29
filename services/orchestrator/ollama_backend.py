@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+from dataclasses import dataclass
 from contextlib import contextmanager
 from contextvars import ContextVar
 import re
@@ -124,6 +126,55 @@ _VISUAL_LOCAL = ContextVar("visual_local_transport", default=False)
 _VISUAL_TAG = "keye-v1-tuned:latest"
 _VISUAL_DIGEST = "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244"
 
+_CPU_PROFILE_FIELDS = frozenset({
+    "KEYE_CPU_PROFILE", "KEYE_CPU_NUM_THREAD", "KEYE_CPU_NUM_BATCH",
+    "KEYE_CPU_KEEP_ALIVE_SECONDS",
+})
+
+
+@dataclass(frozen=True)
+class CpuProfile:
+    num_thread: int | None
+    num_batch: int | None
+    keep_alive_seconds: int | None
+
+    def apply(self, payload):
+        payload["options"]["num_gpu"] = 0
+        if self.num_thread is not None:
+            payload["options"]["num_thread"] = self.num_thread
+        if self.num_batch is not None:
+            payload["options"]["num_batch"] = self.num_batch
+        if self.keep_alive_seconds is not None:
+            payload["keep_alive"] = self.keep_alive_seconds
+
+
+def _cpu_profile_from_env(env):
+    enabled = env.get("KEYE_CPU_PROFILE", "0")
+    if enabled == "0":
+        return None
+    if enabled != "1":
+        raise ModelUnavailableError("KEYE_CPU_PROFILE must be 0 or 1", retryable=False)
+    if any(name.startswith("KEYE_CPU_") and name not in _CPU_PROFILE_FIELDS for name in env):
+        raise ModelUnavailableError("unsupported KEYE CPU profile setting", retryable=False)
+
+    def optional_integer(name, description, allowed):
+        if name not in env:
+            return None
+        raw = env[name]
+        if not re.fullmatch(r"[0-9]{1,3}", raw) or not allowed(int(raw)):
+            raise ModelUnavailableError(f"{name} must be {description}", retryable=False)
+        return int(raw)
+
+    max_threads = min(os.cpu_count() or 1, 16)
+    return CpuProfile(
+        optional_integer("KEYE_CPU_NUM_THREAD", f"an integer from 1 to {max_threads}",
+                         lambda value: 1 <= value <= max_threads),
+        optional_integer("KEYE_CPU_NUM_BATCH", "one of 32, 64, 128, 256, 512",
+                         lambda value: value in {32, 64, 128, 256, 512}),
+        optional_integer("KEYE_CPU_KEEP_ALIVE_SECONDS", "an integer from 0 to 300",
+                         lambda value: 0 <= value <= 300),
+    )
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -145,9 +196,9 @@ def visual_backend_supported(backend):
             and getattr(backend, "expected_digest", None) == _VISUAL_DIGEST)
 
 
-def _opener():
+def _opener(*, local_only=False):
     handlers = [urllib.request.ProxyHandler({})]
-    if _VISUAL_LOCAL.get():
+    if local_only or _VISUAL_LOCAL.get():
         handlers.append(_NoRedirect())
     return urllib.request.build_opener(*handlers)
 
@@ -180,23 +231,28 @@ class OllamaBackend:
         parsed = urlsplit(self.host)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ModelUnavailableError("OLLAMA_HOST must be an http or https URL", retryable=False)
+        self.cpu_profile = _cpu_profile_from_env(os.environ)
+        if self.cpu_profile is not None and not visual_backend_supported(self):
+            raise ModelUnavailableError("CPU profile requires the pinned local KEYE model", retryable=False)
 
     def probe(self):
         """Return tag payload or raise ModelUnavailableError."""
-        if _VISUAL_LOCAL.get() and not visual_backend_supported(self):
-            raise ModelUnavailableError("visual chat requires the pinned local KEYE model", retryable=False)
+        protected = _VISUAL_LOCAL.get() or self.cpu_profile is not None
+        if protected and not visual_backend_supported(self):
+            message = "visual chat requires the pinned local KEYE model" if _VISUAL_LOCAL.get() else "CPU profile requires the pinned local KEYE model"
+            raise ModelUnavailableError(message, retryable=False)
         payload = self._request_json("GET", "/api/tags")
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
             raise ModelUnavailableError("local model inventory is unavailable", retryable=True)
-        if _VISUAL_LOCAL.get():
+        if protected:
             matches = [item for item in models if isinstance(item, dict) and item.get("name") == self.model]
             if (len(matches) != 1 or matches[0].get("digest") != self.expected_digest
                     or matches[0].get("remote_model") or matches[0].get("remote_host")):
-                raise ModelUnavailableError("pinned local visual chat model unavailable", retryable=False)
+                raise ModelUnavailableError("pinned local visual chat model unavailable" if _VISUAL_LOCAL.get() else "pinned local CPU profile model unavailable", retryable=False)
             info = self._request_json("POST", "/api/show", {"model": self.model})
             if info.get("remote_model") or info.get("remote_host"):
-                raise ModelUnavailableError("remote visual chat model rejected", retryable=False)
+                raise ModelUnavailableError("remote visual chat model rejected" if _VISUAL_LOCAL.get() else "remote CPU profile model rejected", retryable=False)
         for item in models:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
                 if item["name"] in (self.model, self.model + ":latest"):
@@ -245,6 +301,8 @@ class OllamaBackend:
         tuned = self.model in {"keye-v1-tuned", "keye-v1-tuned:latest"}
         if tuned:
             payload["options"].update(num_ctx=2048, temperature=0, seed=42)
+        if self.cpu_profile is not None:
+            self.cpu_profile.apply(payload)
         final = None
         parts = []
         reasoning_pending = ""
@@ -308,7 +366,7 @@ class OllamaBackend:
             headers={"Content-Type": "application/json", "Accept": "application/json"},
         )
         try:
-            with _opener().open(request, timeout=self.timeout_seconds) as response:
+            with _opener(local_only=self.cpu_profile is not None).open(request, timeout=self.timeout_seconds) as response:
                 raw = response.read()
         except Exception as exc:
             raise self._map_transport_error(exc) from exc
@@ -329,7 +387,7 @@ class OllamaBackend:
             headers={"Content-Type": "application/json", "Accept": "application/x-ndjson"},
         )
         try:
-            response = _opener().open(request, timeout=self.timeout_seconds)
+            response = _opener(local_only=self.cpu_profile is not None).open(request, timeout=self.timeout_seconds)
         except Exception as exc:
             raise self._map_transport_error(exc) from exc
         try:
@@ -396,13 +454,13 @@ class OllamaBackend:
 
 def probe_ollama(host=None, model=None, timeout_seconds=2.0, catalog=None):
     """Return (ok, reason) for benchmark and health checks."""
-    backend = OllamaBackend(
-        host=host,
-        model=model,
-        timeout_seconds=timeout_seconds,
-        catalog=catalog,
-    )
     try:
+        backend = OllamaBackend(
+            host=host,
+            model=model,
+            timeout_seconds=timeout_seconds,
+            catalog=catalog,
+        )
         backend.probe()
     except ModelUnavailableError as exc:
         return False, exc.message
