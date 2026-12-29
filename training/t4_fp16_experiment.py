@@ -47,6 +47,8 @@ PROFILE = {"lane": "t4-fp16-synthetic-pilot", "EXPERIMENT_ONLY": True, "NON_PROM
 SYSTEM = "Synthetic numerical feasibility fixture. Return only the requested answer."
 MARKER = {"EXPERIMENT_ONLY": True, "NON_PROMOTABLE": True, "promotion_mode": "forbidden"}
 ACK = "FREE_T4_SYNTHETIC_ONLY"
+DIAGNOSTIC_MAX_PARAMETERS = 1024
+DIAGNOSTIC_MAX_ELEMENTS = 100_000_000
 
 
 def canonical(value):
@@ -287,17 +289,62 @@ def finite(torch, tensor):
     return all(bool(torch.isfinite(chunk).all().item()) for chunk in flat.split(1024 ** 2))
 
 
-def effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, backend_context, expected_updates):
+def gradient_statistics(torch, params, deadline):
+    if not 0 < len(params) <= DIAGNOSTIC_MAX_PARAMETERS or not 0 < sum(p.numel() for p in params) <= DIAGNOSTIC_MAX_ELEMENTS:
+        raise RuntimeError("diagnostic gradient size limit exceeded")
+    rows = []
+    for index, param in enumerate(params):
+        deadline()
+        grad = param.grad
+        elements = int(param.numel())
+        row = {"parameter_index": index, "elements": elements, "missing": grad is None,
+               "finite_elements": 0, "nan_elements": 0, "inf_elements": 0, "zero_elements": 0,
+               "max_abs_finite": None}
+        if grad is not None:
+            if grad.numel() != elements:
+                raise RuntimeError("diagnostic gradient size mismatch")
+            for chunk in grad.detach().reshape(-1).split(1024 ** 2):
+                deadline()
+                mask = torch.isfinite(chunk)
+                count = int(mask.sum().item())
+                row["finite_elements"] += count
+                row["nan_elements"] += int(torch.isnan(chunk).sum().item())
+                row["inf_elements"] += int(torch.isinf(chunk).sum().item())
+                row["zero_elements"] += int((chunk == 0).sum().item())
+                if count:
+                    maximum = float(torch.where(mask, chunk.abs(), 0).max().item())
+                    if not math.isfinite(maximum):
+                        raise RuntimeError("diagnostic finite maximum invalid")
+                    row["max_abs_finite"] = max(row["max_abs_finite"] or 0., maximum)
+            if sum(row[k] for k in ("finite_elements", "nan_elements", "inf_elements")) != elements:
+                raise RuntimeError("diagnostic gradient counts inconsistent")
+        rows.append(row)
+    totals = {key: sum(row[key] for row in rows) for key in
+              ("elements", "finite_elements", "nan_elements", "inf_elements", "zero_elements")}
+    totals["missing_parameters"] = sum(row["missing"] for row in rows)
+    totals["missing_elements"] = sum(row["elements"] for row in rows if row["missing"])
+    nonfinite = totals["nan_elements"] + totals["inf_elements"]
+    missing = totals["missing_parameters"] > 0
+    classification = ("MIXED" if missing and nonfinite else "MISSING" if missing else
+                      "NONFINITE" if nonfinite else "FINITE")
+    return {"classification": classification, "totals": totals, "parameters": rows}
+
+
+def effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, backend_context,
+                     expected_updates, diagnostic=None):
     with backend_context():
-        return _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, expected_updates)
+        return _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check,
+                                 expected_updates, diagnostic)
 
 
-def _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, expected_updates):
+def _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check,
+                      expected_updates, diagnostic=None):
     optimizer.zero_grad(set_to_none=True)
     weighted = 0.
     scale = float(scaler.get_scale())
     if not math.isfinite(scale) or scale <= 0:
         raise RuntimeError("invalid loss scale")
+    microbatches = []
     for example, weight in zip(window, window_weights(window), strict=True):
         deadline()
         loss = loss_fn(example)
@@ -306,9 +353,25 @@ def _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadlin
             raise RuntimeError("nonfinite loss or changed microbatch scale")
         scaler.scale(loss * weight).backward()
         weighted += weight * value
+        if diagnostic is not None:
+            microbatches.append({"supervised_tokens": supervised(example), "weight": weight, "loss": value})
+        budget_check()
+    if diagnostic is not None:
+        scaled = gradient_statistics(torch, params, deadline)
         budget_check()
     scaler.unscale_(optimizer)
-    if any(p.grad is None or not finite(torch, p.grad) for p in params):
+    guard_failed = any(p.grad is None or not finite(torch, p.grad) for p in params)
+    if diagnostic is not None:
+        unscaled = gradient_statistics(torch, params, deadline)
+        if guard_failed != (unscaled["classification"] != "FINITE"):
+            raise RuntimeError("diagnostic counts disagree with original gradient guard")
+        diagnostic({**MARKER, "schema_version": 1, "stage": "PRE_OPTIMIZER_STEP",
+                    "attempted_window": expected_updates, "completed_updates_before_window": expected_updates-1,
+                    "scale": scale, "weighted_loss": weighted, "microbatches": microbatches,
+                    "scaled": scaled, "unscaled": unscaled, "gradient_guard_failed": guard_failed})
+        deadline()
+        budget_check()
+    if guard_failed:
         raise RuntimeError("missing or nonfinite unscaled gradient")
     torch.nn.utils.clip_grad_norm_(params, PROFILE["gradient_clip"], error_if_nonfinite=True)
     calls = []
@@ -465,15 +528,15 @@ def load_local_base(model_class, weights, quant, dtype):
     return base
 
 
-def _worker(run, weights, started, remaining, pause_after, resume_path):
+def _worker(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False):
     try:
-        _run(run, weights, started, remaining, pause_after, resume_path)
+        _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients)
     except BaseException as exc:
         atomic_json(run / "failure.json", {**MARKER, "status": "FAILED", "error": str(exc)[:1000]})
         raise
 
 
-def _run(run, weights, started, remaining, pause_after, resume_path):
+def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False):
     beginning = time.monotonic()
     def deadline():
         if time.monotonic() - beginning >= remaining:
@@ -526,6 +589,8 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
                 "padded_eval_sha256": digest(padded_eval), "encoded_sha256": digest([encoded, eval_encoded]),
                 "public_corpus_pins":{name:list(pin) for name,pin in PUBLIC_CORPORA.items()},"overlap": {"raw":raw_disjoint,"padded":padded_disjoint,"public":public_overlap},
                 "order_sha256": digest(order)}
+    if diagnose_gradients:
+        identity["diagnose_gradients"] = True
     cursor = checkpoint_metadata(resume_path, identity) if resume_path else None
     if cursor:
         for step in range(1, cursor["updates"]):
@@ -610,10 +675,22 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
     model.train()
     for step in range(len(metrics), pause_after):
         offset = step*PROFILE["accumulate"]
-        window = [encoded[i] for i in order[offset:offset+PROFILE["accumulate"]]]
+        indices = order[offset:offset+PROFILE["accumulate"]]
+        window = [encoded[i] for i in indices]
         step_started = time.monotonic()
+
+        def record_diagnostic(stats):
+            target = run / f"gradient-window-{step+1}.json"
+            if target.exists() or target.is_symlink():
+                raise FileExistsError("diagnostic window already recorded")
+            atomic_json(target, {**stats, "run_id": run.name, "trainer_sha256": identity["trainer_sha256"],
+                                 "config_sha256": config_hash, "order_sha256": identity["order_sha256"],
+                                 "fixture_indices": indices, "memory": memory(torch),
+                                 "elapsed_seconds": time.monotonic()-step_started})
+
         metric = effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline,
-                                  lambda: memory(torch), lambda: sdpa_kernel(SDPBackend.MATH), step+1)
+                                  lambda: memory(torch), lambda: sdpa_kernel(SDPBackend.MATH), step+1,
+                                  record_diagnostic if diagnose_gradients else None)
         elapsed = time.monotonic() - step_started
         metric.update({"memory": memory(torch), "input_tokens": sum(len(e[0]) for e in window),
                        "elapsed_seconds": elapsed, "tokens_per_second": sum(len(e[0]) for e in window) / elapsed})
@@ -643,7 +720,11 @@ def main(argv=None):
     parser.add_argument("--run-id")
     parser.add_argument("--pause-after", type=int, choices=(1, 2, 3), default=3)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--diagnose-gradients", action="store_true",
+                        help="record bounded synthetic gradient aggregates before each optimizer step; fresh three-window run only")
     args = parser.parse_args(argv)
+    if args.diagnose_gradients and (not args.execute or args.resume or args.pause_after != PROFILE["max_updates"]):
+        parser.error("gradient diagnostics require an explicitly authorized fresh three-window execution")
     if not args.execute:
         validate_config()
         print(json.dumps({**MARKER, "status": "NOT_EXECUTED", "profile": PROFILE}))
@@ -680,9 +761,12 @@ def execute(args, run, parser):
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     process = None
+    run_marker = {**MARKER, **({"diagnose_gradients": True} if args.diagnose_gradients else {})}
     try:
         if args.resume:
             state = json.loads((run/"run.json").read_bytes())
+            if state.get("diagnose_gradients"):
+                raise ValueError("diagnostic runs are never resumable")
             if state["status"] not in {"PAUSED", "INTERRUPTED"}:
                 raise ValueError("run not paused or safely interrupted")
             checkpoints = sorted(p for p in run.iterdir() if re.fullmatch(r"checkpoint-[1-3]", p.name))
@@ -701,9 +785,9 @@ def execute(args, run, parser):
         os.environ.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1",
                            "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
                            "CUBLAS_WORKSPACE_CONFIG": ":4096:8", "PYTHONHASHSEED": str(PROFILE["seed"])})
-        atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": "RUNNING"})
+        atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": "RUNNING"})
         process = multiprocessing.get_context("spawn").Process(target=_worker,
-                  args=(run, args.weights_dir, started, remaining, args.pause_after, resume_path))
+                  args=(run, args.weights_dir, started, remaining, args.pause_after, resume_path, args.diagnose_gradients))
         watchdog_started = time.monotonic()
         try:
             process.start()
@@ -716,7 +800,7 @@ def execute(args, run, parser):
             result = json.loads((run/"result.json").read_bytes())
             if result["updates"] != args.pause_after or result["status"] not in {"COMPLETE", "PAUSED"}:
                 raise RuntimeError("worker did not produce current completion record")
-            atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": result["status"]})
+            atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": result["status"]})
             print(json.dumps({**MARKER, "status": result["status"], "updates": result["updates"], "run": str(run)}))
             return 0
         except KeyboardInterrupt:
@@ -724,12 +808,12 @@ def execute(args, run, parser):
                 try:
                     stop_worker(process)
                 except RuntimeError as exc:
-                    atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": "FAILED", "error": str(exc)})
+                    atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": "FAILED", "error": str(exc)})
                     return 1
-            atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": "INTERRUPTED"})
+            atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": "INTERRUPTED"})
             return 130
         except Exception as exc:
-            atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": "FAILED", "error": str(exc)})
+            atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": "FAILED", "error": str(exc)})
             return 1
     finally:
         lock.unlink()

@@ -95,7 +95,161 @@ def mock_stack():
     return torch, optimizer, param, log
 
 
+class Vector:
+    def __init__(self, values):
+        self.values = tuple(values)
+
+    def detach(self):
+        return self
+
+    def reshape(self, *_):
+        return self
+
+    def split(self, size):
+        return [Vector(self.values[i:i+size]) for i in range(0, len(self.values), size)]
+
+    def numel(self):
+        return len(self.values)
+
+    def item(self):
+        return self.values[0]
+
+    def sum(self):
+        return Number(sum(self.values))
+
+    def all(self):
+        return Number(all(self.values))
+
+    def abs(self):
+        return Vector(abs(x) for x in self.values)
+
+    def max(self):
+        return Number(max(self.values))
+
+    def __eq__(self, other):
+        return Vector(x == other for x in self.values)
+
+
+def diagnostic_torch(torch=None):
+    torch = torch or SimpleNamespace()
+    torch.isfinite = lambda t: Vector(map(math.isfinite, t.values)) if isinstance(t, Vector) else Number(math.isfinite(t.item()))
+    torch.isnan = lambda t: Vector(map(math.isnan, t.values))
+    torch.isinf = lambda t: Vector(map(math.isinf, t.values))
+    torch.where = lambda mask, values, other: Vector(x if flag else other for flag, x in zip(mask.values, values.values, strict=True))
+    return torch
+
+
 class PilotTests(unittest.TestCase):
+    def test_diagnostic_counts_missing_nonfinite_mixed_and_finite(self):
+        torch = diagnostic_torch()
+        missing = SimpleNamespace(grad=None, numel=lambda: 3)
+        mixed = SimpleNamespace(grad=Vector([float("nan"), float("inf"), -float("inf"), -3.5, 0.]), numel=lambda: 5)
+        finite = SimpleNamespace(grad=Vector([0., 1.5]), numel=lambda: 2)
+        for params, expected in (([missing], "MISSING"), ([mixed], "NONFINITE"),
+                                 ([missing, mixed, finite], "MIXED"), ([finite], "FINITE")):
+            with self.subTest(expected=expected):
+                result = pilot.gradient_statistics(torch, params, lambda: None)
+                self.assertEqual(result["classification"], expected)
+                self.assertEqual(len(result["parameters"]), len(params))
+                pilot.canonical(result)
+        result = pilot.gradient_statistics(torch, [missing, mixed, finite], lambda: None)
+        self.assertEqual(result["totals"], {"elements": 10, "finite_elements": 4, "nan_elements": 1,
+            "inf_elements": 2, "zero_elements": 2, "missing_parameters": 1, "missing_elements": 3})
+        self.assertEqual(result["parameters"][1]["max_abs_finite"], 3.5)
+        self.assertIsNone(result["parameters"][0]["max_abs_finite"])
+        with patch.object(pilot, "DIAGNOSTIC_MAX_PARAMETERS", 1), self.assertRaisesRegex(RuntimeError, "size limit"):
+            pilot.gradient_statistics(torch, [missing, mixed], lambda: None)
+        with patch.object(pilot, "DIAGNOSTIC_MAX_ELEMENTS", 4), self.assertRaisesRegex(RuntimeError, "size limit"):
+            pilot.gradient_statistics(torch, [mixed], lambda: None)
+
+    def test_diagnostic_records_scaled_and_unscaled_before_failed_step(self):
+        torch, opt, p, log = mock_stack()
+        diagnostic_torch(torch)
+        scaler = Scaler(log)
+        p.grad = Vector([float("inf")])
+        def unscale(_):
+            log.append("unscale")
+            p.grad = Vector([float("nan")])
+        scaler.unscale_ = unscale
+        reports = []
+        window = [([1,2,3], [-100,2,3])]*16
+        with self.assertRaisesRegex(RuntimeError, "missing or nonfinite"):
+            pilot.effective_update(torch,opt,scaler,[p],window,lambda _: Number(1.),lambda: None,
+                   lambda: None,contextlib.nullcontext,3,reports.append)
+        report, = reports
+        self.assertEqual(report["attempted_window"], 3)
+        self.assertEqual(report["completed_updates_before_window"], 2)
+        self.assertEqual(report["stage"], "PRE_OPTIMIZER_STEP")
+        self.assertTrue(report["gradient_guard_failed"])
+        self.assertTrue(report["NON_PROMOTABLE"])
+        self.assertEqual(report["scaled"]["totals"]["inf_elements"], 1)
+        self.assertEqual(report["unscaled"]["totals"]["nan_elements"], 1)
+        self.assertEqual(report["unscaled"]["classification"], "NONFINITE")
+        self.assertEqual(len(report["microbatches"]),16)
+        self.assertEqual(sum(row["supervised_tokens"] for row in report["microbatches"]),32)
+        self.assertNotIn("optimizer_updates",report)
+        self.assertNotIn("clip",log)
+        self.assertNotIn("step",log)
+        self.assertNotIn("update",log)
+        pilot.canonical(report)
+
+    def test_diagnostic_success_metrics_do_not_claim_step_early(self):
+        torch,opt,p,log = mock_stack()
+        diagnostic_torch(torch)
+        p.grad=Vector([2.])
+        scaler=Scaler(log)
+        observed=[]
+        def record(report):
+            self.assertEqual(log[-1],"unscale")
+            self.assertFalse(report["gradient_guard_failed"])
+            self.assertEqual(report["stage"],"PRE_OPTIMIZER_STEP")
+            self.assertNotIn("optimizer_updates",report)
+            observed.append(report)
+        result=pilot.effective_update(torch,opt,scaler,[p],[([1,2],[-100,2])]*16,
+                    lambda _: Number(1.),lambda: None,lambda: None,contextlib.nullcontext,1,record)
+        self.assertEqual(result["optimizer_updates"],1)
+        self.assertEqual(len(observed),1)
+        self.assertEqual(log[-4:],["unscale","clip","step","update"])
+
+    def test_diagnostic_write_failure_is_fail_closed(self):
+        torch,opt,p,log = mock_stack()
+        diagnostic_torch(torch)
+        p.grad=Vector([1.])
+        report=Mock(side_effect=OSError("disk unavailable"))
+        with self.assertRaisesRegex(OSError,"disk unavailable"):
+            pilot.effective_update(torch,opt,Scaler(log),[p],[([1,2],[-100,2])]*16,
+                    lambda _: Number(1.),lambda: None,lambda: None,contextlib.nullcontext,1,report)
+        self.assertNotIn("step",log)
+        self.assertNotIn("clip",log)
+
+    def test_gradient_diagnostic_requires_fresh_explicit_execution(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pilot,"RUN_ROOT",Path(tmp)):
+            base=["--execute","--acknowledge",pilot.ACK,"--run-id","diagnostic","--weights-dir",tmp]
+            for argv in (["--diagnose-gradients"], base+["--diagnose-gradients","--resume"],
+                         base+["--diagnose-gradients","--pause-after","1"]):
+                with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    pilot.main(argv)
+            self.assertEqual(list(Path(tmp).iterdir()),[])
+
+    def test_interrupted_diagnostic_cannot_resume_without_flag(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pilot,"RUN_ROOT",Path(tmp).resolve()), \
+             patch.dict(os.environ,{"CUDA_VISIBLE_DEVICES":"0"}), \
+             patch.object(pilot.multiprocessing,"get_context",side_effect=AssertionError("must not spawn")):
+            root=Path(tmp)/"interrupted"
+            root.mkdir()
+            pilot.atomic_json(root/"run.json",{"status":"INTERRUPTED","started_at":0,"diagnose_gradients":True})
+            with self.assertRaisesRegex(ValueError,"never resumable"):
+                pilot.main(["--execute","--acknowledge",pilot.ACK,"--run-id","interrupted",
+                            "--weights-dir",tmp,"--resume"])
+            self.assertFalse((root/".lock").exists())
+
+    def test_diagnostic_default_runs_no_statistics(self):
+        torch,opt,p,log=mock_stack()
+        with patch.object(pilot,"gradient_statistics",side_effect=AssertionError("must be opt-in")):
+            result=pilot.effective_update(torch,opt,Scaler(log),[p],[([1,2],[-100,2])]*16,
+                        lambda _: Number(1.),lambda: None,lambda: None,contextlib.nullcontext,1)
+            self.assertEqual(result["optimizer_updates"],1)
+
     def test_local_base_disables_automatic_hub_kernel_downloads(self):
         model = Mock()
         base = SimpleNamespace(use_kernels=False)
