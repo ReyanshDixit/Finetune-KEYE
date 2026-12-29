@@ -1,0 +1,337 @@
+import contextlib
+import hashlib
+import io
+import json
+import math
+import os
+from pathlib import Path
+import re
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from training import t4_fp16_experiment as pilot
+
+
+class Tokenizer:
+    eos_token_id = 1
+    all_special_ids = [1, 2]
+
+    def apply_chat_template(self, messages, **kwargs):
+        return pilot.render_chat(messages)
+
+    def __call__(self, text, **kwargs):
+        spans = list(re.finditer(r"<\|[^|]+\|>|\w+|[^\w\s]", text))
+        ids = [1 if m.group() == "<|im_end|>" else 2 if m.group() == "<|im_start|>" else 3 for m in spans]
+        return SimpleNamespace(input_ids=ids, offset_mapping=[m.span() for m in spans])
+
+
+class Number:
+    dtype = "float32"
+    def __init__(self, value):
+        self.value = value
+    def detach(self):
+        return self
+    def item(self):
+        return self.value
+    def reshape(self, *_):
+        return self
+    def split(self, *_):
+        return (self,)
+    def all(self):
+        return self
+    def __mul__(self, other):
+        return Number(self.value * other)
+
+
+class Optimizer:
+    def __init__(self, param, log):
+        self.log = log
+        self.state = {param: {"exp_avg": Number(0.), "exp_avg_sq": Number(1.)}}
+        self.hook = None
+    def zero_grad(self, **kwargs):
+        self.log.append("zero")
+    def register_step_post_hook(self, hook):
+        self.hook = hook
+        return SimpleNamespace(remove=lambda: setattr(self, "hook", None))
+    def step(self):
+        self.log.append("step")
+        self.hook()
+
+
+class Scaler:
+    def __init__(self, log, skip=False, decrease=False):
+        self.log, self.skip, self.decrease = log, skip, decrease
+        self.current = 1024.
+    def get_scale(self):
+        return self.current
+    def scale(self, loss):
+        return SimpleNamespace(backward=lambda: self.log.append(("backward", loss.item())))
+    def unscale_(self, optimizer):
+        self.log.append("unscale")
+    def step(self, optimizer):
+        if not self.skip:
+            optimizer.step()
+    def update(self):
+        self.log.append("update")
+        if self.decrease:
+            self.current /= 2
+
+
+def mock_stack():
+    log = []
+    param = Number(1.)
+    param.grad = Number(2.)
+    optimizer = Optimizer(param, log)
+    torch = SimpleNamespace(float32="float32", isfinite=lambda t: Number(math.isfinite(t.item())),
+                            nn=SimpleNamespace(utils=SimpleNamespace(
+                                clip_grad_norm_=lambda *args, **kwargs: log.append("clip"))))
+    return torch, optimizer, param, log
+
+
+class PilotTests(unittest.TestCase):
+    def test_no_execution_default(self):
+        with patch.object(pilot, "pinned_versions", side_effect=AssertionError("must not load deps")), \
+             patch.object(pilot.multiprocessing, "get_context", side_effect=AssertionError("must not spawn")), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(pilot.main([]), 0)
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["status"], "NOT_EXECUTED")
+        self.assertTrue(result["NON_PROMOTABLE"])
+        self.assertEqual(result["profile"]["context"], 512)
+
+    def test_execute_without_acknowledgement_fails_before_path_write(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pilot, "RUN_ROOT", Path(tmp)):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                pilot.main(["--execute", "--run-id", "test", "--weights-dir", tmp])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_private_input_and_precision_options_absent(self):
+        for opt in ("--dataset", "--precision", "--parent-adapter", "--max-length"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                pilot.main([opt, "anything"])
+
+    def test_exact_public_config(self):
+        self.assertEqual(pilot.validate_config(), pilot.CONFIG_SHA256)
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp)/"config.json"
+            bad.write_bytes(pilot.CONFIG.read_bytes()+b" ")
+            with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                pilot.validate_config(bad)
+
+    def test_fixture_disjoint_and_exact_token_context(self):
+        a,b = pilot.fixture()
+        self.assertEqual((len(a),len(b)), (48,4))
+        pilot.validate_disjoint(a,b)
+        for example in a+b:
+            ids, labels = pilot.encode_full_context(Tokenizer(), example)
+            self.assertEqual(len(ids), 512)
+            self.assertEqual(len(labels), 512)
+            self.assertEqual(labels.count(1), 1)
+            self.assertGreater(pilot.supervised((ids, labels)), 1)
+            self.assertGreater(labels.count(-100), 490)
+
+    def test_duplicate_and_near_overlap_rejected(self):
+        a,b = pilot.fixture()
+        for extra in (a[0], ("eleven Add 1000 and", "new answer")):
+            with self.assertRaisesRegex(ValueError, "duplicate|near overlap"):
+                pilot.validate_disjoint(a,b+[extra])
+
+    def test_weighted_loss_and_single_optimizer_boundary(self):
+        torch, opt, p, log = mock_stack()
+        scaler = Scaler(log)
+        window = [([1,2,3], [-100,2,-100])]*8 + [([1,2,3], [-100,2,3])]*8
+        result = pilot.effective_update(torch,opt,scaler,[p],window,
+                  lambda ex: Number(1. if pilot.supervised(ex)==1 else 4.), lambda: None, lambda: None)
+        self.assertAlmostEqual(result["loss"], 3.)
+        self.assertEqual(result["optimizer_updates"],1)
+        self.assertEqual(log[-4:], ["unscale","clip","step","update"])
+        self.assertEqual(sum(isinstance(v,tuple) for v in log),16)
+        self.assertAlmostEqual(sum(v[1] for v in log if isinstance(v,tuple)),3.)
+        self.assertIsNone(opt.hook)
+
+    def test_zero_supervision_and_partial_window_rejected(self):
+        ex=([1,2],[-100,2])
+        for window in ([ex]*15, [([1,2],[-100,-100])]*16):
+            with self.assertRaisesRegex(ValueError,"unsupervised"):
+                pilot.window_weights(window)
+
+    def test_nonfinite_loss_gradient_and_skipped_update(self):
+        window=[([1,2],[-100,2])]*16
+        for kind in ("loss","grad","missing_grad","skip","overflow","state"):
+            torch,opt,p,log=mock_stack()
+            scaler=Scaler(log,skip=kind=="skip", decrease=kind=="overflow")
+            if kind=="grad":
+                p.grad=Number(float("inf"))
+            if kind=="missing_grad":
+                p.grad=None
+            if kind=="state":
+                opt.state[p]["exp_avg"].dtype="float16"
+            with self.subTest(kind=kind), self.assertRaises(RuntimeError):
+                pilot.effective_update(torch,opt,scaler,[p],window,
+                    lambda _: Number(float("nan") if kind=="loss" else 1.),lambda: None,lambda: None)
+            if kind in ("loss","grad","missing_grad","skip"):
+                self.assertNotIn("step",log)
+            self.assertIsNone(opt.hook)
+
+    def test_single_t4_and_real_byte_headroom(self):
+        gib=1024**3
+        cuda=Mock()
+        cuda.is_available.return_value=True
+        cuda.device_count.return_value=1
+        cuda.get_device_capability.return_value=(7,5)
+        cuda.get_device_name.return_value="Tesla T4"
+        cuda.get_arch_list.return_value=["sm_75"]
+        cuda.mem_get_info.return_value=(2*gib,15*gib)
+        cuda.max_memory_allocated.return_value=10*gib
+        cuda.max_memory_reserved.return_value=12*gib
+        cuda.memory_reserved.return_value=12*gib
+        torch=SimpleNamespace(cuda=cuda, version=SimpleNamespace(cuda="12"))
+        self.assertEqual(pilot.check_t4(torch)["other_or_context_bytes"], gib)
+        for count,cap,name in ((2,(7,5),"Tesla T4"),(1,(8,0),"A100"),(1,(7,5),"Not Turing")):
+            cuda.device_count.return_value=count
+            cuda.get_device_capability.return_value=cap
+            cuda.get_device_name.return_value=name
+            with self.assertRaisesRegex(RuntimeError,"exactly one"):
+                pilot.check_t4(torch)
+        cuda.mem_get_info.return_value=(2*gib,15*gib)
+        cuda.memory_reserved.return_value=10*gib
+        with self.assertRaisesRegex(RuntimeError,"headroom"):
+            pilot.memory(torch)
+
+    def test_checkpoint_identity_shape_and_tamper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"checkpoint-1"
+            (path/"adapter").mkdir(parents=True)
+            (path/"adapter/adapter_config.json").write_text("{}")
+            (path/"adapter/adapter_model.safetensors").write_bytes(b"synthetic")
+            pilot.atomic_json(path/"adapter/EXPERIMENT_ONLY.json",pilot.MARKER)
+            (path/"state.pt").write_bytes(b"synthetic")
+            identity={"precision":"fp16","run_id":"test"}
+            record={"identity":identity,"updates":1,"cursor":16,"baseline_eval":[1.]*4,
+                    "metrics":[{"optimizer_updates":1,"loss":1.,"scale_before":1.,"scale_after":1.,
+                                "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192}],
+                    "files":pilot.file_manifest(path)}
+            pilot.atomic_json(path/"checkpoint.json",record)
+            self.assertEqual(pilot.checkpoint_metadata(path,identity),record)
+            with self.assertRaisesRegex(ValueError,"identity"):
+                pilot.checkpoint_metadata(path,{"precision":"bf16","run_id":"test"})
+            record["cursor"]=15
+            pilot.atomic_json(path/"checkpoint.json",record)
+            with self.assertRaisesRegex(ValueError,"cursor"):
+                pilot.checkpoint_metadata(path,identity)
+            record["cursor"]=16
+            pilot.atomic_json(path/"checkpoint.json",record)
+            (path/"state.pt").write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError,"checksum mismatch"):
+                pilot.checkpoint_metadata(path,identity)
+            (path/"state.pt").unlink()
+            with self.assertRaisesRegex(ValueError,"missing checkpoint"):
+                pilot.checkpoint_metadata(path,identity)
+
+    def test_watchdog_stops_worker_without_claiming_success(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pilot,"RUN_ROOT",Path(tmp).resolve()), \
+             patch.dict(os.environ,{"CUDA_VISIBLE_DEVICES":"0"},clear=False), \
+             patch.object(pilot.multiprocessing,"get_context") as context, contextlib.redirect_stdout(io.StringIO()):
+            process=context.return_value.Process.return_value
+            process.is_alive.return_value=True
+            self.assertEqual(pilot.main(["--execute","--acknowledge",pilot.ACK,"--run-id","watchdog",
+                                         "--weights-dir",tmp]),1)
+            process.kill.assert_called_once()
+            state=json.loads((Path(tmp)/"watchdog/run.json").read_bytes())
+            self.assertEqual(state["status"],"FAILED")
+            self.assertFalse((Path(tmp)/"watchdog/result.json").exists())
+
+
+    def test_fresh_preflight_required_and_exact_identity(self):
+        from scripts import t4_fp16_preflight
+        identity={"experiment_config_sha256":pilot.CONFIG_SHA256,
+                  "bf16_config_sha256":pilot.BF16_SHA256,"snapshot_metadata_sha256":pilot.METADATA_SHA256,
+                  "dependency_lock_sha256":pilot.LOCK_SHA256,"base_model":pilot.BASE_ID,
+                  "base_revision":pilot.REVISION,"precision":"fp16"}
+        good={"overall":"PASS","exit_code":0,"execution_authorized":False,
+              "classification":"EXPERIMENT_ONLY","promotion":"NON_PROMOTABLE",
+              "identity":identity,"checks":[{"id":"hardware","status":"PASS"}]}
+        with patch.object(t4_fp16_preflight,"evaluate",return_value=good) as verify:
+            self.assertIs(pilot.fresh_preflight(Path("/tmp/run"),Path("/tmp/weights")),good)
+            verify.assert_called_once()
+            self.assertEqual(verify.call_args.args[0].checkpoint_dir,"/tmp/run")
+        for bad in ({**good,"overall":"BLOCKED"}, {**good,"execution_authorized":True},
+                    {**good,"identity":{**identity,"precision":"bf16"}},
+                    {**good,"checks":[{"status":"FAIL"}]}):
+            with patch.object(t4_fp16_preflight,"evaluate",return_value=bad), self.assertRaisesRegex(RuntimeError,"did not pass"):
+                pilot.fresh_preflight(Path("/tmp/run"),Path("/tmp/weights"))
+
+    def test_checkpoint_write_is_atomic_and_preserves_scaler(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run=Path(tmp)
+            model=Mock()
+            def adapter(path, **kwargs):
+                path.mkdir()
+                (path/"adapter_config.json").write_text("{}")
+                (path/"adapter_model.safetensors").write_bytes(b"synthetic")
+            model.save_pretrained.side_effect=adapter
+            optimizer=Mock()
+            optimizer.state_dict.return_value={"param_groups":[]}
+            scaler=Mock()
+            scaler.state_dict.return_value={"scale":1024.}
+            torch=Mock()
+            torch.save.side_effect=lambda data,path: path.write_bytes(b"synthetic serializer")
+            numpy=Mock()
+            numpy.random.get_state.return_value=("MT",SimpleNamespace(tolist=lambda:[1,2]),1,0,0.)
+            metric={"optimizer_updates":1,"loss":1.,"scale_before":1.,"scale_after":1.,
+                    "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192}
+            pilot.save_checkpoint(run,model,optimizer,scaler,torch,numpy,{"test":"identity"},[metric],[1.]*4)
+            saved=pilot.checkpoint_metadata(run/"checkpoint-1",{"test":"identity"})
+            self.assertEqual(saved["updates"],1)
+            self.assertEqual(torch.save.call_args.args[0]["scaler"],{"scale":1024.})
+            self.assertEqual(list(run.iterdir()),[run/"checkpoint-1"])
+            torch.save.side_effect=RuntimeError("write failed")
+            with self.assertRaisesRegex(RuntimeError,"write failed"):
+                pilot.save_checkpoint(run,model,optimizer,scaler,torch,numpy,{"test":"identity"},[metric,metric],[1.]*4)
+            self.assertEqual(list(run.iterdir()),[run/"checkpoint-1"])
+
+    def test_restore_preserves_scaler_and_refuses_changed_optimizer_groups(self):
+        import random
+        groups=[{"lr":pilot.PROFILE["lr"],"params":[0]}]
+        scale={"scale":1024.,"growth_factor":2.,"backoff_factor":.5,"growth_interval":2000,"_growth_tracker":1}
+        state={"optimizer":{"param_groups":groups},"scaler":scale,"python_rng":random.getstate(),
+               "numpy_rng":("MT",[1,2],1,0,0.),"torch_rng":b"x","cuda_rng":[b"y"]}
+        optimizer,scaler,torch,numpy=Mock(),Mock(),Mock(),Mock()
+        optimizer.state_dict.return_value={"param_groups":groups}
+        scaler.get_scale.return_value=1024.
+        torch.load.return_value=state
+        prior=random.getstate()
+        try:
+            pilot.restore_state(Path("checkpoint-1"),optimizer,scaler,torch,numpy)
+        finally:
+            random.setstate(prior)
+        scaler.load_state_dict.assert_called_once_with(scale)
+        torch.load.assert_called_once_with(Path("checkpoint-1/state.pt"),map_location="cpu",weights_only=True)
+        optimizer.state_dict.return_value={"param_groups":[{"lr":.2,"params":[0]}]}
+        with self.assertRaisesRegex(ValueError,"configuration mismatch"):
+            pilot.restore_state(Path("checkpoint-1"),optimizer,scaler,torch,numpy)
+        state["scaler"]={**scale,"scale":float("inf")}
+        with self.assertRaisesRegex(ValueError,"invalid FP16 scaler"):
+            pilot.restore_state(Path("checkpoint-1"),optimizer,scaler,torch,numpy)
+
+    def test_lora_contract_rejects_mismatch(self):
+        attrs={"r":16,"lora_alpha":32,"lora_dropout":.05,"target_modules":["q_proj","k_proj","v_proj","o_proj"],
+               "bias":"none","task_type":"CAUSAL_LM","base_model_name_or_path":pilot.BASE_ID,
+               "revision":pilot.REVISION}
+        pilot.validate_lora(SimpleNamespace(**attrs))
+        for bad in ({"r":8},{"target_modules":["q_proj"]},{"revision":"main"},{"bias":"all"}):
+            with self.assertRaisesRegex(RuntimeError,"LoRA architecture"):
+                pilot.validate_lora(SimpleNamespace(**{**attrs,**bad}))
+
+    def test_missing_scaler_state_refuses_resume(self):
+        with patch.object(pilot, "file_hash", return_value=hashlib.sha256(b"").hexdigest()):
+            torch=SimpleNamespace(load=lambda *args,**kwargs: {"optimizer":{}})
+            with self.assertRaisesRegex(ValueError,"missing FP16 scaler"):
+                pilot.restore_state(Path("checkpoint-1"),Mock(),Mock(),torch,Mock())
+
+
+if __name__ == "__main__":
+    unittest.main()
