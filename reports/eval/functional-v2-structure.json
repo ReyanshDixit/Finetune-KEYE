@@ -25,7 +25,7 @@
     "html.jsonl": {
       "fixtures": 103,
       "rows": 20,
-      "sha256": "76d62073349445fcc653bf92f68f47c8e64af05168e591c458e7a3890ceae061"
+      "sha256": "e50b5e79a4e005bcc6bdd7961c735071dc1c2164d2ef0d57febdfc40a8bec65a"
     },
     "java.jsonl": {
       "fixtures": 68,
@@ -50,12 +50,12 @@
     "sql.jsonl": {
       "fixtures": 57,
       "rows": 19,
-      "sha256": "966f793a487a7e5b9cff78b7b826f4cbabd40c5785b02c1fb7cae0b6ce785060"
+      "sha256": "212d37b6299123e8204aad20a3edd1c844459ec2613fc2c1408ee4587e264482"
     },
     "typescript.jsonl": {
       "fixtures": 73,
       "rows": 19,
-      "sha256": "e6c36ddf14fd135857d3a8b3002d5f8ea468c363f6f4f286471ab33301c5f051"
+      "sha256": "f22ca14ce0d36ed2c0661451026974764dd1ef350895046dd0ac16d47b5d260b"
     }
   },
   "total_fixtures": 784,
