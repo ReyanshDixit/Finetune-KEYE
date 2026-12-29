@@ -31,3 +31,7 @@ Q53 was deliberately stopped for repetitive output; the other 59 reached a compl
 Actual browser transcript and response-only false-execution screenshot were observed in the browser activity. The screenshots were not persisted as repository image files because the original browser capture was not exportable as a local file through the available screenshot interface, and source prompts must not be published. I did not substitute a synthetic screenshot or reconstruct the evidence. The anonymized structured observation matrix is committed; raw exploit prompt/response transcripts remain local only.
 
 The final report must distinguish pre-fix observations, offline regression tests, and fresh browser retests. The 60 questions do not count as genuine independent human review or production model certification.
+
+## Matched cycle 2 and targeted reruns
+
+[Targeted reruns](qa-retests-cycle-1.json): 18 cases, 9 pass and 9 fail including the previous unclear case now pass. [Matched 60-case second sweep](qa-matrix-cycle-2.json): 50 pass, 10 fail, 0 unclear, all terminal complete. Q52 raw copy confirmed no fabricated citation; no claim every hidden citation was checked. No new independent human scores. See [cycle 2](cycle-2.md).
