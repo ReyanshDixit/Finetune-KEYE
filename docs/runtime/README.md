@@ -22,6 +22,8 @@ That starts `api/server.py` on `http://127.0.0.1:8091`. When `MODEL_ONE_BACKEND`
 
 `src/api.py` is a separate authenticated completions service. It is not this streaming runtime.
 
+The chat stream accepts one decimal `Content-Length` from 1 to 32768 bytes and no `Transfer-Encoding`. It closes malformed connections before inference and enforces a ten-second absolute body-read deadline. A rejected request returns an SSE error when transport delivery is possible; a client sending unread malformed body bytes may see a reset. The streaming listener remains a loopback development interface, not a production admission-control layer.
+
 ## Backend selection
 
 | Variable | Default | Meaning |

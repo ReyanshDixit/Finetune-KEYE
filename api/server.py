@@ -36,6 +36,7 @@ from context.budget import BudgetError
 from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY_BYTES = 32 * 1024
+CHAT_BODY_SECONDS = 10.0
 VISION_BODY_SECONDS = 10.0
 ALLOWED_FIELDS = frozenset(
     {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format"}
@@ -343,6 +344,8 @@ def make_handler(api):
             self.send_header("Cache-Control", "no-cache")
             self.send_header("X-Accel-Buffering", "no")
             self.send_header("Transfer-Encoding", "chunked")
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.flush()
             try:
@@ -454,23 +457,53 @@ def make_handler(api):
             if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
                 return
-            length_header = self.headers.get("Content-Length", "0")
             try:
-                length = int(length_header)
-            except ValueError:
-                length = -1
-            if length < 0 or length > MAX_BODY_BYTES:
+                raw = self._read_chat_body()
+                payload = parse_json_body(raw)
+                frames = api.iter_chat_stream(payload)
+            except RequestError as exc:
                 api.runtime.note_request(error=True)
-                frames = [error_event("invalid_request", "request body is too large", False)]
-            else:
-                raw = self.rfile.read(length) if length else b""
-                try:
-                    payload = parse_json_body(raw)
-                    frames = api.iter_chat_stream(payload)
-                except RequestError as exc:
-                    api.runtime.note_request(error=True)
-                    frames = [error_event(exc.code, exc.message, exc.retryable)]
+                frames = [error_event(exc.code, exc.message, exc.retryable)]
             self._write_sse(frames)
+
+        def _read_chat_body(self):
+            lengths = self.headers.get_all("Content-Length", [])
+            if (self.headers.get_all("Transfer-Encoding") is not None or len(lengths) != 1
+                    or not lengths[0].isascii() or not lengths[0].isdecimal()
+                    or len(lengths[0]) > 10):
+                self.close_connection = True
+                raise RequestError("invalid_request", "expected a single Content-Length without Transfer-Encoding")
+            length = int(lengths[0])
+            if not 1 <= length <= MAX_BODY_BYTES:
+                self.close_connection = True
+                raise RequestError("invalid_request", "request body is too large or empty")
+            previous_timeout = self.connection.gettimeout()
+            deadline = time.monotonic() + CHAT_BODY_SECONDS
+            raw = bytearray()
+            try:
+                while len(raw) < length:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError
+                    self.connection.settimeout(remaining)
+                    part = self.rfile.read1(min(64 * 1024, length - len(raw)))
+                    if not part:
+                        raise RequestError("invalid_request", "incomplete request body")
+                    raw.extend(part)
+                if time.monotonic() >= deadline:
+                    raise TimeoutError
+                return raw
+            except TimeoutError as exc:
+                self.close_connection = True
+                raise RequestError("timeout", "request body deadline exceeded", True) from exc
+            except RequestError:
+                self.close_connection = True
+                raise
+            except OSError as exc:
+                self.close_connection = True
+                raise RequestError("invalid_request", "incomplete request body") from exc
+            finally:
+                self.connection.settimeout(previous_timeout)
 
     return Handler
 
