@@ -20,3 +20,5 @@ Step 4 merged; Steps 1–4 complete. Step 5 (#110) and Refinement cycle 1 (#111)
 ## Open questions for coordinator
 
 The original Step 9 report contents and whether they exist elsewhere are UNKNOWN. Keep the reconstruction separate. SSE reproduction is confirmed on run 8; root-cause hypothesis requires scoped investigation; no source fix is included. Keep both draft PRs unmerged until their actual prerequisites are met. A documentation-only merge, if every applicable PR check passes, does not clear the release gate.
+
+Initial hosted PR report-format check exited 1 for missing mandatory headings; I corrected the PR body to the repository-required headings and reran hosted CI on this same PR. No verifier or source change.
