@@ -12,7 +12,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from api import Handler, LocalServer
+from api import Handler, LocalServer, validate_generation
 from output_format import markdown_to_safe_html, markdown_to_text, sanitize_html
 
 CORPUS = Path(__file__).parent / "fixtures" / "format_cases_v1.jsonl"
@@ -229,6 +229,64 @@ class FormatCasesCorpus(unittest.TestCase):
         self.assertFalse(gate_passes(100, 99, 14, 15))
         self.assertFalse(gate_passes(100, 99, 15, 14))
         self.assertFalse(gate_passes(99, 99, 15, 15))
+
+
+class CodeFenceValidationRegression(unittest.TestCase):
+    def accepted(self, source):
+        result = validate_generation(source, output="markdown")
+        self.assertEqual(result.content, source)
+
+    def rejected(self, source):
+        with self.assertRaisesRegex(ValueError, "Incomplete code fence"):
+            validate_generation(source, output="markdown")
+
+    def test_shorter_inner_line_is_content(self):
+        """A shorter marker inside a valid longer block is not a closing fence."""
+        self.accepted("````text\n```inner\n````")
+
+    def test_equal_length_close(self):
+        """An equal-length closer preserves the original fenced Markdown."""
+        self.accepted("````py\nx = 1\n````")
+
+    def test_longer_close(self):
+        """A longer same-character closer is valid."""
+        self.accepted("````py\nx = 2\n`````")
+
+    def test_shorter_close_rejected(self):
+        """A shorter marker alone must not close the longer opening fence."""
+        self.rejected("````py\nx = 3\n```")
+
+    def test_mismatched_character_rejected(self):
+        """Backticks cannot close a tilde block."""
+        self.rejected("~~~py\nx = 4\n```")
+
+    def test_unclosed_backticks_rejected(self):
+        """The pre-existing incomplete Markdown rejection stays enforced."""
+        self.rejected("```py\nx = 5")
+
+    def test_inline_span_not_a_fence(self):
+        """Inline code spans in prose must not open fenced blocks."""
+        self.accepted("Use `x` and ``a ` b`` in prose.")
+
+    def test_indented_list_fence(self):
+        """A complete indented list fence keeps its existing accepted content."""
+        self.accepted("- Example\n  ```py\n  x = 6\n  ```")
+
+    def test_unclosed_tildes_rejected(self):
+        """Tilde fence completeness is enforced before the formatter."""
+        self.rejected("~~~py\nx = 7")
+
+    def test_different_marker_inside_block(self):
+        """A different marker remains literal until a matching closer arrives."""
+        self.accepted("~~~~text\n````\n~~~~")
+
+    def test_suffix_is_not_a_closer(self):
+        """A same-character run with a non-whitespace suffix remains content."""
+        self.rejected("```py\nx = 8\n```not-a-closer")
+
+    def test_trailing_whitespace_closer(self):
+        """A closing fence may have trailing whitespace."""
+        self.accepted("```py\nx = 9\n```  \t")
 
 
 if __name__ == "__main__":
