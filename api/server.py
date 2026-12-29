@@ -4,6 +4,7 @@ from __future__ import annotations
 import errno
 import io
 import json
+import os
 import socket
 import sys
 import threading
@@ -29,6 +30,7 @@ from orchestrator.models import (
 )
 from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.runtime import Runtime
+from orchestrator.visual_context import enabled as visual_chat_enabled, validate_observation
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
 from orchestrator.sse import delta_event, error_event
 from orchestrator.stream import iter_text_chunks
@@ -149,6 +151,17 @@ def validate_chat_request(payload):
     retrieval = payload.get("retrieval")
     if retrieval is not None and type(retrieval) not in (bool, dict, list):
         raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
+    visual = None
+    if isinstance(retrieval, dict) and "visual_observation" in retrieval:
+        if os.environ.get("KEYE_VISUAL_CHAT") != "1":
+            raise RequestError("invalid_request", "visual chat is disabled")
+        if set(retrieval) != {"visual_observation"}:
+            raise RequestError("invalid_request", "visual attachment cannot be combined with other retrieval fields")
+        try:
+            visual = validate_observation(retrieval["visual_observation"])
+        except ValueError as exc:
+            raise RequestError("invalid_request", str(exc)) from exc
+        retrieval = False
     if isinstance(retrieval, dict):
         if not isinstance(retrieval.get("snippets", []), list):
             raise RequestError("invalid_request", "retrieval snippets must be a list")
@@ -169,6 +182,8 @@ def validate_chat_request(payload):
         request["max_output_tokens"] = max_output_tokens
     if retrieval is not None:
         request["retrieval"] = retrieval
+    if visual is not None:
+        request["visual_observation"] = visual
     system_messages = [item["content"] for item in cleaned if item["role"] == "system"]
     if system_messages:
         request["system_prompt"] = system_messages[-1]
@@ -310,6 +325,8 @@ class RuntimeAPI:
             health["model_digest"] = provider.expected_digest
         if self.vision is not None:
             health["vision_enabled"] = True
+        health["vision_frames_enabled"] = bool(self.vision is not None and getattr(self.vision, "frames_enabled", False))
+        health["visual_chat_enabled"] = visual_chat_enabled(self.runtime)
         return health
 
     def adapters(self):
@@ -339,6 +356,8 @@ class RuntimeAPI:
             if output == "html":
                 raise RequestError("unsupported_response_format", "HTML cannot be streamed")
             request = validate_chat_request(payload)
+            if "visual_observation" in request and not visual_chat_enabled(self.runtime):
+                raise RequestError("invalid_request", "visual chat is not enabled for this local runtime")
         except RequestError as exc:
             self.runtime.note_request(error=True)
             yield error_event(exc.code, exc.message, exc.retryable)
@@ -584,6 +603,9 @@ def make_handler(api):
             try:
                 raw = self._read_chat_body()
                 payload = parse_json_body(raw)
+                if (isinstance(payload.get("retrieval"), dict) and "visual_observation" in payload["retrieval"]
+                        and not local_request(self)):
+                    raise RequestError("invalid_request", "visual chat requires a local same-origin request")
             except RequestError as exc:
                 api.runtime.note_request(error=True)
                 self._write_sse([error_event(exc.code, exc.message, exc.retryable)])
