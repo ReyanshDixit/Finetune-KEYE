@@ -1,0 +1,28 @@
+{
+  "admitted_train_records": 0,
+  "category_balance": {
+    "learning_hierarchy": 5,
+    "retrieval_architecture": 5
+  },
+  "dataset": "keye-concept-corrections-cycle-1",
+  "language_balance": {
+    "en": 2,
+    "hinglish": 8
+  },
+  "licensed_original_wording": "CC0-1.0",
+  "private_leakage_verified": false,
+  "quarantine": {
+    "records": 10,
+    "sha256": "3bdbafeeee78f9af7b1a61791025f95cff644ac02190dbe2be745abbd352208a"
+  },
+  "source_references": {
+    "learning_hierarchy": [
+      "https://www.deeplearningbook.org/contents/intro.html"
+    ],
+    "retrieval_architecture": [
+      "https://arxiv.org/abs/2005.11401"
+    ]
+  },
+  "source_review_date": "2026-12-30",
+  "status": "QUARANTINED_NOT_ADMITTED"
+}
