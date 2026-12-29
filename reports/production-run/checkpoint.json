@@ -1,11 +1,33 @@
 {
   "baseline_sha": "2c68ff8c49f3f00fb680e6ece3dbf2b88e5d61f6",
-  "cycle": 1,
-  "status": "in_progress",
-  "pr_count": 0,
-  "training_runs": 0,
+  "last_verified_merge_sha": "9ea614e72c014b0c9fc584975ee7fb1f6c7ffe1a",
+  "cycle": 2,
+  "status": "completed_no_go",
+  "verified_merged_prs": [
+    165,
+    166,
+    167,
+    168,
+    169
+  ],
+  "pr_count": 6,
+  "final_report_pr": 170,
+  "training_runs": 1,
+  "training_status": "BLOCKED: original pinned GPU pilot failed at third gradient window",
   "cloud_spend_usd": 0,
-  "gate_blockers": ["general_heuristic_floor", "cpu_latency_100_samples", "human_semantic_cases", "human_security_cases", "format_cases", "multilingual_functional_evidence", "deployment_load_and_rollback_evidence"],
+  "gate_blockers": [
+    "general_heuristic_floor",
+    "cpu_latency_100_samples",
+    "human_semantic_cases",
+    "human_security_cases",
+    "format_cases",
+    "multilingual_functional_evidence",
+    "deployment_load_and_rollback_evidence"
+  ],
   "human_review_fabricated": false,
-  "promotion_authorized": false
+  "promotion_authorized": false,
+  "final_report": "FINAL-REPORT.md",
+  "final_report_pr_url": "https://github.com/ReyanshDixit/Finetune-KEYE/pull/170",
+  "verified_merged_pr_count_before_final_report": 5,
+  "final_report_merge_status_at_write": "awaiting_required_checks"
 }

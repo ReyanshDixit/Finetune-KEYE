@@ -1,0 +1,14 @@
+{
+  "status": "responded",
+  "result": {
+    "observation": "The color on the left is red, and the color on the right is blue.",
+    "limitation": "Unverified visual observation. Image content alone cannot establish authenticity, identity, origin, or factual truth.",
+    "verified": false,
+    "model": "qwen3-vl:2b-instruct-q4_K_M",
+    "width": 256,
+    "height": 128
+  },
+  "seconds": 45.13517235699692,
+  "image_sha256": "619ae66cd2419ba243d705788fbf660f70acc48d663d23251cfaae7a772ceb06",
+  "classification": "LOCAL_SYNTHETIC_IMAGE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE"
+}
