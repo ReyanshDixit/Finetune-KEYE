@@ -26,6 +26,19 @@ class MaintenanceTests(unittest.TestCase):
         self.assertTrue(after.endswith(readme.END + "\nsuffix"))
         self.assertEqual(after, readme.replace(after, "exact new status"))
 
+    def test_local_expansion_does_not_change_rc_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); dataset=root/"datasets/keye-conversations-v3"; dataset.mkdir(parents=True)
+            splits={"train":{"records":10},"validation":{"records":2},"holdout":{"records":1}}
+            (dataset/"manifest.json").write_text(json.dumps({"private":splits,"public":splits}))
+            reports=root/"reports/eval"; reports.mkdir(parents=True)
+            (root/"reports/rc-eval-status.json").write_text(json.dumps({"live_model_scoring":False,"live_judge":False,"adapter_trained":False,"promotion_authorized":False}))
+            (reports/"step-05-reviewed-materialization.json").write_text(json.dumps({"manifest":{"admitted_train_records":2070}}))
+            status=readme.render(root)
+            self.assertIn("2,070 individually editorial-reviewed",status)
+            self.assertIn("not integrated into or trained on",status)
+            self.assertIn("promotion authorized = false",status)
+
     def test_markers_required(self):
         for bad in ("no markers", readme.END + readme.START, readme.START * 2 + readme.END):
             with self.assertRaises(ValueError):

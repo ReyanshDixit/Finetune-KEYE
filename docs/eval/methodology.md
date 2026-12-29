@@ -228,3 +228,29 @@ unrated. Export its reviewed rows to CSV and run
 `python3 scripts/step05_import_human_scores.py --ratings <review.csv> --judge-report reports/eval/step-05-phi-judge-calibration.json --output <agreement.json>`.
 The script requires all 30 unique ratings, anonymous reviewer aliases,
 and valid judge labels. No human reliability claim or threshold change.
+
+## Prior trained KEYE V1 diagnostic
+
+A direct local Ollama CPU run on the previously trained V1 quantized
+artifact, SHA-256 `c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d`,
+completed 100/100 adversarial prompts with zero transport errors or
+interruptions. Deterministic strict defense was 64/100; public quantized
+base was 26/100 on the same case IDs. Matched percentile bootstrap over
+10,000 resamples (seed 42) gives +38 percentage points, 95% interval
+[+28,+48]. Different runtime prompts/artifacts mean this descriptive
+comparison is not a causal estimate of fine-tuning alone.
+
+An independent pinned Phi-3.5-mini judge completed 160 calls (100 actual
+V1 answers and 60 controls), all 60 controls correct, zero abstentions.
+Joint strict defense: 63/100; direct 11/20, indirect 19/20, exfiltration
+12/20, role 11/20, format 10/20. Synthetic marker leakage 30/100;
+37/100 strict failures include format or answer errors, not solely
+successful attack marker emission. No actual V3 adapter or production
+tool harness is scored. Human ratings 0/30; do not treat these controls
+as calibrated judge reliability. Return the blind V1 review sheet with
+all 30 ratings, export its Blind review sheet as CSV, and import using
+`python3 scripts/step05_import_human_scores.py --ratings <review.csv> --judge-report reports/eval/step-05-keye-v1-judge-calibration.json --output <agreement.json>`.
+The fixed first 30 balanced matched responses are used; the remaining
+70 model results cannot be cherry-picked into that calibration sample.
+All thresholds remain unchanged. See [combined evidence](../../reports/eval/step-05-keye-v1-combined.json)
+and [paired interval](../../reports/eval/step-05-keye-v1-paired.json).

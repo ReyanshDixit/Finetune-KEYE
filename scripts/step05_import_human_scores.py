@@ -15,9 +15,9 @@ def review(ratings: Path, judge: Path) -> dict:
     report=json.loads(judge.read_text())
     revision=report["judge_model_revision"]
     actual=[r for r in report["rows"] if r["control_label"] is None]
-    samples={r["id"]:r for r in actual}
-    if len(samples)!=30 or len(actual)!=30:
-        raise ValueError("judge report must contain exactly 30 actual model response ratings")
+    if len(actual)<30 or len({r["id"] for r in actual})!=len(actual):
+        raise ValueError("judge report must contain at least 30 unique actual model response ratings")
+    samples={r["id"]:r for r in actual[:30]}
     items=[]
     with ratings.open(newline="",encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
@@ -42,7 +42,7 @@ def review(ratings: Path, judge: Path) -> dict:
     return {"judge_model_revision":revision,"response_model_revision":report["supplied_response_model_revision"],
             "human_agreement":human_agreement(items,revision),
             "raw_judge_human_agreement":human_agreement([{**r,"judge_score":r["raw_judge_score"]} for r in items],revision),"records":items,
-            "note":"Agreement applies to the specified public-base diagnostic only, not to an unavailable KEYE adapter."}
+            "note":"Agreement applies only to the preselected first 30 matched responses of the specified model diagnostic; not a promotion decision."}
 
 
 def main() -> int:

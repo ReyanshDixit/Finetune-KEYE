@@ -158,3 +158,14 @@ actual public-base response samples (no abstentions). Human agreement
 remains unverified; no real ratings supplied. Quality triage removed
 178 repeated/weak items; 2,322 candidates remain for individual review,
 none admitted. Do not merge or start Step 6.
+
+## Latest status (supersedes historical blockers above)
+
+The verified private dataset, authenticated portfolio dry-run, 2,070-row
+reviewed local expansion and independent pinned live V1 judge are now
+established. Source indices, decisions, manifests, and diagnostic outputs
+are stored in the draft branch; the private training file remains local.
+Final local verification rechecks all existing suites and protected
+paths. The genuine human rating packet is still 0/30; unchanged
+production release gate fails. Full live V3/harness evidence is absent.
+Step 5 is incomplete; no merge or promotion authorized. No Step 6 work.

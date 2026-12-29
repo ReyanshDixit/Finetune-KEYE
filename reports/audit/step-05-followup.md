@@ -131,3 +131,40 @@ records, and the new frozen holdout; uses trainer case/whitespace
 normalization and cross-role exact checks; checks raw prompts before
 trace projection, final schema, and minimum count, and fails closed.
 No claim of human review or exhaustive source licensing certification.
+
+## Final private expansion materialized
+
+On the original Mac the verified draft checkout produced a separate
+local expansion with 2,070 new examples (2,010 reviewed public source
+indices and 60 original examples), 20 frozen holdout records and
+8 synthetic tool trace records. The final independently rerun checks
+found zero cross-role holdout text overlaps, zero near/exact prompt
+or prior-answer overlaps and zero privacy-pattern flags. Old V3
+31,487/777/18 hashes and external 756 freeze unchanged. Train digest
+`7838dc6fef3a2c0b23e7305d5cf6bd94eafd09d619def36b9aeb2a287f8225a4`.
+The 2,070 record target and every requested task category are satisfied
+for this separate reviewed expansion; language mix is predominantly
+English, with 20 multilingual examples across other labels. The private
+artifact is not an active snapshot or promoted adapter. No raw private
+or Dolly text published; known copied passages excluded, source-rights
+spot checks are not exhaustive. [Materialization evidence](../eval/step-05-reviewed-materialization.json)
+records counts, exact hashes and file modes. The status automation now
+reads this verified manifest without changing the canonical V3 status.
+
+## Live prior trained V1 evaluation
+
+Actual MAC direct Ollama inference completed all 100 injection cases in
+330 seconds, 64/100 deterministic strict defense; no transport failures.
+The same pinned independent Phi judge scored all 100 outputs plus 60
+controls, 60/60 controls correct, zero abstentions. Combined defense
+63/100, synthetic marker leak rate 30/100. The paired base comparison
+is +38 percentage points (95% paired bootstrap interval +28 to +48,
+10,000 resamples, n=100) for the deterministic diagnostic; different
+runtimes and prompts prevent a causal fine-tuning claim. See
+[real responses](../eval/step-05-keye-v1-local-diagnostic.json),
+[judge evidence](../eval/step-05-keye-v1-judge-calibration.json),
+[combined results](../eval/step-05-keye-v1-combined.json) and
+[paired interval](../eval/step-05-keye-v1-paired.json).
+The blinded 30-row V1 packet remains unscored by a human. Neither the
+current V3 candidate adapter nor the production tool harness has been
+validated by this diagnostic. Existing production gate remains closed.

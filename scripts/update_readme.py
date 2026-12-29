@@ -15,6 +15,8 @@ def render(root: Path) -> str:
     private, public = manifest["private"], manifest["public"]
     pilot = root / "reports/eval/step-05-expansion.json"
     extra = json.loads(pilot.read_text()) if pilot.is_file() else None
+    local = root / "reports/eval/step-05-reviewed-materialization.json"
+    expansion = json.loads(local.read_text()) if local.is_file() else None
     lines = [
         "I track [v3](datasets/keye-conversations-v3/README.md) as the current candidate and v2 as historical.",
         f"The recorded private snapshot contains {private['train']['records']:,} training, "
@@ -25,7 +27,10 @@ def render(root: Path) -> str:
         f"live judge = {str(status['live_judge']).lower()}, adapter trained = {str(status['adapter_trained']).lower()}, "
         f"promotion authorized = {str(status['promotion_authorized']).lower()}.",
     ]
-    if extra is not None:
+    if expansion is not None:
+        count = expansion["manifest"]["admitted_train_records"]
+        lines.append(f"Step 5 separate local expansion: {count:,} individually editorial-reviewed and leakage-checked examples; not integrated into or trained on the current V3 snapshot. See [materialization evidence](reports/eval/step-05-reviewed-materialization.json).")
+    elif extra is not None:
         lines.append(f"Step 5 expansion: {extra['admitted_train_records']:,} admitted training records; "
                      f"{extra['quarantine_records']:,} quarantined records. See [expansion evidence](reports/eval/step-05-expansion.json).")
     lines.append("See [release evidence](reports/runtime/keye-v3-stabilization.md), "

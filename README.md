@@ -45,7 +45,7 @@ The published CPU preflight snapshot contains 6,782 training, 18 validation and 
 
 RC evaluation evidence: live scoring = false, live judge = false, adapter trained = false, promotion authorized = false.
 
-Step 5 expansion: 0 admitted training records; 32 quarantined records. See [expansion evidence](reports/eval/step-05-expansion.json).
+Step 5 separate local expansion: 2,070 individually editorial-reviewed and leakage-checked examples; not integrated into or trained on the current V3 snapshot. See [materialization evidence](reports/eval/step-05-reviewed-materialization.json).
 
 See [release evidence](reports/runtime/keye-v3-stabilization.md), [baseline audit](reports/audit/step-01-baseline.md) and [status regeneration](docs/runtime/readme-sync.md).
 
