@@ -4,6 +4,7 @@ import re
 from fractions import Fraction
 
 from .injection_guard import guarded_turn
+from .reasoning import exact_calculation
 from privacy import contains_sensitive, PRIVACY_REFUSAL
 from keye_identity import split_identity_request
 
@@ -72,6 +73,9 @@ def resolve_turn(prompt, history, tuned):
         except ZeroDivisionError:
             answer = "Division by zero is undefined."
         return "calculation", identity + answer, ""
+    verified = exact_calculation(task)
+    if verified is not None:
+        return "calculation", identity + verified, ""
     if re.fullmatch(r"(?:[?!]{2,}|[bcdfghjklmnpqrstvwxz]{8,40})", task, re.I):
         return "clarification", identity + "Could you clarify what you want to know?", ""
     return "primary", identity, task
