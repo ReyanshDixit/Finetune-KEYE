@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="Finetune-KEYE animated banner" width="920">
 
-# Finetune-KEYE
+
+# KeyE AI Assistant
 
 Local fine-tuning, held-out evaluation, and loopback inference for a small multilingual assistant.
 
