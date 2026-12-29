@@ -1,6 +1,6 @@
 {
   "packet_version": "1",
-  "generated_at": "2026-12-29T13:26:32.118881+00:00",
+  "generated_at": "2026-12-29T13:28:27.683928+00:00",
   "files": [
     {
       "path": "reviewer-packet/README.md",
@@ -20,12 +20,12 @@
     },
     {
       "path": "reviewer-packet/scoring-guide.md",
-      "sha256": "16ffb1410dfa8c5a1ba80ed53633a7469473570fa495109935f961c5bec270eb"
+      "sha256": "26914673dae2799580ec8e71b396eb39191d5288c4b1e208a5638c954fbdbb02"
     }
   ],
   "not_in_packet": {
-    "blind-review-sheet.xlsx": "The original blank workbook (local filename Blind-Review-Rebuilt.xlsx) is local-only and obtained directly from Reyansh; no case contents are tracked.",
-    "provenance_key_sealed.json": "Sealed provenance is excluded and must never be sent to the reviewer. No unblinding before all independent scores are final."
+    "blind-review-sheet.xlsx": "Local-only original blank workbook: obtain directly from Reyansh; never commit it or transfer it through Git.",
+    "provenance_key_sealed.json": "Sealed provenance: never send to reviewer, commit, or transfer through Git; do not unblind before all scores are final."
   },
   "reviewer_requirements": {
     "time_estimate": "1–2 hours",
