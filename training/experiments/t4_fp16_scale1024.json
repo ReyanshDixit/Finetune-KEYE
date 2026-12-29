@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "profile": "t4-fp16-synthetic-scale1024",
+  "classification": "EXPERIMENT_ONLY",
+  "promotion": "NON_PROMOTABLE",
+  "pilot_config_sha256": "ae33a46faa77937425ec49d8ed4fc99470aa5030c163aae26ed74e25016cf051",
+  "initial_scale": 1024,
+  "max_optimizer_updates": 3,
+  "max_wall_seconds": 300,
+  "input_mode": "synthetic-only"
+}

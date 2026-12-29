@@ -27,6 +27,11 @@ LOCK = ROOT / "scripts/qwen3-4b-cuda-requirements.txt"
 RUN_ROOT = ROOT / "runs/keye-t4-fp16-pilot"
 CONFIG = ROOT / "training/experiments/t4_fp16_config.json"
 CONFIG_SHA256 = "ae33a46faa77937425ec49d8ed4fc99470aa5030c163aae26ed74e25016cf051"
+SCALE1024_CONFIG = ROOT / "training/experiments/t4_fp16_scale1024.json"
+SCALE1024_SHA256 = "b8b0ae314088f7aeaca8d7f192058ace73e01e9a7cc170a8566808d9732d56cb"
+SCALE1024_ROOT = ROOT / "runs/keye-t4-fp16-scale1024"
+SCALE1024_INITIAL = 1024
+SCALE1024_WALL_SECONDS = 300
 LOCK_SHA256 = "367a7728eee031655cd58300845eba0e0de2605535fecf9a1406ae9c9eebdcf8"
 BF16_CONFIG = ROOT / "reports/refinement/phase-03-training-config.json"
 BF16_SHA256 = "41121b1527d42f7547400384d53293fa04efb2a9d98219f3b65e3ceb0def9a98"
@@ -206,6 +211,45 @@ def validate_config(path=None):
             or digest({"files": FILES, "tokenizer_files": TOKENIZER_FILES}) != METADATA_SHA256):
         raise ValueError("reviewed BF16 config, dependencies or model metadata mismatch")
     return CONFIG_SHA256
+
+
+def validate_scale1024_config(path=None):
+    path = SCALE1024_CONFIG if path is None else path
+    expected = {"schema_version": 1, "profile": "t4-fp16-synthetic-scale1024",
+                "classification": "EXPERIMENT_ONLY", "promotion": "NON_PROMOTABLE",
+                "pilot_config_sha256": CONFIG_SHA256, "initial_scale": SCALE1024_INITIAL,
+                "max_optimizer_updates": PROFILE["max_updates"],
+                "max_wall_seconds": SCALE1024_WALL_SECONDS, "input_mode": "synthetic-only"}
+    if file_hash(path) != SCALE1024_SHA256 or canonical(json.loads(path.read_bytes())) != canonical(expected):
+        raise ValueError("scale1024 config hash or contract mismatch")
+    return SCALE1024_SHA256
+
+
+def initial_scaler(torch, scale1024=False):
+    scaler = (torch.amp.GradScaler("cuda", init_scale=SCALE1024_INITIAL) if scale1024
+              else torch.amp.GradScaler("cuda"))
+    if not scaler.is_enabled() or (scale1024 and float(scaler.get_scale()) != SCALE1024_INITIAL):
+        raise RuntimeError("FP16 loss scaling unavailable or initial scale mismatch")
+    return scaler
+
+
+def validate_scale1024_result(result):
+    identity = result.get("identity", {})
+    metrics = result.get("metrics", [])
+    baseline, final, delta = (result.get(key) for key in ("baseline_eval", "final_eval", "paired_loss_delta"))
+    if (result.get("status") != "COMPLETE" or result.get("updates") != PROFILE["max_updates"]
+            or identity.get("scale1024_config_sha256") != SCALE1024_SHA256
+            or identity.get("initial_scale") != SCALE1024_INITIAL
+            or any(result.get(key) != value for key, value in MARKER.items())
+            or not isinstance(metrics, list) or len(metrics) != PROFILE["max_updates"]
+            or any(not valid_metric(metric) or metric["scale_before"] != SCALE1024_INITIAL
+                   or metric["scale_after"] != SCALE1024_INITIAL for metric in metrics)
+            or any(not isinstance(values, list) or len(values) != len(fixture()[1])
+                   or any(type(v) not in (int, float) or not math.isfinite(v) for v in values)
+                   for values in (baseline, final, delta))
+            or any(v < 0 for v in baseline + final)
+            or delta != [b-a for a,b in zip(baseline,final,strict=True)]):
+        raise RuntimeError("incomplete or invalid scale1024 result")
 
 
 def fresh_preflight(run, weights):
@@ -528,15 +572,15 @@ def load_local_base(model_class, weights, quant, dtype):
     return base
 
 
-def _worker(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False, probe_scales=False):
+def _worker(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False, probe_scales=False, scale1024=False):
     try:
-        _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients, probe_scales)
+        _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients, probe_scales, scale1024)
     except BaseException as exc:
         atomic_json(run / "failure.json", {**MARKER, "status": "FAILED", "error": str(exc)[:1000]})
         raise
 
 
-def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False, probe_scales=False):
+def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False, probe_scales=False, scale1024=False):
     beginning = time.monotonic()
     def deadline():
         if time.monotonic() - beginning >= remaining:
@@ -549,6 +593,10 @@ def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gr
 
     sys.addaudithook(prohibit_network)
     config_hash = validate_config()
+    if scale1024:
+        if resume_path is not None or probe_scales or diagnose_gradients or pause_after != PROFILE["max_updates"]:
+            raise RuntimeError("invalid scale1024 execution mode")
+        validate_scale1024_config()
     preflight = fresh_preflight(run, weights)
     deadline()
     versions = pinned_versions()
@@ -595,6 +643,9 @@ def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gr
         from training import t4_fp16_scale_probe as scale_probe
         identity["scale_probe_config_sha256"] = scale_probe.validate_config()
         identity["scale_probe_runner_sha256"] = file_hash(scale_probe.__file__)
+    if scale1024:
+        identity["scale1024_config_sha256"] = validate_scale1024_config()
+        identity["initial_scale"] = SCALE1024_INITIAL
     cursor = checkpoint_metadata(resume_path, identity) if resume_path else None
     if cursor:
         for step in range(1, cursor["updates"]):
@@ -643,9 +694,7 @@ def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gr
     model.peft_config["default"].base_model_name_or_path = BASE_ID
     model.peft_config["default"].revision = REVISION
     optimizer = torch.optim.AdamW(params, lr=PROFILE["lr"], weight_decay=PROFILE["weight_decay"], fused=False)
-    scaler = torch.amp.GradScaler("cuda")
-    if not scaler.is_enabled():
-        raise RuntimeError("FP16 loss scaling unavailable")
+    scaler = initial_scaler(torch, scale1024)
     memory(torch)
 
     def loss_fn(example):
@@ -698,6 +747,8 @@ def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gr
         elapsed = time.monotonic() - step_started
         metric.update({"memory": memory(torch), "input_tokens": sum(len(e[0]) for e in window),
                        "elapsed_seconds": elapsed, "tokens_per_second": sum(len(e[0]) for e in window) / elapsed})
+        if scale1024 and (metric["scale_before"] != SCALE1024_INITIAL or metric["scale_after"] != SCALE1024_INITIAL):
+            raise RuntimeError("scale1024 changed during optimizer window")
         if not valid_metric(metric):
             raise RuntimeError("optimizer window metric failed validation")
         metrics.append(metric)
@@ -731,7 +782,11 @@ def main(argv=None):
     parser.add_argument("--diagnose-gradients", action="store_true",
                         help="record bounded synthetic gradient aggregates before each optimizer step; fresh three-window run only")
     parser.add_argument("--probe-scales", action="store_true", help="fresh separately pinned synthetic scale probe; no third optimizer step")
+    parser.add_argument("--scale1024", action="store_true", help="separately pinned fresh three-update synthetic pilot")
     args = parser.parse_args(argv)
+    if args.scale1024 and (not args.execute or args.resume or args.probe_scales or args.diagnose_gradients
+                           or args.pause_after != PROFILE["max_updates"]):
+        parser.error("scale1024 requires explicit fresh three-update execution, no resume or other experimental mode")
     if args.probe_scales and (not args.execute or args.resume or args.diagnose_gradients
                               or args.pause_after != PROFILE["max_updates"]):
         parser.error("scale probe requires explicit fresh execution with no resume, pause or diagnostic options")
@@ -746,7 +801,10 @@ def main(argv=None):
             or not re.fullmatch(r"\d+", os.environ.get("CUDA_VISIBLE_DEVICES", ""))):
         parser.error("execute requires explicit free-host synthetic acknowledgement, a local snapshot, run ID and exactly one CUDA_VISIBLE_DEVICES index")
     validate_config()
-    if args.probe_scales:
+    if args.scale1024:
+        validate_scale1024_config()
+        run = SCALE1024_ROOT / args.run_id
+    elif args.probe_scales:
         from training import t4_fp16_scale_probe as scale_probe
         scale_probe.validate_config()
         args.pause_after = scale_probe.CHECKPOINT_UPDATES
@@ -780,11 +838,12 @@ def execute(args, run, parser):
     os.close(fd)
     process = None
     run_marker = {**MARKER, **({"diagnose_gradients": True} if args.diagnose_gradients else {}),
-                  **({"probe_scales": True} if args.probe_scales else {})}
+                  **({"probe_scales": True} if args.probe_scales else {}),
+                  **({"scale1024": True} if args.scale1024 else {})}
     try:
         if args.resume:
             state = json.loads((run/"run.json").read_bytes())
-            if state.get("diagnose_gradients") or state.get("probe_scales"):
+            if state.get("diagnose_gradients") or state.get("probe_scales") or state.get("scale1024"):
                 raise ValueError("diagnostic runs are never resumable")
             if state["status"] not in {"PAUSED", "INTERRUPTED"}:
                 raise ValueError("run not paused or safely interrupted")
@@ -798,7 +857,9 @@ def execute(args, run, parser):
             started = state["started_at"]
         else:
             resume_path, started = None, time.time()
-        if args.probe_scales:
+        if args.scale1024:
+            wall_seconds = SCALE1024_WALL_SECONDS
+        elif args.probe_scales:
             from training import t4_fp16_scale_probe as scale_probe
             wall_seconds = scale_probe.WALL_SECONDS
         else:
@@ -812,7 +873,7 @@ def execute(args, run, parser):
         atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": "RUNNING"})
         process = multiprocessing.get_context("spawn").Process(target=_worker,
                   args=(run, args.weights_dir, started, remaining, args.pause_after, resume_path,
-                        args.diagnose_gradients, args.probe_scales))
+                        args.diagnose_gradients, args.probe_scales, args.scale1024))
         watchdog_started = time.monotonic()
         try:
             process.start()
@@ -830,6 +891,19 @@ def execute(args, run, parser):
                         or result.get("probe_order") != list(scale_probe.ORDER)
                         or any(result.get(key) != value for key, value in MARKER.items())))):
                 raise RuntimeError("worker did not produce current completion record")
+            if args.scale1024:
+                validate_scale1024_result(result)
+                for step in range(1, PROFILE["max_updates"]+1):
+                    if time.time()-started >= SCALE1024_WALL_SECONDS:
+                        raise RuntimeError("scale1024 verification deadline exhausted")
+                    checkpoint = checkpoint_metadata(run/f"checkpoint-{step}", result["identity"])
+                    if (checkpoint["metrics"] != result["metrics"][:step]
+                            or checkpoint["baseline_eval"] != result["baseline_eval"]):
+                        raise RuntimeError("scale1024 checkpoint lineage mismatch")
+                if checkpoint["files"]["adapter/adapter_model.safetensors"] != result.get("adapter_sha256"):
+                    raise RuntimeError("scale1024 final adapter hash mismatch")
+                if time.time()-started >= SCALE1024_WALL_SECONDS:
+                    raise RuntimeError("scale1024 verification deadline exhausted")
             atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": result["status"]})
             print(json.dumps({**MARKER, "status": result["status"], "updates": result["updates"], "run": str(run)}))
             return 0
