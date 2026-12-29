@@ -19,7 +19,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services"))
 from orchestrator.vision import (LocalVision, VisionError, canonical_png, parse_vision_payload, local_authority,
-                                 _chunk, PNG, MODEL, LIMITATION, MAX_BODY_BYTES, _local_json, _NoRedirect, PINNED_DIGEST)
+                                 _chunk, PNG, MODEL, LIMITATION, MAX_BODY_BYTES, _local_json, _NoRedirect, PINNED_DIGEST, QWEN_VISION_MODEL, QWEN_VISION_DIGEST)
 
 SPEC = importlib.util.spec_from_file_location("vision_runtime_server", ROOT / "api/server.py")
 SERVER = importlib.util.module_from_spec(SPEC)
@@ -38,16 +38,17 @@ def payload(raw=None):
 
 
 class FakeLocal:
-    def __init__(self, digest=DIGEST):
+    def __init__(self, digest=DIGEST, model=MODEL):
+        self.model = model
         self.calls = []
         self.digest = digest
-        self.response = {"model": MODEL, "done": True, "done_reason": "stop", "message": {"role": "assistant", "content": "Red."}}
+        self.response = {"model": model, "done": True, "done_reason": "stop", "message": {"role": "assistant", "content": "Red."}}
         self.show = {"capabilities": ["vision", "completion"]}
 
     def __call__(self, method, path, data=None):
         self.calls.append((method, path, data))
         if path == "/api/tags":
-            return {"models": [{"name": MODEL, "digest": self.digest}]}
+            return {"models": [{"name": self.model, "digest": self.digest}]}
         if path == "/api/show":
             return self.show
         return self.response
@@ -89,6 +90,38 @@ class LocalVisionTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(request["messages"][0]["images"][0]), image())
         self.assertIn("untrusted", request["messages"][0]["content"])
         self.assertNotIn("tools", request)
+
+    def test_candidate_profile_uses_exact_model_and_preserves_guardrails(self):
+        fake = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
+        adapter = LocalVision(QWEN_VISION_DIGEST, fake, model=QWEN_VISION_MODEL)
+        self.assertEqual(adapter.analyze(payload())["model"], QWEN_VISION_MODEL)
+        self.assertEqual(fake.calls[1][2], {"model": QWEN_VISION_MODEL})
+        self.assertEqual(fake.calls[2][2]["model"], QWEN_VISION_MODEL)
+        self.assertFalse(adapter.analyze(payload())["verified"])
+        fake.response["model"] = MODEL
+        with self.assertRaises(VisionError):
+            adapter.analyze(payload())
+        fake.calls.clear()
+        fake.digest = DIGEST
+        with self.assertRaises(VisionError):
+            adapter.analyze(payload())
+        self.assertNotIn("/api/chat", [p for _, p, _ in fake.calls])
+
+    def test_candidate_requires_explicit_opt_in_and_rejects_unknown_profile(self):
+        with patch.dict(os.environ, {"KEYE_VISION_PROFILE": "qwen3vl"}, clear=True):
+            self.assertIsNone(LocalVision.from_environment())
+        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1"}, clear=True):
+            self.assertEqual(LocalVision.from_environment().model, MODEL)
+        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_PROFILE": "qwen3vl",
+                                     "KEYE_VISION_DIGEST": "b" * 64}, clear=True):
+            adapter = LocalVision.from_environment()
+            self.assertEqual(adapter.digest, QWEN_VISION_DIGEST)
+            self.assertEqual(adapter.model, QWEN_VISION_MODEL)
+        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_PROFILE": "arbitrary"}, clear=True):
+            with self.assertRaises(ValueError):
+                LocalVision.from_environment()
+        with self.assertRaises(ValueError):
+            LocalVision(DIGEST, FakeLocal(), model="arbitrary")
 
     def test_wrong_digest_or_capability_blocks_images(self):
         for fake in (FakeLocal("b"*64), FakeLocal()):
