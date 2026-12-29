@@ -1,0 +1,11 @@
+{
+  "baseline_sha": "2c68ff8c49f3f00fb680e6ece3dbf2b88e5d61f6",
+  "cycle": 1,
+  "status": "in_progress",
+  "pr_count": 0,
+  "training_runs": 0,
+  "cloud_spend_usd": 0,
+  "gate_blockers": ["general_heuristic_floor", "cpu_latency_100_samples", "human_semantic_cases", "human_security_cases", "format_cases", "multilingual_functional_evidence", "deployment_load_and_rollback_evidence"],
+  "human_review_fabricated": false,
+  "promotion_authorized": false
+}
