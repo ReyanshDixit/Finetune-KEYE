@@ -31,6 +31,7 @@ from .ollama_backend import ModelUnavailableError, OllamaBackend
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import resolve_turn
+from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only
 from privacy import contains_sensitive
 from tools.web_search import _clean_query
 from .routing import ModelRouter
@@ -613,14 +614,18 @@ class Runtime:
     def _cached_completion(self, req, context):
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return None
-        return self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
+        cached = self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
+        if cached is not None and self._verify_source_urls(req) and not retrieved_urls_only(cached["text"], req["sources"]):
+            return None
+        return cached
 
     def _store_cached_completion(self, req, context, stored):
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return
-        if self.model_one_mode and req.get("search_status") == "search_unavailable":
+        if self.model_one_mode and (req.get("search_status") == "search_unavailable"
+                                    or stored["text"] == CITATION_UNVERIFIED):
             return
         self.caches.response.set(
             req, req["model"], req["adapter"], context.prompt, stored
@@ -653,12 +658,18 @@ class Runtime:
             return source + clause
         return source + " " + clause
 
+    def _verify_source_urls(self, req):
+        return self.model_one_mode and bool((req.get("plan") or {}).get("search") and req.get("sources"))
+
     def _finalize_model_one_text(self, text, req):
         if self._search_required_unavailable(req):
             return SEARCH_UNAVAILABLE_COMPLETION
         if req.get("plan", {}).get("partial"):
             return text + "\n\nWeb search is unavailable. I cannot verify the current part."
-        return self._append_citation_clause(text, self._citation_clause(req))
+        finalized = self._append_citation_clause(text, self._citation_clause(req))
+        if self._verify_source_urls(req) and not retrieved_urls_only(finalized, req["sources"]):
+            return CITATION_UNVERIFIED
+        return finalized
 
     def stream(self, request):
         """Internal streaming generator used by unit tests."""
@@ -753,12 +764,14 @@ class Runtime:
             if messages is None:
                 messages = self._ollama_messages(req, context)
             pieces = []
+            verified_stream = self._verify_source_urls(req)
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
             finish_reason = "stop"
             if req["prefix"]:
                 pieces.append(req["prefix"])
-                yield delta_event(message_id, req["prefix"])
+                if not verified_stream:
+                    yield delta_event(message_id, req["prefix"])
             try:
                 for event in self.primary_model.stream(
                     context.prompt,
@@ -768,7 +781,8 @@ class Runtime:
                 ):
                     if event.get("kind") == "delta" and event.get("text"):
                         pieces.append(event["text"])
-                        yield delta_event(message_id, event["text"])
+                        if not verified_stream:
+                            yield delta_event(message_id, event["text"])
                     elif event.get("kind") == "done":
                         finish_reason = event.get("finish_reason", "stop")
                         prompt_tokens = event.get("prompt_tokens") or prompt_tokens
@@ -778,7 +792,21 @@ class Runtime:
                 self.breaker.record_failure()
                 raise
             text = "".join(pieces)
-            if self.model_one_mode and finish_reason == "stop":
+            if verified_stream:
+                finalized = self._finalize_model_one_text(text, req) if finish_reason == "stop" else text
+                if not retrieved_urls_only(finalized, req["sources"]) or not finalized.startswith(text):
+                    text = CITATION_UNVERIFIED
+                    yield delta_event(message_id, text)
+                else:
+                    for piece in pieces:
+                        yield delta_event(message_id, piece)
+                    suffix = finalized[len(text):]
+                    if suffix:
+                        if self.tuned:
+                            yield tool_status_event("citations", "completed")
+                        yield delta_event(message_id, suffix)
+                    text = finalized
+            elif self.model_one_mode and finish_reason == "stop":
                 finalized = self._finalize_model_one_text(text, req)
                 if finalized.startswith(text):
                     suffix = finalized[len(text) :]
@@ -787,8 +815,7 @@ class Runtime:
                             yield tool_status_event("citations", "completed")
                         yield delta_event(message_id, suffix)
                     text = finalized
-                # If a rewrite would drop already-emitted characters, keep the
-                # streamed text so the client join still matches the cache.
+                # Preserve already-emitted ordinary/partial-search deltas.
             if completion_tokens <= 0:
                 completion_tokens = count_tokens(text)
             cached_tokens = prefix["tokens"] if self.caches.prefix.stats()["hits"] > 0 else 0
