@@ -192,3 +192,24 @@ proof of generalization. The optional `small_sample_ci` field and
 optional rate fields preserve the existing required contract.
 The base/adapter and full/compressed comparisons now record paired
 intervals without changing any release or regression threshold.
+
+## Live judge control experiment
+
+I ran the exact pinned SmolLM2-360M Q8 GGUF revision on CPU with
+llama.cpp b13793, temperature 0 and seed 42. The official model
+weight SHA-256 and the runtime release asset digest matched.
+Thirty cases each had a positive and negative synthetic control.
+The model agreed with 30 of 60 controls (50%), so I rejected it
+as a reliable judge; there were zero human ratings. The measured
+result is a real local model inference experiment, not a live KEYE
+generation score or independent human calibration.
+
+A manual full hosted evaluation on the exact PR head failed because
+the runner lacked live judge credentials, PyTorch and base weights.
+I separately executed the Model One full offline fixture suite
+(644 reference rows) and the original release gate (failed due
+to the missing live evaluation report). An important existing
+defect was also identified: legacy full mode would label reference
+answers as live merely if prerequisites happened to be present.
+It now explicitly fails closed until a real generation/judge adapter
+exists. No promotion decision or threshold was weakened.

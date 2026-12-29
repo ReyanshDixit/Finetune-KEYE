@@ -43,6 +43,7 @@ def live_blockers():
     weights = ROOT / "artifacts" / "multilingual-base"
     if not weights.exists():
         blockers.append("base model weights are not present under artifacts/multilingual-base")
+    blockers.append("legacy full mode has no verified live generation and judge adapter; reference answers cannot be reported as live scoring")
     return blockers
 
 def functional_rows(rows):
@@ -98,9 +99,9 @@ def evaluate(mode, output_dir):
         raise SystemExit("train checksum mismatch")
     holdout = load_jsonl(HOLDOUT)
     blockers = live_blockers()
-    live = mode == "full" and not blockers
-    if mode == "full" and blockers:
+    if mode == "full":
         raise SystemExit("full evaluation blocked: " + "; ".join(blockers))
+    live = False
     completions = [row["answer"] for row in holdout]
     items = [{"id": f"h{index}", "prompt": row["prompt"], "answer": completions[index],
               "language": row["language"]} for index, row in enumerate(holdout)]
