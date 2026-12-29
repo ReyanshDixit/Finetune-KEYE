@@ -108,6 +108,8 @@ export async function sampleVideoFrames(file: File, externalSignal: AbortSignal)
       if (decoder.readyState < 2) await mediaEvent(decoder, ['loadeddata', 'canplay'], signal, () => undefined);
       active(signal);
       if (decoder.readyState < 2) throw new Error('The requested video frame is unavailable.');
+      if (decoder.videoWidth !== sourceWidth || decoder.videoHeight !== sourceHeight || decoder.duration !== duration)
+        throw new Error('Video dimensions or duration changed during decoding. Use a fixed-resolution video with a stable duration.');
       context!.drawImage(decoder, 0, 0, width, height);
       const blob = await bounded(new Promise<Blob | null>(resolve => target.toBlob(resolve, 'image/png')), signal);
       if (!blob || blob.type !== 'image/png' || blob.size < 1 || blob.size > MAX_FRAME_BYTES)

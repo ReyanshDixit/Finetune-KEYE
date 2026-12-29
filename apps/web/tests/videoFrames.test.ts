@@ -12,11 +12,13 @@ function file(type = 'video/mp4', signature = true, size = 32) {
   return value;
 }
 
-function fakeBrowser({ duration = 4, metadata = true, width = 1920, height = 1080, badPng = false } = {}) {
+function fakeBrowser({ duration = 4, metadata = true, width = 1920, height = 1080, badPng = false, changedWidth, changedHeight, changedDuration }: { duration?: number; metadata?: boolean; width?: number; height?: number; badPng?: boolean; changedWidth?: number; changedHeight?: number; changedDuration?: number } = {}) {
   const video = document.createElement('video'), canvas = document.createElement('canvas');
   const seekTimes: number[] = [];
   Object.defineProperties(video, {
-    duration: { get: () => duration }, videoWidth: { get: () => width }, videoHeight: { get: () => height },
+    duration: { get: () => seekTimes.length > 1 ? changedDuration ?? duration : duration },
+    videoWidth: { get: () => seekTimes.length > 1 ? changedWidth ?? width : width },
+    videoHeight: { get: () => seekTimes.length > 1 ? changedHeight ?? height : height },
     readyState: { get: () => 2 },
     src: { set: () => { if (metadata) queueMicrotask(() => video.dispatchEvent(new Event('loadedmetadata'))); } },
     currentTime: { set: (time: number) => { seekTimes.push(time); queueMicrotask(() => video.dispatchEvent(new Event('seeked'))); } },
@@ -98,3 +100,18 @@ it('aborts a pending decoder and revokes URL without sending or drawing', async 
   expect(browser.revokeObjectURL).toHaveBeenCalledOnce();
   expect(browser.drawImage).not.toHaveBeenCalled();
 });
+
+
+it.each([{ changedWidth: 3840 }, { changedHeight: 2160 }, { changedWidth: 1280 }, { changedDuration: Infinity }, { changedDuration: 31 }, { changedDuration: 3.5 }])(
+  'rejects changed metadata after seek before drawing the second frame: %j',
+  async change => {
+    const browser = fakeBrowser(change);
+    await expect(sampleVideoFrames(file(), new AbortController().signal)).rejects.toThrow(/changed during decoding/);
+    expect(browser.seekTimes).toEqual([1, 3]);
+    expect(browser.drawImage).toHaveBeenCalledOnce();
+    expect(browser.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:synthetic');
+    expect(browser.pause).toHaveBeenCalledOnce();
+    expect(browser.load).toHaveBeenCalledOnce();
+    expect(browser.canvas.width).toBe(0);
+  }
+);
