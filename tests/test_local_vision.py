@@ -106,6 +106,16 @@ class LocalVisionTests(unittest.TestCase):
         with self.assertRaises(VisionError):
             adapter.analyze(payload())
         self.assertNotIn("/api/chat", [p for _, p, _ in fake.calls])
+        for field in ("tool_calls", "thinking"):
+            bad = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
+            bad.response["message"][field] = [{}] if field == "tool_calls" else "private reasoning"
+            with self.assertRaises(VisionError):
+                LocalVision(QWEN_VISION_DIGEST, bad, model=QWEN_VISION_MODEL).analyze(payload())
+        bad = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
+        bad.show["remote_host"] = "https://example.invalid"
+        with self.assertRaises(VisionError):
+            LocalVision(QWEN_VISION_DIGEST, bad, model=QWEN_VISION_MODEL).analyze(payload())
+        self.assertNotIn("/api/chat", [p for _, p, _ in bad.calls])
 
     def test_candidate_requires_explicit_opt_in_and_rejects_unknown_profile(self):
         with patch.dict(os.environ, {"KEYE_VISION_PROFILE": "qwen3vl"}, clear=True):
@@ -122,6 +132,8 @@ class LocalVisionTests(unittest.TestCase):
                 LocalVision.from_environment()
         with self.assertRaises(ValueError):
             LocalVision(DIGEST, FakeLocal(), model="arbitrary")
+        with self.assertRaises(ValueError):
+            LocalVision(DIGEST, FakeLocal(), model=QWEN_VISION_MODEL)
 
     def test_wrong_digest_or_capability_blocks_images(self):
         for fake in (FakeLocal("b"*64), FakeLocal()):

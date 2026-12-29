@@ -1,6 +1,6 @@
 # Opt-in local image observations
 
-KEYE remains a text-only Qwen model. The optional **Describe image** tool asks a distinct, pinned Moondream 2 vision-language model through the existing local Ollama installation. It does not modify the text adapter, default runtime model, training configuration or production gates. A visual observation is not forensic verification or a factual finding; authenticity, origin, identity and truth cannot be established from image pixels alone. Results always carry `verified: false` and are not included in chat history.
+KEYE remains a text-only Qwen model. The optional **Describe image** tool asks a distinct, pinned vision-language model through the existing local Ollama installation. Moondream 2 remains the default profile; the Qwen3-VL compatibility profile must be chosen explicitly. It does not modify the text adapter, default runtime model, training configuration or production gates. A visual observation is not forensic verification or a factual finding; authenticity, origin, identity and truth cannot be established from image pixels alone. Results always carry `verified: false` and are not included in chat history.
 
 ## Setup and use
 
@@ -10,6 +10,15 @@ The reviewed `moondream:1.8b` model is available in the [official Ollama library
 ollama pull moondream:1.8b
 KEYE_VISION_ENABLED=1 python3 -m api.keye_chat
 ```
+
+The separate experimental Qwen3-VL profile is available only with both feature and profile opt-ins:
+
+```sh
+ollama pull qwen3-vl:2b-instruct-q4_K_M
+KEYE_VISION_ENABLED=1 KEYE_VISION_PROFILE=qwen3vl python3 -m api.keye_chat
+```
+
+The [official Ollama model](https://ollama.com/library/qwen3-vl:2b-instruct-q4_K_M) is Apache-2.0, 1.9 GB, pinned to the [registry manifest](https://registry.ollama.ai/v2/library/qwen3-vl/manifests/2b-instruct-q4_K_M) SHA-256 `afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e`. There is no automatic fallback, tag override, or download in the runtime. Unknown enabled profiles fail at startup. Two actual synthetic color observations on an Intel Mac passed through KEYE with the Qwen3-VL profile: see the [compatibility report](../../reports/runtime/keye-qwen3vl-compatibility.md). This is not a quality or performance benchmark. Only a VLM consumes its own projected multimodal tokens; the text-only KEYE weights and token embeddings are not modified or extended. This route accepts a single image per request, not video files, multiple frames, or temporal embeddings.
 
 Open the existing local KEYE web UI and use **Describe image**. Choose a non-interlaced RGB/RGBA 8-bit PNG up to 2 MiB and 1024×1024 pixels; JPEG, SVG, URLs, animation, palettes, private metadata and unsupported image types are rejected or stripped before inference. Color-profile metadata is stripped; this path is not suitable for calibrated color measurement. Images with unusual encodings should be exported to a standard RGB PNG offline. Image questions are limited to 500 plain-text characters. Disable the feature by omitting the opt-in environment variable at launch.
 
@@ -40,4 +49,4 @@ Report actual output and whether both colors were observed; retain `verified: fa
 
 ## Known live inference blocker
 
-A local synthetic color smoke on 2026-12-29 returned an empty observation from the pinned provider, even with successful HTTP transport and a normal stop. KEYE correctly rejects it with HTTP 503 rather than reporting a visual finding. Removing the reserved prompt delimiter and testing the native generation route did not resolve the empty output. The feature remains opt-in and is not ready for use; see the [live reproduction report](../../reports/runtime/keye-vision-empty-observation.md).
+A local synthetic color smoke on 2026-12-29 returned an empty observation from the pinned provider, even with successful HTTP transport and a normal stop. KEYE correctly rejects it with HTTP 503 rather than reporting a visual finding. Removing the reserved prompt delimiter and testing the native generation route did not resolve the empty output. This Moondream profile remains opt-in and blocked for functional use; see the [live reproduction report](../../reports/runtime/keye-vision-empty-observation.md).

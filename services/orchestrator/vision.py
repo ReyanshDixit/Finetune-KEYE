@@ -162,8 +162,10 @@ class LocalVision:
     def __init__(self, digest, transport=_local_json, *, model=MODEL):
         if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ValueError("A full lowercase local vision model SHA-256 is required")
-        if model not in {MODEL, QWEN_VISION_MODEL}:
+        if not isinstance(model, str) or model not in {MODEL, QWEN_VISION_MODEL}:
             raise ValueError("Unsupported local vision model")
+        if model == QWEN_VISION_MODEL and digest != QWEN_VISION_DIGEST:
+            raise ValueError("Qwen vision profile requires its reviewed model digest")
         self.digest = digest
         self.model = model
         self._transport = transport
