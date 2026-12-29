@@ -2,7 +2,7 @@
 
 **COMPLETE — EXPERIMENT_ONLY / NON_PROMOTABLE.**
 
-The [separately pinned synthetic pilot](../../docs/hardware/t4-fp16-scale1024.md) ran on a free Kaggle T4 at exact source commit `853ab01d7ea37fe998613a1f8d0d552bdc0403d3`, config SHA-256 `b8b0ae314088f7aeaca8d7f192058ace73e01e9a7cc170a8566808d9732d56cb`. Preflight passed 15/15 checks, all 11 public snapshot files verified, and 56/56 focused GPU tests passed. The worker exited 0 with COMPLETE, all three optimizer updates finished, and all five files per checkpoint hash-verified.
+The [separately pinned synthetic pilot](../../docs/hardware/t4-fp16-scale1024.md) ran on a free Kaggle T4 at exact source commit `853ab01d7ea37fe998613a1f8d0d552bdc0403d3`, config SHA-256 `b8b0ae314088f7aeaca8d7f192058ace73e01e9a7cc170a8566808d9732d56cb`. Preflight passed 15/15 checks, all 11 public snapshot files verified, and 56/56 focused unit tests passed in the GPU environment. The worker exited 0 with COMPLETE, all three optimizer updates finished, and all five files per checkpoint hash-verified.
 
 ## Observed updates
 
