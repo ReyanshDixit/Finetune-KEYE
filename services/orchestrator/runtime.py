@@ -304,16 +304,24 @@ class Runtime:
         search_status = None
         plan = {"search": False, "fetch": False, "forced": False, "reasons": [], "query": prompt}
         snippets = list(request.get("snippets") or ())
-        if snippets:
-            return snippets, sources, search_status, plan
-        local = []
-        if self._retrieval_enabled(request) and not (self.tuned and request.get("retrieval") is True):
-            local = self._snippets_for(request, request.get("query") or prompt)
         flag = request.get("retrieval")
-        if (isinstance(flag, list) or (isinstance(flag, dict) and flag.get("snippets"))
-                or not self.model_one_mode):
+        local = snippets
+        if not local and self._retrieval_enabled(request) and not (self.tuned and flag is True):
+            local = self._snippets_for(request, request.get("query") or prompt)
+        if not self.model_one_mode:
             return local, sources, search_status, plan
-        plan = plan_query(prompt, retrieval=request.get("retrieval"))
+        plan = plan_query(prompt, retrieval=flag)
+        supplied = bool(snippets) or isinstance(flag, list) or (
+            isinstance(flag, dict) and bool(flag.get("snippets"))
+        )
+        if supplied:
+            if not plan["search"]:
+                return local, sources, search_status, plan
+            local = [
+                {"id": f"client-context-{i}", "text": item.get("text", "") if isinstance(item, dict) else item,
+                 "score": 0.0}
+                for i, item in enumerate(local)
+            ]
         web_snippets = []
         if plan["search"]:
             if flag is False:
