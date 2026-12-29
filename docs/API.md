@@ -37,3 +37,9 @@ python3 -m unittest discover -s tests -p test_api.py -v
 ```
 
 The HTTP integration tests use an explicitly injected fake generator only to verify API protocol and security behavior, never as a production fallback.
+
+## Public search
+
+I enable authenticated `POST /v1/search` only with `ASSISTANT_WEB_SEARCH=1` and a [configured provider](WEB_SEARCH.md). I use `{"query":"OpenTelemetry","language":"en"}` to request excerpts without generation. Language defaults to English. Omitting `provider` uses the server selection, which defaults to Wikipedia. Explicit `searxng` and `fake` require matching server configuration. The offline fixture rejects network overrides. Otherwise `wikipedia` and legacy `web` remain available. Clients cannot set the instance URL.
+
+I return `provider`, `language`, `status`, `text`, `sources`, `retrieval_only` and `cached`. Each source includes `title`, `url`, `source_name`, `snippet`, `retrieval_time` (UTC), `untrusted_evidence` and the compatible `excerpt` field. Cache hits preserve retrieval time. Empty results carry no citations. Invalid queries return 400. Disabled or unavailable search returns 503. In chat, `use_search: true` submits the current prompt for retrieval after validation and keeps evidence in the user role.
