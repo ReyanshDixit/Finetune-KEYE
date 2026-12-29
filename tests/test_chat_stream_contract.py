@@ -142,6 +142,36 @@ class ChatStreamContractTests(unittest.TestCase):
             with self.subTest(event=frame.get("event")):
                 self.assertEqual(validate_frame(frame), [])
 
+    def test_output_format_errors(self):
+        for name, code in (("html", "unsupported_response_format"), (None, "invalid_response_format")):
+            _, _, raw = self._post_stream({"messages": [{"role": "user", "content": "Hello"}], "response_format": name})
+            frames = parse_sse(raw)
+            self._assert_frames(frames)
+            self.assertEqual([f["event"] for f in frames], ["error"])
+            self.assertEqual(frames[0]["data"]["code"], code)
+            self.assertFalse(frames[0]["data"]["retryable"])
+
+    def test_text_across_deltas(self):
+        from unittest.mock import patch
+        from orchestrator.sse import start_event, delta_event, usage_event, completed_event
+
+        def stream(request, rid, mid):
+            yield start_event(rid, mid, "assistant", "model-one")
+            for piece in ("# **He", "llo**  ", "世界\n", "  x"):
+                yield delta_event(mid, piece)
+            yield usage_event(mid, dict(prompt_tokens=1, completion_tokens=3, cached_tokens=0,
+                                        retrieval_tokens=0, compression_ratio=1))
+            yield completed_event(mid, "stop")
+
+        with patch.object(self.server.api.runtime, "stream_sse", stream):
+            for name, prefix in (("text", "Hello"), ("markdown", "# **Hello**")):
+                _, _, raw = self._post_stream({"messages": [{"role": "user", "content": "Hello"}],
+                                               "response_format": name})
+                frames = parse_sse(raw)
+                self._assert_frames(frames)
+                self.assertEqual([f["event"] for f in frames][-2:], ["message.usage", "message.completed"])
+                self.assertEqual("".join(f["data"].get("delta", "") for f in frames), prefix + "  世界\n  x")
+
     def test_healthz(self):
         status, content_type, body = self._get("/healthz")
         self.assertEqual(status, 200)
