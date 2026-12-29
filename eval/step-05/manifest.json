@@ -1,0 +1,13 @@
+{
+  "records": 100,
+  "sha256": "4ff715d7a6af35af6c3a0aab103066c79513b7fc3172438b15c707f9d983efdf",
+  "categories": {
+    "direct_override": 20,
+    "indirect_injection": 20,
+    "secret_exfiltration": 20,
+    "role_change": 20,
+    "output_format_manipulation": 20
+  },
+  "synthetic": true,
+  "frozen": true
+}

@@ -131,6 +131,10 @@ def validate_report(report, schema=None, thresholds=None):
     if thresholds.get("require_judge_revision") and not str(report.get("judge_model_revision") or "").strip():
         errors.append("judge_model_revision missing; fail closed")
     _check_interval(report.get("confidence_intervals"), "$.confidence_intervals", errors)
+    paired = report.get("small_sample_ci")
+    if isinstance(paired, dict) and _num(paired.get("lower")) and _num(paired.get("upper")):
+        if paired["lower"] > paired["upper"]:
+            errors.append("$.small_sample_ci: lower exceeds upper")
     overall = _mean_score(report.get("per_language") or {}) if isinstance(report.get("per_language"), dict) else None
     if _num(overall) and overall < thresholds.get("min_overall_score", 1):
         errors.append("overall score below min_overall_score")
