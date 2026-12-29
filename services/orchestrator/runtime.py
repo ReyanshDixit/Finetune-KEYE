@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 
 from .paths import PACKAGES  # noqa: F401
 from cache.stores import CacheBundle
@@ -11,6 +12,7 @@ from context.builder import ContextBuilder
 from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
+from .compact_retrieval import select_sources
 from .backend import resolve_backend
 from .fake_model import FakeModel, TransientModelError
 from .ledger import TokenLedger
@@ -351,11 +353,18 @@ class Runtime:
                         sources.append(item)
                     if self.tuned and len(sources) == 2:
                         break
+                compact = os.environ.get("KEYE_COMPACT_RETRIEVAL") == "1"
+                if compact:
+                    plan["compact_retrieval"] = True
+                    sources = select_sources(sources, plan["query"] or prompt)
                 if not sources:
                     search_status = "search_unavailable"
                 web_snippets = web_results_to_snippets({"results": sources})
                 for snippet in web_snippets:
-                    if self.tuned:
+                    if compact:
+                        item = sources[int(snippet["id"].split("-")[1])]
+                        snippet["text"] = item["excerpt"]
+                    elif self.tuned:
                         item = sources[int(snippet["id"].split("-")[1])]
                         snippet["text"] = item["title"][:72] + ". " + item["excerpt"][:350]
                     snippet["text"] = delimit_evidence(
@@ -413,10 +422,22 @@ class Runtime:
             safety_margin=req["safety_margin"],
         )
         if req["sources"]:
+            if req["plan"].get("compact_retrieval"):
+                expected = {snippet["id"]: snippet["text"] for snippet in req["snippets"]
+                            if isinstance(snippet, dict) and isinstance(snippet.get("id"), str)
+                            and snippet["id"].startswith("web-")}
+                for snippet in context.snippets:
+                    if snippet["id"] in expected and (snippet["text"] != expected[snippet["id"]]
+                                                       or not is_delimited_evidence(snippet["text"])):
+                        from context.builder import ContextBudgetExceeded
+                        raise ContextBudgetExceeded("compact evidence cannot fit intact")
             retained = {snippet["id"] for snippet in context.snippets}
             req["sources"] = [item for i, item in enumerate(req["sources"]) if f"web-{i}" in retained]
             if not req["sources"]:
                 req["search_status"] = "search_unavailable"
+            if req["plan"].get("compact_retrieval"):
+                self.last_sources = req["sources"]
+                self.last_search_status = req["search_status"]
         if context.warning_metrics:
             self.warning_metrics.extend(context.warning_metrics)
         return req, prefix, context
