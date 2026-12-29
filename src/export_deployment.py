@@ -44,6 +44,8 @@ def export(destination,root=ROOT):
         shutil.copyfile(root/"deploy/space"/filename,dest/filename)
     for name in ("web_search.py","token_chunks.py","prompt_guard.py","prompt_system.py","privacy.py","untrusted.py","retrieval.py"):
         shutil.copyfile(root/"src"/name,dest/name)
+    (dest / "prompts").mkdir()
+    shutil.copyfile(root / "src/prompts/keye_system_v1.md", dest / "prompts/keye_system_v1.md")
     for mode,(_,_,folder,*_) in MODEL_SPECS.items():
         adapter=dest/"adapters"/mode;adapter.mkdir(parents=True)
         for filename in FILES:

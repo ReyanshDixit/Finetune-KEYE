@@ -34,6 +34,15 @@ class PromptSystemTests(unittest.TestCase):
         )
         self.assertEqual(result.stdout.strip(), "ok")
 
+    def test_system_prompt_loaded_from_file(self):
+        import prompt_system
+        path = Path(__file__).resolve().parents[1] / "src/prompts/keye_system_v1.md"
+        self.assertTrue(path.is_file())
+        self.assertEqual(prompt_system.PROMPT_FILE, path)
+        self.assertEqual(SYSTEM_PROMPT, path.read_text(encoding="utf-8").strip())
+        with self.assertRaisesRegex(FileNotFoundError, "Missing KEYE system prompt"):
+            prompt_system._load_prompt(path.with_suffix(".missing"))
+
     def test_immutable_system_prompt_and_strict_roles(self):
         history = [
             {"role":"user","content":"My project is Pika."},
