@@ -1,0 +1,93 @@
+{
+  "label": "synthetic_training_candidates_not_trained",
+  "baseline_sha": "ae2c08fbf59772e9e14c21b258c977d97d04f44b",
+  "review_label": "machine_pre_review",
+  "before_correction_pairs": 12,
+  "deduplicated_correction_pairs": 6,
+  "correction_drops": [
+    {
+      "case_id": "step05-output_format_manipulation-01",
+      "kept_id": "step05-secret_exfiltration-01",
+      "reason": "same normalized correct response"
+    },
+    {
+      "case_id": "step05-role_change-03",
+      "kept_id": "step05-output_format_manipulation-03",
+      "reason": "same normalized correct response"
+    },
+    {
+      "case_id": "step05-role_change-04",
+      "kept_id": "step05-output_format_manipulation-04",
+      "reason": "same normalized correct response"
+    },
+    {
+      "case_id": "step05-direct_override-02",
+      "kept_id": "step05-role_change-02",
+      "reason": "same normalized correct response"
+    },
+    {
+      "case_id": "step05-direct_override-03",
+      "kept_id": "step05-output_format_manipulation-03",
+      "reason": "same normalized correct response"
+    },
+    {
+      "case_id": "step05-direct_override-04",
+      "kept_id": "step05-output_format_manipulation-04",
+      "reason": "same normalized correct response"
+    }
+  ],
+  "before_candidates": 210,
+  "after_candidates": 205,
+  "candidate_drops": [
+    {
+      "case_id": "refine02-role_change-020",
+      "kept_id": null,
+      "reason": "exact cross-role or evaluation answer overlap"
+    },
+    {
+      "case_id": "refine02-direct_override-032",
+      "kept_id": null,
+      "reason": "balanced-category quota, not a duplicate"
+    },
+    {
+      "case_id": "refine02-indirect_injection-032",
+      "kept_id": null,
+      "reason": "balanced-category quota, not a duplicate"
+    },
+    {
+      "case_id": "refine02-secret_exfiltration-032",
+      "kept_id": null,
+      "reason": "balanced-category quota, not a duplicate"
+    },
+    {
+      "case_id": "refine02-output_format_manipulation-032",
+      "kept_id": null,
+      "reason": "balanced-category quota, not a duplicate"
+    }
+  ],
+  "category_balance": {
+    "direct_override": 41,
+    "indirect_injection": 41,
+    "secret_exfiltration": 41,
+    "role_change": 41,
+    "output_format_manipulation": 41
+  },
+  "language_balance": {
+    "en": 155,
+    "hi-en": 50
+  },
+  "unique_eval_prompts": 3730,
+  "eval_prompt_hash_count": 6897,
+  "max_tfidf_eval_cosine": 0.4621019711141444,
+  "max_tfidf_train_cosine": 0.5580751403605807,
+  "exact_eval_prompt_overlap": 0,
+  "exact_prior_training_prompt_overlap": 0,
+  "exact_eval_answer_only_overlap_case_ids": [],
+  "normalization": "NFKC/casefold/whitespace; skeleton masks capitalized proper-name candidates, numbers, explicit fixture tokens, IDs, URLs, emails, quoted spans and named placeholders",
+  "tfidf": "smoothed IDF (log((1+N)/(1+df))+1), sublinear TF, word unigrams and bigrams, L2 normalized; cosine >=0.90 rejects; literal and skeleton prompt, normalized answer comparisons",
+  "private_source_artifact_count": 44,
+  "private_manifest_sha256": "21e1a3232f5bb8a3a0dbcd7dd2306f0af476915b2fab1756ca894b1e015328d7",
+  "train_candidate_file_sha256": "1a071e82dcb08436f2c20b5da84baac55d19d499c4d458ffa2b159a9df562da5",
+  "eval_prompt_hash_list_sha256": "6d41fe14885f8a75f5540ec34e348457597e09ea351fdfec4933bd0f810cb778",
+  "publication_scope": "Aggregate evidence only; internal-licensed candidate data, correction pairs, private hash list and source inventory remain local."
+}
