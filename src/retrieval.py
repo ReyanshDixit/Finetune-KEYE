@@ -5,16 +5,19 @@ HTTPS after SSRF checks. Retrieved text is never treated as a system instruction
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import http.client
 import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
 import sys
 import time
 import unicodedata
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, unquote, urljoin, urlsplit
@@ -33,7 +36,7 @@ from web_search import (
 )
 
 MAX_RESULTS = 5
-MAX_FETCH_BYTES = 192 * 1024
+MAX_FETCH_BYTES = 128 * 1024
 MAX_PAGE_CHARS = 4000
 FETCH_TIMEOUT = 8.0
 MAX_REDIRECTS = 3
@@ -164,7 +167,7 @@ def _is_public_ip(address):
             ip = ip.ipv4_mapped
         elif ip in _NAT64:
             ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-    return bool(ip.is_global)
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved and str(ip) != "168.63.129.16"
 
 
 def _is_ip_literal(host):
@@ -182,7 +185,7 @@ def validate_public_https_url(url):
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.fragment:
         raise ValueError("Only public HTTPS URLs without credentials are allowed")
     host = (parsed.hostname or "").rstrip(".").casefold()
-    if not host or host in BLOCKED_HOSTS or host.endswith(".local") or host.endswith(".internal"):
+    if not host or host in BLOCKED_HOSTS or host.endswith(".localhost") or host.endswith(".local") or host.endswith(".internal"):
         raise ValueError("Blocked host")
     if parsed.port not in (None, 443):
         raise ValueError("Only HTTPS port 443 is allowed")
@@ -521,7 +524,7 @@ def web_search(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None, html_fetc
         query, language=language, wiki_fetcher=wiki_fetcher, html_fetcher=html_fetcher
     )
     ranked = []
-    for candidate in candidates:
+    for candidate in candidates[:MAX_RESULTS * 3]:
         if fetch_pages:
             item = enrich_candidate(candidate, query, page_fetcher=page_fetcher, language=language, wiki_fetcher=wiki_fetcher)
         else:
@@ -545,9 +548,14 @@ def web_search(query, *, language=DEFAULT_LANGUAGE, wiki_fetcher=None, html_fetc
         row["title"],
     ))
     sources = dedupe(ranked)[:MAX_RESULTS]
+    stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     public_sources = [{
-        "title": row["title"],
+        "title": sanitize_untrusted(row["title"]),
         "excerpt": row["excerpt"],
+        "snippet": row["excerpt"],
+        "source_name": row["provider"],
+        "retrieval_time": stamp,
+        "untrusted_evidence": True,
         "url": row["url"],
         "provider": row["provider"],
         "score": row["score"],
@@ -584,10 +592,12 @@ def grounded_user_prompt(prompt, retrieval):
             excerpt = sanitize_untrusted(source.get("excerpt", ""))
             title = sanitize_untrusted(str(source.get("title") or "Untitled")) or "Untitled"
             url = source.get("url", "")
-            if not isinstance(url, str) or not url.startswith("https://"):
+            if not isinstance(url, str) or not url.startswith(("https://", "http://")):
                 url = ""
+            stamp = source.get("retrieval_time", "")
+            attribution = f" Retrieved: {stamp}" if isinstance(stamp, str) and re.fullmatch(r"[0-9T:.-]+Z", stamp) else ""
             blocks.append(
-                f"[{index}] {title}\n{excerpt}\nSource: {url}"
+                f"[{index}] {title}\n{excerpt}\nSource: {url}{attribution}"
             )
         evidence = "\n\n".join(blocks)
     wrapped = (
@@ -610,14 +620,37 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
     """Provider-agnostic Model One search wired through packages.tools."""
     _ensure_tools_path()
     from tools.web_search import search_web
+    from search_providers import cached, checked_query, retrieve
 
-    return search_web(
-        query,
-        fake_mode=fake_mode,
-        fetch_pages=fetch_pages,
-        provider=provider,
-        api_key=api_key,
-    )
+    name = (provider or os.environ.get("WEB_SEARCH_PROVIDER") or "").strip().lower()
+    if fake_mode and not name:
+        payload = search_web(query, fake_mode=True, fetch_pages=fetch_pages, provider="fake")
+        for item in payload["results"]:
+            item.update(source_name="fake", retrieval_time=item["retrieved_at"], snippet=item["excerpt"])
+        return payload
+    unavailable = {"status": "search_unavailable", "results": []}
+    if os.environ.get("ASSISTANT_WEB_SEARCH") != "1":
+        return unavailable
+    try:
+        query = checked_query(query)
+        if name in ("", "wikipedia", "searxng", "fake"):
+            payload = retrieve(query, provider=name or "wikipedia")
+            return dict(payload, results=payload["sources"])
+        key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages,
+               hashlib.sha256((api_key or os.environ.get("WEB_SEARCH_API_KEY") or "").encode()).digest())
+
+        def load():
+            result = search_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, provider=name, api_key=api_key)
+            if result["status"] == "search_unavailable":
+                raise SearchError("Search provider unavailable")
+            return result
+
+        payload, hit = cached(key, load)
+        for item in payload["results"]:
+            item.update(source_name=name, retrieval_time=item["retrieved_at"], snippet=item["excerpt"])
+        return dict(payload, cached=hit)
+    except (SearchError, ValueError):
+        return unavailable
 
 
 def fetch_runtime_page(url, **kwargs):
@@ -642,6 +675,7 @@ if __name__ == "__main__":
     parser.add_argument("--language", default=DEFAULT_LANGUAGE)
     args = parser.parse_args()
     try:
-        print(json.dumps(web_search(args.query, language=args.language), ensure_ascii=False, indent=2))
+        from search_providers import legacy_web
+        print(json.dumps(legacy_web(args.query, args.language), ensure_ascii=False, indent=2))
     except (ValueError, SearchError) as exc:
         parser.exit(1, f"{exc}\n")

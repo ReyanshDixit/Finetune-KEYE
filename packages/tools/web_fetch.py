@@ -13,7 +13,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 MAX_URL = 500
-MAX_FETCH_BYTES = 192 * 1024
+MAX_FETCH_BYTES = 128 * 1024
 MAX_REDIRECTS = 3
 FETCH_TIMEOUT = 8.0
 MAX_EXCERPT_TOKENS = 1200
@@ -115,7 +115,7 @@ def _is_public_ip(address):
         return False
     if ip.is_multicast or ip.is_unspecified:
         return False
-    return bool(ip.is_global)
+    return ip.is_global and str(ip) != "168.63.129.16"
 
 
 def _is_ip_literal(host):
@@ -268,6 +268,8 @@ def fetch_page(url, *, opener=None, resolve=None, retrieved_at=None, timeout=Non
         content_type = headers.get("Content-Type", "").split(";")[0].strip().casefold()
         if content_type and content_type not in ALLOWED_CONTENT:
             raise FetchError("unexpected content type")
+        if len(body) > MAX_FETCH_BYTES:
+            raise FetchError("response too large")
         if isinstance(body, bytes):
             text = body.decode("utf-8", "replace")
         else:

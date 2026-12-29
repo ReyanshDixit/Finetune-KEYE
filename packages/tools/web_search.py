@@ -179,8 +179,8 @@ def _http_json(url, *, headers=None, data=None, method="GET"):
     for attempt in range(2):
         try:
             with opener.open(request, timeout=6) as response:
-                payload = response.read(192 * 1024 + 1)
-            if len(payload) > 192 * 1024:
+                payload = response.read(128 * 1024 + 1)
+            if len(payload) > 128 * 1024:
                 raise SearchUnavailable("oversized search response")
             result = json.loads(payload.decode("utf-8"))
             if not isinstance(result, dict):

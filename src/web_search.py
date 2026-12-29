@@ -1,4 +1,4 @@
-"""Opt-in public encyclopedia retrieval; no arbitrary URL fetches or model instructions."""
+"""Wikipedia transport and opt-in provider search CLI."""
 import argparse
 import http.client
 import json
@@ -135,12 +135,13 @@ def search(query, fetcher=fetch, *, language=DEFAULT_LANGUAGE):
             "text":text, "sources":sources, "retrieval_only":True}
 
 if __name__ == "__main__":
+    from search_providers import retrieve, SearchError
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("query")
     parser.add_argument("--language", choices=tuple(WIKI_HOSTS), default=DEFAULT_LANGUAGE,
-                        help="Explicit Wikipedia edition; no language detection or translation")
+                        help="Explicit language code; no language detection or translation")
     args = parser.parse_args()
     try:
-        print(json.dumps(search(args.query,language=args.language),ensure_ascii=False,indent=2))
+        print(json.dumps(retrieve(args.query,language=args.language),ensure_ascii=False,indent=2))
     except (ValueError, SearchError) as exc:
         parser.exit(1,f"{exc}\n")
