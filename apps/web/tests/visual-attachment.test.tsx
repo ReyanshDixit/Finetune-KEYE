@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useLayoutEffect, type ReactElement } from 'react';
 import { App } from '../src/App';
-import { visualObservation, createRuntimeTransport } from '../src/transport';
+import { visualObservation, createRuntimeTransport, runtimeTransport, type ChatTransport } from '../src/transport';
 import { HISTORY_KEY } from '../src/history';
 
 const observation = 'Synthetic red square on a blue background.';
@@ -14,11 +15,11 @@ const wire = [
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-function runtime(enabled = true) {
+function runtime(enabled = true, element: ReactElement = <App />) {
   let visual = enabled;
   const calls: Record<string, unknown>[] = [];
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === '/healthz') return new Response(JSON.stringify({ status: 'ok', mode: 'ollama', vision_enabled: true, visual_chat_enabled: visual }));
+    if (url === '/healthz') return { ok: true, json: async () => ({ status: 'ok', mode: 'ollama', vision_enabled: true, visual_chat_enabled: visual }) };
     if (url === '/v1/vision/analyze') return new Response(JSON.stringify({ observation, verified: false }));
     if (url === '/v1/chat/stream') {
       calls.push(JSON.parse(String(init?.body)));
@@ -27,8 +28,8 @@ function runtime(enabled = true) {
     throw Error('Unexpected request');
   });
   vi.stubGlobal('fetch', fetcher);
-  render(<App />);
-  return { fetcher, calls, disable: () => { visual = false; fireEvent(window, new Event('focus')); } };
+  const view = render(element);
+  return { view, fetcher, calls, disable: () => { visual = false; fireEvent(window, new Event('focus')); } };
 }
 
 async function observe() {
@@ -128,4 +129,41 @@ it('clears pending attachment when saved history is explicitly cleared and sends
   send('Unattached prompt');
   await waitFor(() => expect(calls).toHaveLength(1));
   expect(calls[0]).not.toHaveProperty('retrieval');
+});
+
+
+it('blocks a transport switch before passive capability cleanup can forward observation to a custom stream', async () => {
+  const customStream = vi.fn(async function* () {});
+  const custom: ChatTransport = { label: 'Custom mock', stream: customStream };
+  function Harness({ switched }: { switched: boolean }) {
+    useLayoutEffect(() => {
+      if (switched) (document.querySelector('button[aria-label="Send"]') as HTMLButtonElement).click();
+    }, [switched]);
+    return <App transport={switched ? custom : runtimeTransport} />;
+  }
+  const { view, calls } = runtime(true, <Harness switched={false} />);
+  await observe(); attach();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Do not forward' } });
+  view.rerender(<Harness switched />);
+  expect(customStream).not.toHaveBeenCalled(); expect(calls).toHaveLength(0);
+  expect(pending()).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Attach observation' })).toBeNull();
+  expect(screen.getByText(/No message was sent/)).toBeTruthy();
+});
+
+it('blocks a send with stale pending UI after capability loss invalidates its reference', async () => {
+  const { calls, disable } = runtime();
+  await observe(); attach();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Web search' }), { target: { value: 'on' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Do not send without context' } });
+  const button = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+  await act(async () => {
+    disable();
+    for (let step = 0; step < 5; step++) await Promise.resolve();
+    expect(pending()).toBeTruthy();
+    button.click();
+  });
+  expect(calls).toHaveLength(0); expect(pending()).toBeNull();
+  expect(screen.getByText(/No message was sent/)).toBeTruthy();
+  expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe('Do not send without context');
 });

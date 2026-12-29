@@ -18,15 +18,15 @@ Tested synthetic browser responses and fetch/SSE fixtures; no additional model, 
 
 - `npm run typecheck` and `npm run lint`: exit 0.
 - Initial focused attachment/vision/frame tests: 14/14 exit 0.
-- Final `npm test -- --maxWorkers=1`: exit 0, 71/71 across 11 files.
-- `npm run build`: exit 0.
+- Initial full `npm test -- --maxWorkers=1`: exit 0, 71/71 across 11 files.
+- Review race regressions: first focused run 7/8, transport-switch blocked the request but its notice was cleared by passive cleanup. Preserved the blocking notice and reran final `npm run typecheck`, `npm run lint`, `npm test -- --maxWorkers=1` (73/73 across 11 files) and `npm run build`: all exit 0.
 - `git diff --check`: exit 0.
 
 The separately merged [backend bridge](../../docs/runtime/local-visual-chat.md) and [ordered-frame endpoint](keye-ordered-frame-observations.md) provide their own actual model evidence; this change is the frontend wiring, not a new live-model benchmark.
 
 ## Residual risk and uncertainty
 
-The attachment is an unverified text claim, not image pixels, native video, a trusted source or proof of authenticity. The local text model's answer can include or paraphrase the observation and is retained according to normal chat history settings; later turns may have that ordinary conversation context. No claim that responses are factually correct or that a browser/UI path proves production model quality. A health advertisement can be stale; the backend remains the final fail-closed gate and no automatic web fallback or retry is used. The visual functionality is disabled unless explicitly enabled.
+The attachment is an unverified text claim, not image pixels, native video, a trusted source or proof of authenticity. The local text model's answer can include or paraphrase the observation and is retained according to normal chat history settings; later turns may have that ordinary conversation context. No claim that responses are factually correct or that a browser/UI path proves production model quality. A health advertisement can be stale; both callback render/attachment and send synchronously require the actual local runtime transport, and a pending render/ref mismatch or invalidated capability blocks the send, clears the attachment, preserves the draft and displays an explicit notice. The backend remains the final fail-closed gate and no automatic web fallback or retry is used. A review regression switches the transport and invokes Send before passive cleanup; another invokes Send while a stale pending UI remains after capability loss. Both must make no request and retain the draft. The visual functionality is disabled unless explicitly enabled.
 
 ## Rollback path
 
