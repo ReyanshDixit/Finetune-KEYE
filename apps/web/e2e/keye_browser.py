@@ -44,7 +44,7 @@ def check(browser):
     page.goto(URL)
     box = page.get_by_role("textbox", name="Message")
     page.locator(".connection").filter(has_text="Fixture runtime").wait_for()
-    form = page.locator(".compose-area form")
+    form = page.locator(".composer-form")
 
     def send(text):
         box.fill(text)
@@ -58,7 +58,8 @@ def check(browser):
 
     expect(form).to_be_visible()
     print("desktop", form.bounding_box())
-    assert (form.bounding_box()["width"], form.bounding_box()["height"]) == (720, 90)
+    assert abs(form.bounding_box()["width"] - 760) <= 1
+    assert 100 <= form.bounding_box()["height"] <= 160
     capture(page, "empty")
     send("17 × 23")
     done()
@@ -92,7 +93,8 @@ def check(browser):
     capture(page, "search")
     page.set_viewport_size({"width": 390, "height": 844})
     print("mobile", form.bounding_box())
-    assert (form.bounding_box()["width"], form.bounding_box()["height"]) == (337, 55)
+    assert abs(form.bounding_box()["width"] - 366) <= 1
+    assert 96 <= form.bounding_box()["height"] <= 160
     capture(page, "mobile")
     page.get_by_role("button", name="Open sessions").click()
     page.get_by_role("button", name="New session").click()

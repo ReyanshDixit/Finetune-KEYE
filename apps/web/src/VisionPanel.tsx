@@ -58,7 +58,7 @@ export function VisionPanel({ disabled = false, onBusy, onAttachObservation }: {
       if (run.current === controller) { run.current = null; setBusy(false); onBusy?.(false); setFile(null); if (input.current) input.current.value = ''; }
     }
   }
-  return <details className="vision-panel"><summary>Describe image</summary>
+  return <details className="vision-panel"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg><span>Describe image</span></summary>
     <form onSubmit={submit} aria-label="Local image observation">
       <label>PNG image (≤2 MiB, ≤1024×1024)<input ref={input} type="file" accept="image/png" disabled={busy || disabled} onChange={e => { setFile(e.target.files?.[0] ?? null); setError(''); setAnswer(''); }} /></label>
       <label>Question<input value={question} maxLength={500} disabled={busy || disabled} onChange={e => setQuestion(e.target.value)} /></label>
