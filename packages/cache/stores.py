@@ -43,6 +43,9 @@ class ResponseCache:
     def set(self, request, model, adapter, assembled_prompt, value):
         self._cache.set(self.key_for(request, model, adapter, assembled_prompt), value)
 
+    def delete(self, request, model, adapter, assembled_prompt):
+        return self._cache.delete(self.key_for(request, model, adapter, assembled_prompt))
+
     def invalidate_on_prompt_change(self):
         """Response keys include the system prompt and assembled-context hash."""
         self._cache.clear()

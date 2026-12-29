@@ -13,10 +13,12 @@ from context.builder import ContextBuilder
 from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
+from .answer_presentation import LeadingPresentation, presentation_prefixes
 from .compact_retrieval import select_sources
 from .backend import resolve_backend
 from .fake_model import FakeModel, TransientModelError
 from .ledger import TokenLedger
+from .local_citations import LocalCitationTail, cited_history, unsupported_retrieval_claim
 from .injection_guard import (
     REFUSAL,
     contains_fence_escape,
@@ -686,6 +688,7 @@ class Runtime:
         }
         text = generated["text"]
         if self.model_one_mode:
+            text = LeadingPresentation(presentation_prefixes(req)).feed(text, done=True)
             text = self._finalize_model_one_text(req["prefix"] + text, req)
             usage["completion_tokens"] = count_tokens(text)
         self.ledger.record(
@@ -751,8 +754,12 @@ class Runtime:
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return None
         cached = self.caches.response.get(req, req["model"], req["adapter"], context.prompt)
-        if cached is not None and self._verify_source_urls(req) and not retrieved_urls_only(cached["text"], req["sources"]):
-            return None
+        if cached is not None and self.model_one_mode:
+            if unsupported_retrieval_claim(cached["text"], req):
+                self.caches.response.delete(req, req["model"], req["adapter"], context.prompt)
+                return None
+            if self._verify_source_urls(req) and not retrieved_urls_only(cached["text"], req["sources"]):
+                return None
         return cached
 
     def _store_cached_completion(self, req, context, stored):
@@ -763,7 +770,8 @@ class Runtime:
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return
         if self.model_one_mode and (req.get("search_status") == "search_unavailable"
-                                    or stored["text"] == CITATION_UNVERIFIED):
+                                    or stored["text"] == CITATION_UNVERIFIED
+                                    or unsupported_retrieval_claim(stored["text"], req)):
             return
         self.caches.response.set(
             req, req["model"], req["adapter"], context.prompt, stored
@@ -802,6 +810,8 @@ class Runtime:
     def _finalize_model_one_text(self, text, req):
         if self._search_required_unavailable(req):
             return SEARCH_UNAVAILABLE_COMPLETION
+        if unsupported_retrieval_claim(text, req):
+            return CITATION_UNVERIFIED
         if req.get("plan", {}).get("partial"):
             reason = " within the fast search budget" if req["plan"].get("search_budget_unavailable") else ""
             return text + f"\n\nWeb search is unavailable{reason}. I cannot verify the current part."
@@ -909,12 +919,17 @@ class Runtime:
                 messages = self._ollama_messages(req, context)
             pieces = []
             verified_stream = self._verify_source_urls(req)
+            presentation = LeadingPresentation(presentation_prefixes(req) if self.model_one_mode else ())
+            local_guard = self.model_one_mode and not verified_stream and not req.get("sources")
+            buffered_local = local_guard and cited_history({**req, "messages": messages})
+            citation_tail = LocalCitationTail(local_guard and not buffered_local)
+            buffered_stream = verified_stream or buffered_local
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
             finish_reason = "stop"
             if req["prefix"]:
                 pieces.append(req["prefix"])
-                if not verified_stream:
+                if not buffered_stream:
                     yield delta_event(message_id, req["prefix"])
             try:
                 with visual_local_transport(req.get("visual_observation") or req.get("document_attachment")):
@@ -925,18 +940,43 @@ class Runtime:
                         messages=messages,
                     ):
                         if event.get("kind") == "delta" and event.get("text"):
-                            pieces.append(event["text"])
-                            if not verified_stream:
-                                yield delta_event(message_id, event["text"])
+                            delta = citation_tail.feed(presentation.feed(event["text"]))
+                            if delta:
+                                pieces.append(delta)
+                                if not buffered_stream:
+                                    yield delta_event(message_id, delta)
                         elif event.get("kind") == "done":
                             finish_reason = event.get("finish_reason", "stop")
                             prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                             completion_tokens = event.get("completion_tokens") or 0
+                            delta = citation_tail.feed(presentation.feed("", done=True), done=True)
+                            if delta:
+                                pieces.append(delta)
+                                if not buffered_stream:
+                                    yield delta_event(message_id, delta)
                 self.breaker.record_success()
             except Exception:
                 self.breaker.record_failure()
                 raise
-            text = "".join(pieces)
+            tail = citation_tail.take_tail()
+            text = "".join(pieces) + tail
+            if local_guard and unsupported_retrieval_claim(text, req):
+                if buffered_local or not pieces:
+                    yield from iter_contract_sse(message_id, CITATION_UNVERIFIED, {
+                        "prompt_tokens": prompt_tokens, "completion_tokens": count_tokens(CITATION_UNVERIFIED),
+                        "cached_tokens": 0, "retrieval_tokens": context.retrieval_tokens,
+                        "compression_ratio": context.compression_ratio,
+                    })
+                else:
+                    yield error_event("citation_unverified", CITATION_UNVERIFIED, False)
+                return
+            if tail:
+                pieces.append(tail)
+                if not buffered_stream:
+                    yield delta_event(message_id, tail)
+            if buffered_local:
+                for piece in pieces:
+                    yield delta_event(message_id, piece)
             if verified_stream:
                 finalized = self._finalize_model_one_text(text, req) if finish_reason == "stop" else text
                 if not retrieved_urls_only(finalized, req["sources"]) or not finalized.startswith(text):
