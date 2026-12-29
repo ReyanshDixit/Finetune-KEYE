@@ -10,6 +10,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages"))
@@ -169,14 +170,31 @@ class ProgressiveSseTests(unittest.TestCase):
             sock.close()
 
     def test_client_disconnect_stops_stream_without_server_error(self):
-        sock = self._connect_stream()
-        self.assertTrue(self.runtime.started.wait(1.0))
-        _raw, decoded = self._read_until(sock, b"message.start", timeout=1.0)
-        self.assertIn(b"event: message.start", decoded)
-        sock.close()
-        self.runtime.release.set()
-        self.assertTrue(self.runtime.closed.wait(2.0))
-        self.assertFalse(self.runtime.completed.is_set())
+        handler_class = self.server.RequestHandlerClass
+        original_write = handler_class._write_chunk
+        disconnect_requested = threading.Event()
+        fault_observed = threading.Event()
+
+        def write_chunk(handler, payload):
+            if disconnect_requested.is_set():
+                fault_observed.set()
+                raise BrokenPipeError("controlled disconnect after first frame")
+            return original_write(handler, payload)
+
+        with mock.patch.object(handler_class, "_write_chunk", new=write_chunk):
+            sock = self._connect_stream()
+            try:
+                self.assertTrue(self.runtime.started.wait(1.0))
+                _raw, decoded = self._read_until(sock, b"message.start", timeout=1.0)
+                self.assertIn(b"event: message.start", decoded)
+                sock.close()
+                disconnect_requested.set()
+                self.runtime.release.set()
+                self.assertTrue(fault_observed.wait(2.0))
+                self.assertTrue(self.runtime.closed.wait(2.0))
+                self.assertFalse(self.runtime.completed.is_set())
+            finally:
+                sock.close()
         health = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2.0)
         try:
             health.request("GET", "/healthz")
@@ -187,6 +205,38 @@ class ProgressiveSseTests(unittest.TestCase):
         finally:
             health.close()
         self.assertTrue(self.thread.is_alive())
+
+
+class DeterministicSseTransportTests(unittest.TestCase):
+    def test_write_failure_closes_generator_without_completion_or_terminator(self):
+        for error in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            with self.subTest(error=error.__name__):
+                runtime = GatedRuntime()
+                runtime.release.set()
+                handler = object.__new__(_SERVER.make_handler(None))
+                handler.close_connection = False
+                handler._disable_nagle = mock.Mock()
+                handler.send_response = mock.Mock()
+                handler.send_header = mock.Mock()
+                handler.end_headers = mock.Mock()
+                handler.wfile = mock.Mock()
+                handler.wfile.write.side_effect = [None, error("controlled write failure")]
+                frames = runtime.stream_sse({}, "request-id", "message-id")
+
+                handler._write_sse(frames)
+
+                self.assertTrue(runtime.started.is_set())
+                self.assertTrue(runtime.closed.is_set())
+                self.assertFalse(runtime.second_yielded.is_set())
+                self.assertFalse(runtime.completed.is_set())
+                self.assertTrue(handler.close_connection)
+                self.assertEqual(handler.wfile.write.call_count, 2)
+                self.assertEqual(handler.wfile.flush.call_count, 2)
+                writes = [call.args[0] for call in handler.wfile.write.call_args_list]
+                self.assertIn(b"event: message.start", writes[0])
+                self.assertIn(b"event: message.delta", writes[1])
+                self.assertNotIn(b"0\r\n\r\n", writes)
+                handler.send_response.assert_called_once_with(200)
 
 
 class LiveRuntimeSseCompatibilityTests(unittest.TestCase):
