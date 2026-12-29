@@ -363,6 +363,8 @@ class Runtime:
                 fetch_pages=bool(plan.get("fetch")),
             )
             search_status = payload.get("status")
+            if payload.get("search_reason") in ("deadline", "capacity"):
+                plan["search_budget_unavailable"] = True
             if search_status == "search_unavailable":
                 web_snippets = []
             else:
@@ -712,7 +714,7 @@ class Runtime:
         )
 
     def _unavailable(self, req):
-        text = req["prefix"] + SEARCH_UNAVAILABLE_COMPLETION
+        text = req["prefix"] + ("I don't know. Web search is unavailable within the fast search budget, so I cannot verify a current answer from retrieved sources." if req.get("plan", {}).get("search_budget_unavailable") else SEARCH_UNAVAILABLE_COMPLETION)
         usage = dict(prompt_tokens=count_tokens(req["prompt"]), completion_tokens=count_tokens(text),
                      cached_tokens=0, retrieval_tokens=0, compression_ratio=1.0)
         return RuntimeResult(text, usage, "search_unavailable", False, None)
@@ -801,7 +803,8 @@ class Runtime:
         if self._search_required_unavailable(req):
             return SEARCH_UNAVAILABLE_COMPLETION
         if req.get("plan", {}).get("partial"):
-            return text + "\n\nWeb search is unavailable. I cannot verify the current part."
+            reason = " within the fast search budget" if req["plan"].get("search_budget_unavailable") else ""
+            return text + f"\n\nWeb search is unavailable{reason}. I cannot verify the current part."
         finalized = self._append_citation_clause(text, self._citation_clause(req))
         if self._verify_source_urls(req) and not retrieved_urls_only(finalized, req["sources"]):
             return CITATION_UNVERIFIED

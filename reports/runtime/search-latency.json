@@ -1,0 +1,204 @@
+{
+  "kind": "loopback_synthetic_fixture_not_live_provider_or_model_benchmark",
+  "captured_at": "2026-12-29T21:05:13.822938+00:00",
+  "baseline": "3f921263f7474b6f5679d4031cb3145fa9a97194",
+  "foreground_budget_ms": 1400.0,
+  "max_workers": 2,
+  "fixture_count": 15,
+  "search_triggered": 11,
+  "search_trigger_fraction": 0.7333333333333333,
+  "triggered_latency": {
+    "count": 11,
+    "p50_ms": 148.266,
+    "p95_ms": 1402.245
+  },
+  "baseline_triggered_latency": {
+    "count": 11,
+    "p50_ms": 29.483,
+    "p95_ms": 1660.457
+  },
+  "paired_single_provider_fast_latency": {
+    "count": 8,
+    "p50_ms": 33.184,
+    "p95_ms": 1402.245
+  },
+  "paired_single_provider_baseline_latency": {
+    "count": 8,
+    "p50_ms": 35.365,
+    "p95_ms": 1660.457
+  },
+  "successful_search_latency": {
+    "count": 6,
+    "p50_ms": 91.494,
+    "p95_ms": 150.749
+  },
+  "timeout_count": 3,
+  "live_provider_latency": "unverified; loopback-only scope",
+  "rows": [
+    {
+      "fixture_id": "synthetic-01",
+      "scenario": "local",
+      "triggered": false,
+      "status": "local",
+      "reason": null,
+      "latency_ms": 0.058,
+      "baseline_latency_ms": 0.48,
+      "baseline_status": "local",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-02",
+      "scenario": "local",
+      "triggered": false,
+      "status": "local",
+      "reason": null,
+      "latency_ms": 0.03,
+      "baseline_latency_ms": 0.031,
+      "baseline_status": "local",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-03",
+      "scenario": "local",
+      "triggered": false,
+      "status": "local",
+      "reason": null,
+      "latency_ms": 0.006,
+      "baseline_latency_ms": 0.007,
+      "baseline_status": "local",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-04",
+      "scenario": "local",
+      "triggered": false,
+      "status": "local",
+      "reason": null,
+      "latency_ms": 0.045,
+      "baseline_latency_ms": 0.047,
+      "baseline_status": "local",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-05",
+      "scenario": "fast",
+      "triggered": true,
+      "status": "ok",
+      "reason": null,
+      "latency_ms": 34.723,
+      "baseline_latency_ms": 29.23,
+      "baseline_status": "ok",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-06",
+      "scenario": "fast",
+      "triggered": true,
+      "status": "ok",
+      "reason": null,
+      "latency_ms": 29.031,
+      "baseline_latency_ms": 35.606,
+      "baseline_status": "ok",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-07",
+      "scenario": "fast",
+      "triggered": true,
+      "status": "ok",
+      "reason": null,
+      "latency_ms": 28.315,
+      "baseline_latency_ms": 29.483,
+      "baseline_status": "ok",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-08",
+      "scenario": "race",
+      "triggered": true,
+      "status": "ok",
+      "reason": null,
+      "latency_ms": 150.749,
+      "baseline_latency_ms": 12.341,
+      "baseline_status": "search_unavailable",
+      "comparison": "different provider count"
+    },
+    {
+      "fixture_id": "synthetic-09",
+      "scenario": "race",
+      "triggered": true,
+      "status": "ok",
+      "reason": null,
+      "latency_ms": 150.507,
+      "baseline_latency_ms": 14.329,
+      "baseline_status": "search_unavailable",
+      "comparison": "different provider count"
+    },
+    {
+      "fixture_id": "synthetic-10",
+      "scenario": "race",
+      "triggered": true,
+      "status": "ok",
+      "reason": null,
+      "latency_ms": 148.266,
+      "baseline_latency_ms": 13.062,
+      "baseline_status": "search_unavailable",
+      "comparison": "different provider count"
+    },
+    {
+      "fixture_id": "synthetic-11",
+      "scenario": "deadline",
+      "triggered": true,
+      "status": "search_unavailable",
+      "reason": "deadline",
+      "latency_ms": 1402.245,
+      "baseline_latency_ms": 1660.457,
+      "baseline_status": "ok",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-12",
+      "scenario": "deadline",
+      "triggered": true,
+      "status": "search_unavailable",
+      "reason": "deadline",
+      "latency_ms": 1401.39,
+      "baseline_latency_ms": 1659.179,
+      "baseline_status": "ok",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-13",
+      "scenario": "deadline",
+      "triggered": true,
+      "status": "search_unavailable",
+      "reason": "deadline",
+      "latency_ms": 1401.049,
+      "baseline_latency_ms": 1658.106,
+      "baseline_status": "ok",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-14",
+      "scenario": "empty",
+      "triggered": true,
+      "status": "search_unavailable",
+      "reason": "provider",
+      "latency_ms": 28.573,
+      "baseline_latency_ms": 35.124,
+      "baseline_status": "search_unavailable",
+      "comparison": "paired same provider delay; timeout may change availability"
+    },
+    {
+      "fixture_id": "synthetic-15",
+      "scenario": "empty",
+      "triggered": true,
+      "status": "search_unavailable",
+      "reason": "provider",
+      "latency_ms": 31.646,
+      "baseline_latency_ms": 28.219,
+      "baseline_status": "search_unavailable",
+      "comparison": "paired same provider delay; timeout may change availability"
+    }
+  ]
+}

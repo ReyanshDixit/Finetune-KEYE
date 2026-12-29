@@ -635,8 +635,29 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
         query = checked_query(query)
         use_cache = use_cache and not plan_runtime_query(query)["search"]
         if name in ("", "wikipedia", "searxng", "fake"):
-            payload = retrieve(query, provider=name or "wikipedia", use_cache=use_cache)
-            return dict(payload, results=payload["sources"])
+            primary = name or "wikipedia"
+            def lookup(selected):
+                payload = retrieve(query, provider=selected, use_cache=use_cache)
+                return dict(payload, results=payload["sources"])
+            if os.environ.get("KEYE_FAST_SEARCH") == "1" and primary != "fake" and not fake_mode:
+                from search_budget import race_search, eligible_public_text
+                if not eligible_public_text(query):
+                    return unavailable
+                from web_search import _role_question
+                from search_providers import _url
+                jobs = [lambda: lookup(primary)]
+                secondary = os.environ.get("KEYE_FAST_SEARCH_SECONDARY", "").strip().lower()
+                if primary == "wikipedia" and secondary == "searxng" and not _role_question(query):
+                    try:
+                        base = _url(os.environ.get("SEARXNG_BASE_URL", ""))
+                        if base.scheme == "https" and not base.query and not base.fragment:
+                            jobs.append(lambda: lookup("searxng"))
+                    except ValueError:
+                        pass
+                elif primary == "searxng" and secondary == "wikipedia" and not _role_question(query):
+                    jobs.append(lambda: lookup("wikipedia"))
+                return race_search(jobs)
+            return lookup(primary)
         credential = api_key if api_key is not None else (os.environ.get("WEB_SEARCH_API_KEY") or "")
         key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages, fake_mode,
                hashlib.sha256(credential.encode()).digest())
