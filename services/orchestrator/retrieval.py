@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from functools import lru_cache
 import sys
@@ -84,7 +85,14 @@ def _src_retrieval():
 
 def search_and_fetch(query, *, fake_mode=True, fetch_pages=True):
     """Run provider-agnostic search through src.retrieval and packages.tools."""
-    return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, use_cache=False)
+    use_cache = False
+    provider = (os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
+    if os.environ.get("KEYE_FAST_SEARCH") == "1" and not fake_mode and provider in {"wikipedia", "searxng"}:
+        from search_budget import stable_educational_query
+        # A caller's explicit public educational search can reuse fresh TTL evidence.
+        # The provider independently vetoes caching of freshness and officeholder queries.
+        use_cache = stable_educational_query(query)
+    return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, use_cache=use_cache)
 
 
 @lru_cache(maxsize=1)

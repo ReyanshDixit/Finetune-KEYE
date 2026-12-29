@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from types import MappingProxyType
 
 from privacy import contains_sensitive
+from search_budget import budget_deadline, budget_checkpoint
 from untrusted import sanitize_untrusted
 
 DEFAULT_LANGUAGE = "en"
@@ -75,6 +76,7 @@ def fetch(params, *, language=DEFAULT_LANGUAGE):
 def _fetch(host, params, deadline):
     if host not in WIKI_HOSTS.values() and host != "www.wikidata.org":
         raise ValueError("Unsupported Wikimedia host")
+    deadline = budget_deadline(deadline)
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise SearchError("Search deadline exceeded")
@@ -83,12 +85,14 @@ def _fetch(host, params, deadline):
         conn.request("GET", "/w/api.php?" + urlencode(params), headers={
             "User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
         response = conn.getresponse()
+        budget_checkpoint()
         if response.status != 200 or response.getheader("Content-Encoding", "identity") != "identity":
             raise SearchError("Search provider unavailable")
         if response.getheader("Content-Type", "").split(";")[0].strip() != "application/json":
             raise SearchError("Unexpected upstream content type")
         body = bytearray()
         while True:
+            budget_checkpoint()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise SearchError("Search deadline exceeded")
@@ -102,6 +106,7 @@ def _fetch(host, params, deadline):
                 raise SearchError("Search response too large")
         if not body:
             raise SearchError("Search provider unavailable")
+        budget_checkpoint()
         return json.loads(body)
     except (OSError, http.client.HTTPException, ValueError, json.JSONDecodeError) as exc:
         raise SearchError("Search provider unavailable") from exc
@@ -140,9 +145,10 @@ def _object(value):
 
 def _role_rows(role_question, fetcher):
     title, prop, role_name = role_question
-    deadline = time.monotonic() + TIMEOUT
+    deadline = budget_deadline(time.monotonic() + TIMEOUT)
 
     def call(host, **params):
+        budget_checkpoint()
         if time.monotonic() >= deadline:
             raise SearchError("Search deadline exceeded")
         payload = fetcher(host, dict(params, format="json", maxlag=5), deadline)

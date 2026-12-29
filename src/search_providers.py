@@ -18,9 +18,10 @@ from datetime import datetime, timezone
 from urllib.parse import unquote, urlencode, urlsplit
 
 from privacy import contains_sensitive
+from search_budget import budget_deadline, budget_checkpoint, budget_active, valid_payload
 from retrieval import BLOCKED_HOSTS, _ENCODED_IPV4_HOST, _PinnedHTTPSConnection, _is_public_ip, html_to_text
 from untrusted import sanitize_untrusted
-from web_search import MAX_BYTES, MAX_SOURCES, USER_AGENT, SearchError, clean_text, validate_language, validate_query
+from web_search import MAX_BYTES, MAX_SOURCES, USER_AGENT, SearchError, clean_text, validate_language, validate_query, _role_question
 from web_search import search as wikipedia
 
 TTL = 600
@@ -56,7 +57,8 @@ def checked_query(query):
     return query
 
 
-def cached(key, load, *, use_cache=True, cache_if=bool):
+def cached(key, load, *, use_cache=True, cache_if=bool, validate_cached=False):
+    budget_checkpoint()
     with _lock:
         now = time.monotonic()
         while _calls and now - _calls[0] >= 60:
@@ -65,13 +67,17 @@ def cached(key, load, *, use_cache=True, cache_if=bool):
             if _cache[old][0] <= now:
                 del _cache[old]
         if use_cache and key in _cache:
-            return copy.deepcopy(_cache[key][1]), True
+            if not validate_cached or cache_if(_cache[key][1]):
+                return copy.deepcopy(_cache[key][1]), True
+            del _cache[key]
         if len(_calls) >= RATE:
             raise SearchError("Search rate limit reached")
         _calls.append(now)
     value = load()
+    budget_checkpoint()
     if use_cache and cache_if(value):
         with _lock:
+            budget_checkpoint()
             if len(_cache) >= 128:
                 del _cache[next(iter(_cache))]
             _cache[key] = (time.monotonic() + TTL, copy.deepcopy(value))
@@ -123,24 +129,35 @@ def _json(base, query, language):
     tls = parsed.scheme == "https"
     port = parsed.port or (443 if tls else 80)
     host = parsed.hostname
+    deadline = budget_deadline(float("inf"))
     addresses = [r[4][0] for r in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    budget_checkpoint()
+    if deadline == float("inf"):
+        remaining = TIMEOUT
+        deadline = time.monotonic() + TIMEOUT
+    else:
+        remaining = min(TIMEOUT, deadline - time.monotonic())
+        if remaining <= 0:
+            raise SearchError("Search deadline exceeded")
     if not addresses or not all(_public(ip) for ip in addresses):
         raise ValueError("Blocked search destination")
     if tls:
-        conn = _PinnedHTTPSConnection(host, addresses[0], port=port, timeout=TIMEOUT, context=ssl.create_default_context())
+        conn = _PinnedHTTPSConnection(host, addresses[0], port=port, timeout=remaining, context=ssl.create_default_context())
     else:
-        conn = _PinnedHTTP(host, addresses[0], port=port, timeout=TIMEOUT)
+        conn = _PinnedHTTP(host, addresses[0], port=port, timeout=remaining)
     params = urlencode({"q": query, "language": language, "format": "json"})
-    deadline = time.monotonic() + TIMEOUT
     try:
+        budget_checkpoint()
         conn.request("GET", parsed.path.rstrip("/") + "/search?" + params,
                      headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
         response = conn.getresponse()
+        budget_checkpoint()
         if (response.status != 200 or response.getheader("Content-Encoding", "identity") != "identity"
                 or response.getheader("Content-Type", "").split(";")[0].strip().lower() != "application/json"):
             raise SearchError("Search provider unavailable")
         body = bytearray()
         while True:
+            budget_checkpoint()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise SearchError("Search deadline exceeded")
@@ -152,6 +169,7 @@ def _json(base, query, language):
             body.extend(chunk)
             if len(body) > MAX_BYTES:
                 raise SearchError("Search response too large")
+        budget_checkpoint()
         return json.loads(body)
     finally:
         conn.close()
@@ -211,8 +229,11 @@ def _lookup(query, language, provider, *, use_cache=True):
                      untrusted_evidence=True, source_type="untrusted_evidence") for row in rows]
 
     from retrieval import plan_runtime_query
-    use_cache = use_cache and not plan_runtime_query(query)["search"]
-    rows, hit = cached((name, base, hashlib.sha256(query.encode()).digest(), language), load, use_cache=use_cache)
+    use_cache = use_cache and not plan_runtime_query(query)["search"] and not (language == "en" and _role_question(query))
+    fast = budget_active()
+    rows, hit = cached((name, base, hashlib.sha256(query.encode()).digest(), language), load, use_cache=use_cache,
+                       cache_if=(lambda rows: valid_payload({"status": "ok", "results": rows})) if fast else bool,
+                       validate_cached=fast)
     return name, rows, hit
 
 
