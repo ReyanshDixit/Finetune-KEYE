@@ -10,7 +10,7 @@ I reproduced both defects offline by extending the existing mocked provider test
 
 - The orchestrator retrieval wrapper bypasses result-cache reads and writes for all its required-search requests, including stripped explicit and forced lookups. It keeps the existing opt-in, privacy, provider and rate-limit paths.
 - Direct provider and legacy calls retain the existing public-query opt-in stable-query reuse, but bypass cache if the existing planner identifies search/freshness intent. A required lookup is never satisfied from an old cached value.
-- Empty result sets are no longer stored. Provider-result isolation also includes fake/live mode in the existing external-provider cache key, beside provider, language, fetch setting, query hash and credential hash.
+- Empty result sets are no longer stored. Provider-result isolation also includes fake/live mode in the existing external-provider cache key, beside provider, language, fetch setting, query hash and credential hash. Independent review found that the initial credential hash used truthiness, so an explicit empty key could alias the environment-key cache entry. It now distinguishes an omitted (None) key from an explicitly empty key exactly as the provider does. Empty keys cannot replay an environment-authorized entry. The same resolved credential snapshot is used for the cache identity and the provider fetch; a simulated environment rotation verifies a separately scoped miss followed by its own hit.
 - No new persistent storage, private context/history cache, cache TTL, rate limit, model default, detector, prompt, planner or response-cache behavior was introduced. The direct stable public cache continues to return the original retrieval timestamp.
 
 ## Evidence
@@ -24,8 +24,9 @@ The cache is for explicitly opted-in public web retrieval; the existing screenin
 | Command | Result |
 | --- | --- |
 | Baseline focused provider tests | 17 tests; six failed assertions, exit 1 |
-| `python3 -B -m unittest discover -s tests -p test_search_providers.py -v` | 19 passed, exit 0 |
-| `python3 -B -m unittest discover -s tests -v` | 586 total, 583 passed, 3 skipped; exit 0 |
+| Held credential-collision regression before correction | 20 tests; one failure, exit 1 |
+| `python3 -B -m unittest discover -s tests -p test_search_providers.py -v` | 21 passed, exit 0 |
+| `python3 -B -m unittest discover -s tests -v` | 588 total, 585 passed, 3 skipped; exit 0 |
 | `python3 -B -m unittest discover -s eval -v` | 104 passed; exit 0 |
 | `python3 -m compileall -q src tests deploy scripts services/orchestrator` | exit 0 |
 | `bash -n run.sh && bash -n scripts/smoke-api.sh` | exit 0 |

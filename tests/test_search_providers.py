@@ -224,6 +224,56 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(search.call_count, 4)
         self.resolve.assert_not_called()
 
+    def test_external_cache_explicit_empty_key_cannot_use_environment_hit(self):
+        from retrieval import _ensure_tools_path
+        _ensure_tools_path()
+        from tools.web_search import PROVIDERS
+
+        keys = []
+        def fixture(_query, key):
+            keys.append(key)
+            return [{"title": "Public guide", "url": "https://example.org/info",
+                     "excerpt": "Synthetic public evidence.", "retrieved_at": "2025-01-01T00:00:00Z"}]
+
+        def query(api_key=None):
+            return search_runtime_web("public guide", fake_mode=False, provider="brave",
+                                      api_key=api_key, fetch_pages=False)
+
+        with patch.dict(os.environ, {"WEB_SEARCH_API_KEY": "fixture-env"}), patch.dict(PROVIDERS, {"brave": fixture}):
+            self.assertFalse(query()["cached"])
+            self.assertTrue(query()["cached"])
+            self.assertEqual(query("")["status"], "search_unavailable")
+            self.assertEqual(keys, ["fixture-env"])
+            self.assertFalse(query("fixture-explicit")["cached"])
+            self.assertTrue(query("fixture-explicit")["cached"])
+            self.assertEqual(keys, ["fixture-env", "fixture-explicit"])
+        self.resolve.assert_not_called()
+
+    def test_external_cache_credential_snapshot_matches_fetch(self):
+        from retrieval import _ensure_tools_path
+        _ensure_tools_path()
+        from tools.web_search import PROVIDERS, search_web
+
+        keys = []
+        def fixture(_query, key):
+            keys.append(key)
+            return [{"title": "Public guide", "url": "https://example.org/info",
+                     "excerpt": "Synthetic evidence.", "retrieved_at": "2025-01-01T00:00:00Z"}]
+
+        def rotate_then_search(*args, **kwargs):
+            os.environ["WEB_SEARCH_API_KEY"] = "fixture-rotated"
+            return search_web(*args, **kwargs)
+
+        with patch.dict(os.environ, {"WEB_SEARCH_API_KEY": "fixture-original"}), patch.dict(PROVIDERS, {"brave": fixture}), \
+                patch("tools.web_search.search_web", side_effect=rotate_then_search):
+            first = search_runtime_web("public guide", fake_mode=False, provider="brave", fetch_pages=False)
+            self.assertFalse(first["cached"])
+            second = search_runtime_web("public guide", fake_mode=False, provider="brave", fetch_pages=False)
+            self.assertFalse(second["cached"])
+            self.assertEqual(keys, ["fixture-original", "fixture-rotated"])
+            self.assertTrue(search_runtime_web("public guide", fake_mode=False, provider="brave", fetch_pages=False)["cached"])
+        self.resolve.assert_not_called()
+
     def test_provider_errors_never_cached(self):
         for raw in (b"{", b"[]", b'{"results":{}}', b"x" * 131073):
             self.response.read1.side_effect = [raw, b""]

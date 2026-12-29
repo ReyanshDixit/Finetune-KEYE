@@ -637,11 +637,12 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
         if name in ("", "wikipedia", "searxng", "fake"):
             payload = retrieve(query, provider=name or "wikipedia", use_cache=use_cache)
             return dict(payload, results=payload["sources"])
+        credential = api_key if api_key is not None else (os.environ.get("WEB_SEARCH_API_KEY") or "")
         key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages, fake_mode,
-               hashlib.sha256((api_key or os.environ.get("WEB_SEARCH_API_KEY") or "").encode()).digest())
+               hashlib.sha256(credential.encode()).digest())
 
         def load():
-            result = search_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, provider=name, api_key=api_key)
+            result = search_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, provider=name, api_key=credential)
             if result["status"] == "search_unavailable":
                 raise SearchError("Search provider unavailable")
             return result
