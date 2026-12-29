@@ -198,7 +198,7 @@ def normalized_row(row):
     if row["source"] == AYA_SOURCE:
         if len(messages) != 2 or not eligible_aya(messages[0]["content"], messages[1]["content"], row["language"]):
             raise ValueError("Ineligible Aya record")
-    return {**row, "messages": with_system_messages(messages)}
+    return {**row, "messages": with_system_messages(messages, snapshot=True)}
 
 
 def user_keys(row):
@@ -276,7 +276,7 @@ def sample_aya(path, blocked, cap=CAP):
                 "language":lang, "category":"aya_instruction", "source":AYA_SOURCE,
                 "source_license":"Apache-2.0", "source_revision":AYA_REVISION,
                 "source_language_code":code, "source_record_sha256":sha,
-                "messages":with_system_messages([{"role":"user","content":clean(u)}, {"role":"assistant","content":clean(a)}])})
+                "messages":with_system_messages([{"role":"user","content":clean(u)}, {"role":"assistant","content":clean(a)}], snapshot=True)})
             counts[lang] += 1
     finally:
         conn.close()

@@ -30,7 +30,7 @@ def write(path,rows):
     prepared=[]
     for row in rows:
         item=dict(row)
-        item["messages"]=classical_messages(item["user"], item["assistant"])
+        item["messages"]=classical_messages(item["user"], item["assistant"], snapshot=True)
         prepared.append(item)
     path.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in prepared))
 def read_tsv(path):

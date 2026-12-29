@@ -31,10 +31,16 @@ KEYE_SYSTEM_PROMPT = SYSTEM_PROMPT
 IDENTITY_PATTERN = re.compile(r"(?i)\b(?:alibaba|qwen|quen)\b")
 
 
-def classical_messages(user, assistant=None, history=()):
+def _data_role(snapshot):
+    if snapshot:
+        from snapshot_prompt import SYSTEM_PROMPT as frozen
+        return frozen
+    return SYSTEM_PROMPT
+
+
+def classical_messages(user, assistant=None, history=(), *, snapshot=False):
     """Return the classical chat fine-tuning messages schema."""
-    from snapshot_prompt import SYSTEM_PROMPT
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": _data_role(snapshot)}]
     for item in history:
         messages.append({"role": item["role"], "content": item["content"]})
     messages.append({"role": "user", "content": user})
@@ -43,15 +49,14 @@ def classical_messages(user, assistant=None, history=()):
     return messages
 
 
-def with_system_messages(messages):
+def with_system_messages(messages, *, snapshot=False):
     """Replace or insert the canonical system role on a classical message list."""
-    from snapshot_prompt import SYSTEM_PROMPT
     if not isinstance(messages, list) or not messages:
         raise ValueError("Invalid message list")
     body = messages[1:] if isinstance(messages[0], Mapping) and messages[0].get("role") == "system" else messages
     if not body or body[0].get("role") != "user":
         raise ValueError("Expected a nonempty user-led conversation")
-    return [{"role": "system", "content": SYSTEM_PROMPT}, *[dict(item) for item in body]]
+    return [{"role": "system", "content": _data_role(snapshot)}, *[dict(item) for item in body]]
 
 
 def validate_text(text, max_chars=MAX_MESSAGE_CHARS):

@@ -48,7 +48,7 @@ def read_records(path):
                 if path.name == "golden.jsonl":
                     clean(row["id"])
                     clean(row["rubric"])
-            row["messages"] = classical_messages(row["user"], row["assistant"])
+            row["messages"] = classical_messages(row["user"], row["assistant"], snapshot=True)
             records.append(row)
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"{path.name}:{number}: {exc}") from exc
