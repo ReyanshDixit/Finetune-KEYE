@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 
 from .paths import PACKAGES  # noqa: F401
 from cache.stores import CacheBundle
@@ -19,6 +20,7 @@ from .ledger import TokenLedger
 from .injection_guard import (
     REFUSAL,
     contains_fence_escape,
+    guarded_turn,
     delimit_evidence,
     delimit_user_content,
     inspect_user_text,
@@ -39,7 +41,7 @@ from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only
 from privacy import contains_sensitive
 from tools.web_search import _clean_query
 from .routing import ModelRouter
-from tools.planner import independent_task, plan_query
+from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -556,6 +558,30 @@ class Runtime:
         generated["fallback_used"] = False
         return generated
 
+    def _followup_lookup(self, history):
+        for item in reversed(history[-6:]):
+            if not isinstance(item, dict):
+                return None
+            text = item.get("content")
+            if not isinstance(text, str):
+                return None
+            if item.get("role") == "assistant":
+                if text.startswith(("Based on the attached, unverified local document.", "Based only on an unverified local visual observation.")):
+                    return None
+                continue
+            if item.get("role") != "user":
+                return None
+            if smalltalk_reply(text) or is_search_followup(text):
+                continue
+            if not public_lookup_candidate(text) or contains_sensitive(text) or guarded_turn(text, []) or contains_fence_escape(text):
+                return None
+            try:
+                _clean_query(text.strip())
+            except ValueError:
+                return None
+            return text.strip()
+        return None
+
     def _prepare_turn(self, request):
         if not self.model_one_mode or not isinstance(request, dict):
             return request, None
@@ -568,6 +594,19 @@ class Runtime:
             raise ValueError("output budget must be positive and fit the local window")
         route, prefix, task = resolve_turn(prompt, history, self.tuned)
         self.last_injection_detected = route == "guard"
+        if route != "guard" and is_search_followup(prompt):
+            candidate = None
+            if request.get("visual_observation") or request.get("document_attachment"):
+                reply = "Web search cannot use a local attachment. Remove it and ask the specific public question."
+            elif request.get("retrieval") is False:
+                reply = "Web search is off. Turn Web search on and ask the specific question."
+            else:
+                if not request.get("snippets") and not isinstance(request.get("retrieval"), (dict, list)):
+                    candidate = self._followup_lookup(history)
+                reply = "What would you like me to search for? Please state the public question."
+            if candidate is not None:
+                return dict(request, prompt=candidate, messages=[], retrieval=True, _prefix=""), None
+            route, prefix, task = "clarification", reply, ""
         if task:
             return dict(request, prompt=task, messages=history, _prefix=prefix), None
         usage = dict(prompt_tokens=count_tokens(prompt), completion_tokens=count_tokens(prefix),
@@ -597,6 +636,9 @@ class Runtime:
 
         if self._search_required_unavailable(req):
             return self._unavailable(req)
+        role_result = self._verified_role_result(req, context)
+        if role_result:
+            return role_result
         if not self.breaker.allow():
             raise CircuitOpenError("circuit breaker is open")
 
@@ -674,6 +716,27 @@ class Runtime:
         usage = dict(prompt_tokens=count_tokens(req["prompt"]), completion_tokens=count_tokens(text),
                      cached_tokens=0, retrieval_tokens=0, compression_ratio=1.0)
         return RuntimeResult(text, usage, "search_unavailable", False, None)
+
+    def _verified_role_result(self, req, context):
+        sources = req.get("sources") or []
+        if not self.tuned or not req.get("plan", {}).get("search") or req.get("search_status") != "ok" or len(sources) != 1:
+            return None
+        item = sources[0]
+        if (item.get("source_name") != "wikipedia" or item.get("role_statement") is not True
+                or not valid_source(item)
+                or not re.fullmatch(r"https://www\.wikidata\.org/wiki/Q[1-9][0-9]{0,15}#P(?:169|1308)", item["url"])):
+            return None
+        excerpt = item.get("excerpt", "")
+        if not re.fullmatch(r"Wikidata lists [\w .&’'()-]{1,150} as (?:officeholder|chief executive officer) of [\w .&’'()-]{1,150} in a current, non-ended statement\. This community-maintained data is not independently verified\.", excerpt):
+            return None
+        text = self._append_citation_clause(excerpt, self._citation_clause(req))
+        if not retrieved_urls_only(text, sources):
+            return None
+        usage = dict(prompt_tokens=context.prompt_tokens, completion_tokens=count_tokens(text),
+                     cached_tokens=0, retrieval_tokens=context.retrieval_tokens,
+                     compression_ratio=context.compression_ratio)
+        self.ledger.record(usage, extra_metrics={"cache_hit": False, "fallback_used": False})
+        return RuntimeResult(text, usage, "verified_role_lookup", False, context)
 
     def _search_required_unavailable(self, req):
         return not (req.get("plan") or {}).get("partial") and req.get("search_status") == "search_unavailable" and bool(
@@ -824,6 +887,11 @@ class Runtime:
             if self._search_required_unavailable(req):
                 unavailable = self._unavailable(req)
                 yield from iter_contract_sse(message_id, unavailable.text, unavailable.usage)
+                return
+            role_result = self._verified_role_result(req, context)
+            if role_result:
+                yield tool_status_event("citations", "completed")
+                yield from iter_contract_sse(message_id, role_result.text, role_result.usage)
                 return
             cached = self._cached_completion(req, context)
             if cached is not None:

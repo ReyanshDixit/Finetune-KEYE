@@ -22,7 +22,7 @@ function encode(file: File, signal: AbortSignal): Promise<string> {
   });
 }
 
-export function VisionPanel({ disabled = false, onBusy, onAttachObservation }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void }) {
+export function VisionPanel({ disabled = false, onBusy, onAttachObservation, onDismiss }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void; onDismiss?: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);
   const [question, setQuestion] = useState('What is visible in this image?');
@@ -73,14 +73,14 @@ export function VisionPanel({ disabled = false, onBusy, onAttachObservation }: {
       if (run.current === controller) { run.current = null; setBusy(false); onBusy?.(false); setFile(null); if (input.current) input.current.value = ''; }
     }
   }
-  return <details className="vision-panel"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg><span>Describe image</span></summary>
-    <form onSubmit={submit} aria-label="Local image observation">
+  const content = <form onSubmit={submit} aria-label="Local image observation">
       <label>PNG image (≤2 MiB, ≤1024×1024)<input ref={input} type="file" accept="image/png" disabled={busy || disabled} onChange={e => { setFile(e.target.files?.[0] ?? null); setError(''); setAnswer(''); }} /></label>
       {file && <div className="image-preview">{preview?.file === file && <img src={preview.url} alt="Selected local image preview" />}<button type="button" disabled={busy || disabled} onClick={removeImage}>Remove image</button></div>}
       <label>Question<input value={question} maxLength={500} disabled={busy || disabled} onChange={e => setQuestion(e.target.value)} /></label>
       <div className="vision-actions"><button type="submit" disabled={!file || !question.trim() || busy || disabled}>Analyze image</button>{busy && <button type="button" onClick={() => run.current?.abort()}>Stop</button>}</div>
       <p className="vision-note">{LIMITATION} Image sent only to the configured local model. This tool does not save the image or add it to chat history.</p>
       {busy && <p role="status">Local model analyzing image…</p>}{error && <p role="alert">{error}</p>}{answer && <div aria-live="polite"><h3>Local observation</h3><p className="vision-result">{answer}</p>{onAttachObservation && <button type="button" disabled={disabled || Boolean(busy) || !visualObservation(answer)} onClick={() => onAttachObservation(answer)} title={visualObservation(answer) ? "Attach to next new local chat message" : "Observation is too large or not eligible for attachment"}>Attach observation</button>}</div>}
-    </form>
-  </details>;
+    </form>;
+  if (onDismiss) return <section className="vision-panel embedded-vision" aria-label="Local image analysis"><div className="analysis-heading"><h3>Local image analysis</h3><button type="button" disabled={Boolean(busy) || disabled} onClick={onDismiss}>Close image tool</button></div>{content}</section>;
+  return <details className="vision-panel"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg><span>Describe image</span></summary>{content}</details>;
 }

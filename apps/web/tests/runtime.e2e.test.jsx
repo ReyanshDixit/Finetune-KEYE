@@ -76,7 +76,7 @@ it('does not present empty or non-stop completion as a successful blank bubble',
 
 const tool = (name, state) => ({ event: 'tool.status', data: { name, state } });
 
-it('shows active contracted tool states, renders named and URL-only citations, and releases a terminal stream', async () => {
+it('shows active contracted tool states, keeps inline citations but hides the appended source panel, and releases a terminal stream', async () => {
   let pending, closed = false;
   await setup(res => {
     pending = res; res.on('close', () => { closed = true; });
@@ -96,8 +96,8 @@ it('shows active contracted tool states, renders named and URL-only citations, a
   pending.write(wire({ event: 'message.delta', data: { message_id: 'm', delta: 'https://example.com/reference(retrieved2026-12-24T00:00:00Z).' } }) +
     wire(usage) + wire(completed));
   await response().findByRole('link', { name: /Source: Python https:\/\/docs.python.org\// });
-  const sources = response().getByRole('region', { name: 'Response sources' });
-  expect(within(sources).getByRole('link', { name: /example.com https:\/\/example.com\/reference/ }).getAttribute('href')).toBe('https://example.com/reference');
+  expect(response().queryByRole('region', { name: 'Response sources' })).toBeNull();
+  expect(response().queryByText(/example.com\/reference/)).toBeNull();
   expect(response().getByText('10 input · 3 output')).toBeTruthy();
   await waitFor(() => expect(closed).toBe(true));
   expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
@@ -204,18 +204,22 @@ it('resets the inactivity clock when successive chunks arrive', async () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('sends web mode only when chosen and retains an explicit off setting for retries', async () => {
+it('defaults to automatic web and retains an explicit off setting for retries', async () => {
   await setup(complete);
   fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
-  const mode = screen.getByRole('combobox', { name: 'Web search' });
-  fireEvent.change(mode, { target: { value: 'on' } });
+  const mode = screen.getByRole('button', { name: 'Web search' });
+  expect(mode.getAttribute('aria-pressed')).toBe('true');
   send('Europa');
   await response().findByText('Complete');
-  expect(requests[0].retrieval).toBe(true);
+  expect(requests[0]).not.toHaveProperty('retrieval');
   fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
-  fireEvent.change(mode, { target: { value: 'off' } });
+  fireEvent.click(mode);
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await response().findByText('Complete');
   expect(requests[1].retrieval).toBe(false);
   expect(requests[1].messages).toEqual(requests[0].messages);
+  fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
+  fireEvent.click(mode);
+  send('A new message'); await response().findByText('Complete');
+  expect(requests[2]).not.toHaveProperty('retrieval');
 });

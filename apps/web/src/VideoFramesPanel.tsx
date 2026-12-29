@@ -5,7 +5,7 @@ import { sampleVideoFrames, type SampledFrames } from './videoFrames';
 const LIMITATION = 'Unverified visual observation. Two ordered still frames are not continuous video or proof of timing, motion, identity, authenticity, or events between them.';
 const MODEL = 'qwen3-vl:2b-instruct-q4_K_M';
 
-export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void }) {
+export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation, onDismiss }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void; onDismiss?: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [samples, setSamples] = useState<SampledFrames | null>(null);
   const [question, setQuestion] = useState('Describe the visible differences between the first and second frame.');
@@ -65,8 +65,7 @@ export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation
     }
   }
 
-  return <details className="vision-panel"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Describe video frames</span></summary>
-    <form onSubmit={submit} aria-label="Local ordered video frame observation">
+  const content = <form onSubmit={submit} aria-label="Local ordered video frame observation">
       <label>MP4 or WebM (≤20 MiB, 0.25–30 seconds)<input ref={input} type="file" accept="video/mp4,video/webm" disabled={Boolean(busy) || disabled}
         onChange={event => { setFile(event.target.files?.[0] ?? null); setSamples(null); setError(''); setAnswer(''); }} /></label>
       {samples && <div className="vision-actions" aria-label="Locally sampled frames">
@@ -82,6 +81,7 @@ export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation
       {busy && <p role="status">{busy === 'sampling' ? 'Sampling two frames locally…' : 'Local model analyzing two frames…'}</p>}
       {error && <p role="alert">{error}</p>}
       {answer && <div aria-live="polite"><h3>Local frame observation</h3><p className="vision-result">{answer}</p>{onAttachObservation && <button type="button" disabled={disabled || Boolean(busy) || !visualObservation(answer)} onClick={() => onAttachObservation(answer)} title={visualObservation(answer) ? "Attach to next new local chat message" : "Observation is too large or not eligible for attachment"}>Attach observation</button>}</div>}
-    </form>
-  </details>;
+    </form>;
+  if (onDismiss) return <section className="vision-panel embedded-vision" aria-label="Local video frame analysis"><div className="analysis-heading"><h3>Local video frame analysis</h3><button type="button" disabled={Boolean(busy) || disabled} onClick={onDismiss}>Close video tool</button></div>{content}</section>;
+  return <details className="vision-panel"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Describe video frames</span></summary>{content}</details>;
 }

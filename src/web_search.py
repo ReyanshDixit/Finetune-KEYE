@@ -6,6 +6,8 @@ import re
 import ssl
 import time
 import unicodedata
+from datetime import date, datetime, timezone
+from difflib import SequenceMatcher
 from urllib.parse import urlencode
 from types import MappingProxyType
 
@@ -67,9 +69,16 @@ def clean_text(value, maximum):
     return " ".join(value.split())[:maximum].strip()
 
 def fetch(params, *, language=DEFAULT_LANGUAGE):
-    host = WIKI_HOSTS[validate_language(language)]
-    deadline = time.monotonic() + TIMEOUT
-    conn = http.client.HTTPSConnection(host, timeout=TIMEOUT, context=ssl.create_default_context())
+    return _fetch(WIKI_HOSTS[validate_language(language)], params, time.monotonic() + TIMEOUT)
+
+
+def _fetch(host, params, deadline):
+    if host not in WIKI_HOSTS.values() and host != "www.wikidata.org":
+        raise ValueError("Unsupported Wikimedia host")
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise SearchError("Search deadline exceeded")
+    conn = http.client.HTTPSConnection(host, timeout=remaining, context=ssl.create_default_context())
     try:
         conn.request("GET", "/w/api.php?" + urlencode(params), headers={
             "User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
@@ -99,10 +108,154 @@ def fetch(params, *, language=DEFAULT_LANGUAGE):
     finally:
         conn.close()
 
-def search(query, fetcher=fetch, *, language=DEFAULT_LANGUAGE):
+_ROLE_QUESTION = re.compile(
+    r"^(?:you know )?(?:who(?:['’]s| is) (?:the )?)?(?:current )?"
+    r"(ceo|chief executive officer|prime min(?:i)?ster|pm) (?:of )?"
+    r"([a-z0-9][a-z0-9 .&'’-]{0,79}?)(?: (?:right now|currently|now|today))?\??$", re.I)
+_POSSESSIVE_ROLE = re.compile(
+    r"^(?:you know )?(?:who(?:['’]s| is) (?:the )?)?"
+    r"([a-z0-9][a-z0-9 .&'’-]{0,79}?)[’']s (?:current )?"
+    r"(ceo|chief executive officer|prime min(?:i)?ster|pm)(?: (?:right now|currently|now|today))?\??$", re.I)
+_TITLE = re.compile(r"[a-z0-9][a-z0-9 .&'’-]{0,100}$", re.I)
+_QID = re.compile(r"Q[1-9][0-9]{0,15}$")
+
+
+def _role_question(query):
+    match = _ROLE_QUESTION.fullmatch(query)
+    if match:
+        role, entity = match.groups()
+    else:
+        match = _POSSESSIVE_ROLE.fullmatch(query)
+        if not match:
+            return None
+        entity, role = match.groups()
+    if role.lower().startswith("prime min") or role.lower() == "pm":
+        return f"Prime Minister of {entity.strip()}", "P1308", "officeholder"
+    return entity.strip(), "P169", "chief executive officer"
+
+
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _role_rows(role_question, fetcher):
+    title, prop, role_name = role_question
+    deadline = time.monotonic() + TIMEOUT
+
+    def call(host, **params):
+        if time.monotonic() >= deadline:
+            raise SearchError("Search deadline exceeded")
+        payload = fetcher(host, dict(params, format="json", maxlag=5), deadline)
+        if not isinstance(payload, dict) or "error" in payload:
+            raise SearchError("Wikimedia role lookup unavailable")
+        return payload
+
+    def page(name):
+        data = call(HOST, action="query", titles=name, prop="pageprops", redirects=1, formatversion=2)
+        query = _object(data.get("query"))
+        result = query.get("pages")
+        if not isinstance(result, list) or len(result) != 1:
+            return None
+        candidate = _object(result[0])
+        props = _object(candidate.get("pageprops"))
+        qid = props.get("wikibase_item")
+        if candidate.get("ns") != 0 or candidate.get("missing") or "disambiguation" in props or not isinstance(qid, str) or not _QID.fullmatch(qid):
+            return None
+        page_title = candidate.get("title")
+        if not isinstance(page_title, str) or not page_title.strip() or len(page_title) > 150:
+            return None
+        expected = name.casefold()
+        for key in ("normalized", "redirects"):
+            entries = query.get(key, [])
+            if not isinstance(entries, list) or len(entries) > 3:
+                return None
+            for entry in entries:
+                entry = _object(entry)
+                if (isinstance(entry.get("from"), str) and entry["from"].casefold() == expected
+                        and isinstance(entry.get("to"), str) and not entry.get("tofragment")):
+                    expected = entry["to"].casefold()
+        if page_title.casefold() != expected:
+            return None
+        return qid, page_title
+
+    resolved = page(title)
+    if resolved is None:
+        query = call(HOST, action="query", list="search", srsearch=title, srnamespace=0,
+                     srlimit=3, srinfo="suggestion", srprop="", formatversion=2)
+        results = _object(query.get("query"))
+        rows = results.get("search")
+        exact = {_object(row).get("title") for row in rows[:3]
+                 if isinstance(_object(row).get("title"), str)
+                 and _object(row)["title"].casefold() == title.casefold()} if isinstance(rows, list) else set()
+        suggestion = next(iter(exact)) if len(exact) == 1 else _object(results.get("searchinfo")).get("suggestion")
+        if (not isinstance(suggestion, str) or not _TITLE.fullmatch(suggestion)
+                or SequenceMatcher(None, title.casefold(), suggestion.casefold()).ratio() < 0.85):
+            return []
+        resolved = page(validate_query(suggestion))
+    if resolved is None:
+        return []
+    qid, page_title = resolved
+    if prop == "P1308" and not page_title.casefold().startswith("prime minister of "):
+        return []
+    claims = _object(call("www.wikidata.org", action="wbgetclaims", entity=qid, property=prop).get("claims")).get(prop)
+    if not isinstance(claims, list) or len(claims) > 100:
+        return []
+    today = datetime.now(timezone.utc).date()
+    values = {"preferred": set(), "normal": set()}
+    for raw in claims:
+        row = _object(raw)
+        rank = row.get("rank")
+        if rank not in ("preferred", "normal"):
+            continue
+        qualifiers = _object(row.get("qualifiers"))
+        if "P582" in qualifiers or "P585" in qualifiers:
+            continue
+        starts = qualifiers.get("P580", [])
+        if not isinstance(starts, list) or len(starts) != 1:
+            continue
+        start_value = _object(_object(_object(starts[0]).get("datavalue")).get("value"))
+        start = start_value.get("time")
+        if (not isinstance(start, str) or not re.fullmatch(r"\+\d{4}-\d{2}-\d{2}T00:00:00Z", start)
+                or start_value.get("precision", 11) != 11
+                or start_value.get("calendarmodel", "http://www.wikidata.org/entity/Q1985727") not in
+                   ("http://www.wikidata.org/entity/Q1985727", "https://www.wikidata.org/entity/Q1985727")
+                or any(start_value.get(key, 0) != 0 for key in ("before", "after", "timezone"))):
+            continue
+        try:
+            if date.fromisoformat(start[1:11]) > today:
+                continue
+        except ValueError:
+            continue
+        snak = _object(row.get("mainsnak"))
+        value = _object(_object(snak.get("datavalue")).get("value"))
+        person = value.get("id")
+        if snak.get("snaktype") == "value" and value.get("entity-type") == "item" and isinstance(person, str) and _QID.fullmatch(person):
+            values[rank].add(person)
+    candidates = values["preferred"] or values["normal"]
+    if len(candidates) != 1:
+        return []
+    person = next(iter(candidates))
+    entity = _object(_object(call("www.wikidata.org", action="wbgetentities", ids=person,
+                                  languages="en", props="labels").get("entities")).get(person))
+    label = _object(_object(entity.get("labels")).get("en")).get("value")
+    safe_title, safe_label = (sanitize_untrusted(clean_text(value, 150)) for value in (page_title, label))
+    if not safe_title or not safe_label or safe_title != page_title or safe_label != label:
+        return []
+    return [{"title": f"{safe_title} · Wikidata", "excerpt": f"Wikidata lists {safe_label} as {role_name} of {safe_title} in a current, non-ended statement. This community-maintained data is not independently verified.",
+             "url": f"https://www.wikidata.org/wiki/{qid}#{prop}",
+             "role_statement": True}]
+
+
+def search(query, fetcher=fetch, *, language=DEFAULT_LANGUAGE, role_fetcher=None):
     language = validate_language(language)
     host = WIKI_HOSTS[language]
     query = validate_query(query)
+    role_question = _role_question(query) if language == DEFAULT_LANGUAGE else None
+    if role_question and (role_fetcher is not None or fetcher is fetch):
+        sources = _role_rows(role_question, role_fetcher or _fetch)
+        return {"provider": "Wikipedia", "language": language, "status": "ok" if sources else "no_results",
+                "text": ("Retrieved Wikidata role statement (not independently verified):\n" + "\n".join(f"{row['excerpt']}\nSource: {row['url']}" for row in sources)) if sources else "No unambiguous current role statement was returned.",
+                "sources": sources, "retrieval_only": True}
     params = {"action":"query", "generator":"search", "gsrsearch":query,
               "gsrnamespace":0,"gsrlimit":MAX_SOURCES, "prop":"extracts",
               "exintro":1, "explaintext":1, "exchars":600, "exlimit":MAX_SOURCES,

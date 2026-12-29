@@ -38,16 +38,17 @@ function openTools() {
 }
 
 async function observe() {
-  openTools();
-  const summary = await screen.findByText('Describe image');
-  if (!summary.parentElement?.hasAttribute('open')) fireEvent.click(summary);
+  if (!screen.queryByRole('region', { name: 'Local image analysis' })) {
+    openTools();
+    fireEvent.click(await screen.findByRole('button', { name: 'Describe image' }));
+  }
   const file = new File(['synthetic'], 'raw-local-name.png', { type: 'image/png' });
   fireEvent.change(screen.getByLabelText(/PNG image/), { target: { files: [file] } });
   fireEvent.click(screen.getByRole('button', { name: 'Analyze image' }));
   await screen.findByText(observation);
 }
 
-function attach() { openTools(); fireEvent.click(screen.getByRole('button', { name: 'Attach observation' })); }
+function attach() { fireEvent.click(screen.getByRole('button', { name: 'Attach observation' })); }
 function send(text: string) {
   fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: text } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -73,10 +74,11 @@ it('attaches only after explicit action, sends exact local one-shot context, res
   const { calls } = runtime();
   await observe();
   fireEvent.click(screen.getByText('Save chats locally'));
-  const mode = screen.getByRole('combobox', { name: 'Web search' }) as HTMLSelectElement;
-  fireEvent.change(mode, { target: { value: 'on' } });
+  openTools();
+  const mode = screen.getByRole('button', { name: 'Web search' }) as HTMLButtonElement;
+  expect(mode.getAttribute('aria-pressed')).toBe('true');
   attach(); expect(pending()).toBeTruthy(); expect(calls).toHaveLength(0);
-  expect(mode.value).toBe('off'); expect(mode.disabled).toBe(true);
+  expect(mode.getAttribute('aria-pressed')).toBe('false'); expect(mode.disabled).toBe(true);
   expect(localStorage.getItem(HISTORY_KEY)).not.toContain(observation);
   send('What is visible?');
   await waitFor(() => expect(calls).toHaveLength(1));
@@ -84,10 +86,10 @@ it('attaches only after explicit action, sends exact local one-shot context, res
   expect(JSON.stringify(calls[0])).not.toContain('raw-local-name');
   expect(pending()).toBeNull();
   await screen.findByText('Complete');
-  await waitFor(() => expect(mode.value).toBe('on'));
+  await waitFor(() => expect(mode.getAttribute('aria-pressed')).toBe('true'));
   send('Follow-up');
   await waitFor(() => expect(calls).toHaveLength(2));
-  expect(calls[1]?.retrieval).toBe(true);
+  expect(calls[1]).not.toHaveProperty('retrieval');
   expect(JSON.stringify(calls[1])).not.toContain(observation);
   expect(localStorage.getItem(HISTORY_KEY)).not.toContain(observation);
 });
@@ -160,7 +162,8 @@ it('blocks a transport switch before passive capability cleanup can forward obse
 it('blocks a send with stale pending UI after capability loss invalidates its reference', async () => {
   const { calls, disable } = runtime();
   await observe(); attach();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Web search' }), { target: { value: 'on' } });
+  openTools();
+  expect((screen.getByRole('button', { name: 'Web search' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Do not send without context' } });
   const button = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
   await act(async () => {
@@ -172,4 +175,28 @@ it('blocks a send with stale pending UI after capability loss invalidates its re
   expect(calls).toHaveLength(0); expect(pending()).toBeNull();
   expect(screen.getByText(/No message was sent/)).toBeTruthy();
   expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe('Do not send without context');
+});
+
+
+it('keeps selected image analysis, draft, and result visible when popup dismisses', async () => {
+  const { calls } = runtime();
+  openTools();
+  fireEvent.click(await screen.findByRole('button', { name: 'Describe image' }));
+  const panel = screen.getByRole('region', { name: 'Local image analysis' });
+  expect(screen.getByRole('button', { name: 'Composer tools' }).getAttribute('aria-expanded')).toBe('false');
+  const input = screen.getByLabelText(/PNG image/);
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { files: [new File(['synthetic'], 'fixture.png', { type: 'image/png' })] } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Keep my draft' } });
+  openTools(); fireEvent.pointerDown(panel);
+  expect(screen.getByRole('button', { name: 'Composer tools' }).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Analyze image' }));
+  await screen.findByText(observation);
+  expect(calls).toHaveLength(0);
+  attach();
+  expect(pending()).toBeTruthy();
+  expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe('Keep my draft');
+  fireEvent.click(screen.getByRole('button', { name: 'Close image tool' }));
+  expect(screen.queryByRole('region', { name: 'Local image analysis' })).toBeNull();
+  expect(pending()).toBeTruthy();
 });

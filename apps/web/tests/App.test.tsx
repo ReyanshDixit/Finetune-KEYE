@@ -34,8 +34,8 @@ it('stops via Escape, shows errors, and creates a new conversation by keyboard',
 });
 
 
-it('shows KEYE V1 and searches local sessions without changing the active contract', async () => {
-  renderMock(); expect(screen.getByText('KEYE V1')).toBeTruthy();
+it('shows KeyE 0.1 and searches local sessions without changing the active contract', async () => {
+  renderMock(); expect(screen.getAllByText('KeyE 0.1')).toHaveLength(2); expect(screen.getByLabelText('Model KeyE 0.1')).toBeTruthy();
   send('Searchable weather topic'); await screen.findByText('Complete', {}, { timeout: 3000 });
   expect(within(screen.getByRole('article', { name: 'You message' })).queryByText('You', { exact: true })).toBeNull();
   expect(within(screen.getByRole('article', { name: 'Rey message' })).queryByText('Rey', { exact: true })).toBeNull();
@@ -69,23 +69,38 @@ it('copies an answer, renames a session and deletes the last session safely', as
 });
 
 
-it('opens actual composer tools, focuses web control, closes with Escape and keeps the draft', () => {
+it('opens compact composer tools, defaults to automatic web, and dismisses on toggle, Escape or outside click', () => {
   renderMock();
   const button = screen.getByRole('button', { name: 'Composer tools' });
   expect(button.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByRole('combobox', { name: 'Web search' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull();
   fireEvent.change(composer(), { target: { value: 'Draft' } });
   fireEvent.click(button);
-  expect(button.getAttribute('aria-expanded')).toBe('true');
-  const mode = screen.getByRole('combobox', { name: 'Web search' });
+  let mode = screen.getByRole('button', { name: 'Web search' });
   expect(document.activeElement).toBe(mode);
-  fireEvent.change(mode, { target: { value: 'off' } });
+  expect(mode.textContent).toContain('Web search on');
+  expect(mode.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(mode);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  mode = screen.getByRole('button', { name: 'Web search' });
+  expect(mode.textContent).toContain('Web search off');
+  expect(mode.getAttribute('aria-pressed')).toBe('false');
   fireEvent.keyDown(mode, { key: 'Escape' });
   expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  fireEvent.pointerDown(composer());
+  expect(button.getAttribute('aria-expanded')).toBe('false');
   expect((composer() as HTMLTextAreaElement).value).toBe('Draft');
   fireEvent.click(button);
-  expect((screen.getByRole('combobox', { name: 'Web search' }) as HTMLSelectElement).value).toBe('off');
+  fireEvent.click(screen.getByRole('button', { name: 'Web search' }));
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(screen.getByRole('button', { name: 'Web search' }).textContent).toContain('Web search on');
+  expect(screen.queryByRole('button', { name: 'Attach text file' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Describe image' })).toBeNull();
 });
 
 it('shows decorative waiting dots only until response text arrives and closes the plus panel on send', async () => {
@@ -95,8 +110,10 @@ it('shows decorative waiting dots only until response text arrives and closes th
   expect(screen.getByRole('button', { name: 'Composer tools' }).getAttribute('aria-expanded')).toBe('false');
   expect(container.querySelector('.loading-dots')?.getAttribute('aria-hidden')).toBe('true');
   expect(container.querySelectorAll('.loading-dots i')).toHaveLength(3);
+  expect(container.querySelector('.cursor')).toBeNull();
   await screen.findByText('Complete', {}, { timeout: 3000 });
   expect(container.querySelector('.loading-dots')).toBeNull();
+  expect(container.querySelector('.cursor')).toBeNull();
 });
 
 

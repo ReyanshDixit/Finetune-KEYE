@@ -134,9 +134,29 @@ async function until(fn, timeout=15000) {
     }
     if (cycle === 'dock') {
       await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-      const dimensions = () => evaluate("(()=>{const f=document.querySelector('.composer-form'),r=f.getBoundingClientRect(),p=f.querySelector('.composer-plus').getBoundingClientRect(),t=f.querySelector('textarea').getBoundingClientRect(),m=f.querySelector('.composer-model').getBoundingClientRect(),b=f.querySelector('.primary').getBoundingClientRect();return {width:r.width,height:r.height,radius:getComputedStyle(f).borderRadius,plusLeft:p.left,textLeft:t.left,modelLeft:m.left,modelRight:m.right,sendLeft:b.left,resize:getComputedStyle(f.querySelector('textarea')).resize,viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth}})()");
+      const dimensions = () => evaluate("(()=>{const f=document.querySelector('.composer-form'),r=f.getBoundingClientRect(),p=f.querySelector('.composer-plus').getBoundingClientRect(),t=f.querySelector('textarea').getBoundingClientRect(),m=f.querySelector('.composer-model').getBoundingClientRect(),b=f.querySelector('.primary').getBoundingClientRect();return {width:r.width,height:r.height,top:r.top,radius:getComputedStyle(f).borderRadius,plusLeft:p.left,textLeft:t.left,modelLeft:m.left,modelRight:m.right,sendLeft:b.left,resize:getComputedStyle(f.querySelector('textarea')).resize,viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth}})()");
       const empty=await dimensions();
       assert.ok(Math.abs(empty.width-656)<=1);assert.ok(empty.height>=96&&empty.height<=115);assert.equal(empty.radius,'14px');assert.equal(empty.resize,'none');assert.equal(empty.overflow,false);assert.ok(empty.modelLeft>empty.plusLeft&&empty.sendLeft-empty.modelRight>=0&&empty.sendLeft-empty.modelRight<=12);
+      await evaluate("document.querySelector('.composer-plus').click()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='true'"));
+      const popup = await evaluate("(()=>{const r=document.querySelector('.composer-tools').getBoundingClientRect(),f=document.querySelector('.composer-form').getBoundingClientRect(),w=document.querySelector('.web-mode');return {left:r.left,right:r.right,bottom:r.bottom,top:r.top,dock:f.top,width:r.width,pressed:w.getAttribute('aria-pressed'),label:w.textContent}})()");
+      assert.ok(popup.width<=236&&popup.left>=0&&popup.right<=1440&&popup.top>=0&&popup.bottom<popup.dock);
+      assert.equal(popup.pressed,'true'); assert.ok(popup.label.includes('Web search on'));
+      assert.equal((await dimensions()).top,empty.top);
+      await evaluate("document.querySelector('.web-mode').click()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='false'"));
+      assert.equal(await evaluate("document.querySelector('.web-mode').getAttribute('aria-pressed')"),'false');
+      await evaluate("document.querySelector('.composer-plus').click()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='true'"));
+      await evaluate("document.querySelector('.web-mode').click()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='false'"));
+      assert.equal(await evaluate("document.querySelector('.web-mode').getAttribute('aria-pressed')"),'true');
+      await evaluate("document.querySelector('.composer-plus').click()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='true'"));
+      const point=await evaluate("(()=>{const r=document.querySelector('#composer').getBoundingClientRect();return {x:r.left+8,y:r.top+8}})()");
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='false'"));
       await prompt('Measure active dock');
       await until(() => evaluate("Boolean(document.querySelector('.status.complete'))"));
       const short=await dimensions();
@@ -148,23 +168,27 @@ async function until(fn, timeout=15000) {
         await send('Emulation.setDeviceMetricsOverride',{width,height:720,deviceScaleFactor:1,mobile:width<=700});
         const layout=await dimensions();assert.equal(layout.overflow,false);assert.ok(layout.width<=width);assert.ok(layout.plusLeft<layout.textLeft&&layout.textLeft<layout.modelLeft&&layout.modelLeft<layout.sendLeft);
       }
-      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,empty,short,long,errors}));return;
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,empty,popup,short,long,errors}));return;
     }
     if (cycle === 'short') {
-      await until(() => evaluate("document.querySelectorAll('.vision-panel').length===2"));
+      await until(() => evaluate("[...document.querySelectorAll('.composer-tools button')].some(b=>b.textContent==='Describe image')"));
       await evaluate("document.querySelector('.composer-plus').click()");
-      await evaluate("document.querySelector('.vision-panel summary').click()");
-      await evaluate("(()=>{const input=document.querySelector('.vision-panel input[type=file]');const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([1,2,3])],'synthetic-layout.png',{type:'image/png'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='true'"));
+      await evaluate("[...document.querySelectorAll('.composer-tools button')].find(b=>b.textContent==='Describe image').click()");
+      await until(() => evaluate("Boolean(document.querySelector('.visual-analysis-panel'))"));
+      await evaluate("(()=>{const input=document.querySelector('.vision-panel input[type=file]');const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'synthetic-layout.png',{type:'image/png'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
       await until(() => evaluate("!document.querySelector('.vision-panel button[type=submit]').disabled"));
       await evaluate("document.querySelector('.vision-panel button[type=submit]').click()");
       await until(() => evaluate("[...document.querySelectorAll('.vision-panel button')].some(b=>b.textContent==='Attach observation')"));
-      await evaluate("[...document.querySelectorAll('.vision-panel button')].find(b=>b.textContent==='Attach observation').click();document.querySelectorAll('.vision-panel summary')[1].click()");
-      await until(() => evaluate("document.querySelector('[aria-label=\"Pending visual attachment\"]') && document.querySelectorAll('.vision-panel[open]').length===2"));
+      await evaluate("[...document.querySelectorAll('.vision-panel button')].find(b=>b.textContent==='Attach observation').click();document.querySelector('.composer-plus').click()");
+      await until(() => evaluate("document.querySelector('.composer-plus').getAttribute('aria-expanded')==='true'"));
+      await evaluate("[...document.querySelectorAll('.composer-tools button')].find(b=>b.textContent==='Describe video frames').click()");
+      await until(() => evaluate("document.querySelector('[aria-label=\"Pending visual attachment\"]') && document.querySelectorAll('.visual-analysis-panel').length===2"));
       await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,'slow layout control');box.dispatchEvent(new Event('input',{bubbles:true}));box.style.height='130px';})()");
       const cells=[];
       for (const height of [320,360]) {
         await send('Emulation.setDeviceMetricsOverride',{width:390,height,deviceScaleFactor:1,mobile:true});
-        const geometry = await evaluate("(()=>{const btn=document.querySelector('.composer-form .primary'),r=btn.getBoundingClientRect(),acc=document.querySelector('.composer-accessories');return {height:innerHeight,width:innerWidth,scrollWidth:document.documentElement.scrollWidth,sendTop:r.top,sendBottom:r.bottom,sendHeight:r.height,accessoriesHeight:acc.clientHeight,accessoriesScroll:acc.scrollHeight,webOff:document.querySelector('.web-mode').value==='off'&&document.querySelector('.web-mode').disabled,sendEnabled:!btn.disabled}})()");
+        const geometry = await evaluate("(()=>{const btn=document.querySelector('.composer-form .primary'),r=btn.getBoundingClientRect(),acc=document.querySelector('.composer-accessories');return {height:innerHeight,width:innerWidth,scrollWidth:document.documentElement.scrollWidth,sendTop:r.top,sendBottom:r.bottom,sendHeight:r.height,accessoriesHeight:acc.clientHeight,accessoriesScroll:acc.scrollHeight,webOff:document.querySelector('.web-mode').getAttribute('aria-pressed')==='false'&&document.querySelector('.web-mode').disabled,sendEnabled:!btn.disabled}})()");
         assert.equal(geometry.height,height);assert.ok(geometry.scrollWidth<=geometry.width);assert.ok(geometry.sendTop>=0&&geometry.sendBottom<=height);assert.ok(geometry.sendHeight>=36);assert.ok(geometry.accessoriesHeight>0&&geometry.accessoriesScroll>geometry.accessoriesHeight);assert.ok(geometry.webOff&&geometry.sendEnabled);cells.push(geometry);
       }
       await evaluate("document.querySelector('.composer-form button[type=submit]').click()");
@@ -263,9 +287,9 @@ async function until(fn, timeout=15000) {
       await capture('ui-loop-4-code-literal');
       await evaluate("document.querySelector('.new-chat').click()");
       await prompt('Show source-list example');
-      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelectorAll('.source-list .citation').length===2)"));
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('.message.assistant .message-content')?.textContent.trim() === 'Verified fixture source list.')"));
       const urls = await evaluate("[...document.querySelectorAll('.source-list .citation')].map(a=>({href:a.getAttribute('href'),name:a.getAttribute('aria-label')}))");
-      assert.equal(urls[0].href,'https://example.com/path;parameter'); assert.equal(urls[1].href,'https://example.com/two'); assert.ok(urls[0].name.includes(urls[0].href));
+      assert.deepEqual(urls,[]);
       await capture('ui-loop-4-sources');
       assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,literal,focus,urls,errors})); return;
     }

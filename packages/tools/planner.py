@@ -33,6 +33,58 @@ LOCAL_ALGORITHM_SEARCH = re.compile(
 )
 EXPLICIT_WEB_CUE = re.compile(r"\b(?:web|online|internet|sources?|citations?|references?)\b", re.I)
 
+OFFICE_ROLE = r"(?:prime min(?:i)?ster|chief executive officer|ceo|pm|president|chancellor|governor|mayor)"
+ENTITY = r"(?!(?:my|our|your|this|that|a|an)\b)[\w][\w .,&'’/-]{0,90}"
+OFFICEHOLDER = re.compile(
+    rf"^\s*(?:you know\s+)?(?:who is|who['’]s)\s+(?:the\s+)?(?:current\s+)?(?:"
+    rf"{OFFICE_ROLE}\s+(?:of|in|at|for)\s+{ENTITY}|{ENTITY}\s+(?:current\s+)?{OFFICE_ROLE}"
+    r")(?:\s+(?:right now|currently|today))?\s*[?!.]?\s*$", re.I,
+)
+HINGLISH_OFFICEHOLDER = re.compile(
+    rf"^\s*{ENTITY}\s+(?:ka|ki|ke)\s+(?:current\s+)?{OFFICE_ROLE}\s+(?:kaun|kon)\s+(?:hai|he|hain)\s*[?!.]?\s*$", re.I,
+)
+HISTORICAL_QUALIFIER = re.compile(r"\b(?:former|previous|past|in (?:18|19|20)\d{2}|as of (?:18|19|20)\d{2})\b", re.I)
+SMALLTALK_REPLIES = {
+    "hi": "Hi! How can I help?", "hey": "Hey! How can I help?", "hello": "Hello! How can I help?",
+    "good morning": "Good morning! How can I help?", "good afternoon": "Good afternoon! How can I help?",
+    "good evening": "Good evening! How can I help?", "how are you": "I'm here and ready to help. How are you?",
+    "how are you doing": "I'm here and ready to help. How are you?",
+    "namaste": "Namaste! Batao, kaise help karun?", "namaskar": "Namaskar! Batao, kaise help karun?",
+    "kaise ho": "Main help ke liye ready hoon. Tum kaise ho?", "aap kaise hain": "Main help ke liye ready hoon. Aap kaise hain?",
+    "kya haal hai": "Main help ke liye ready hoon. Tum batao?",
+}
+SEARCH_FOLLOWUP = re.compile(
+    r"(?:please\s+)?(?:(?:web\s+)?search(?:\s+(?:it|that|online|the web|kar do|karo))?|"
+    r"look (?:it|that) up|look up|verify online|check online)(?:\s+please)?", re.I,
+)
+FOLLOWUP_PRIVATE = re.compile(
+    r"\b(?:my|mine|our|ours|your|me|i|mera|meri|mere|mujhe|hamara|hamari|attached|attachment|file|document|observation|image|photo|video|previous|above|private|personal|internal|confidential|patient|medical record|home address|password|secret|credentials?|token|api key)\b", re.I,
+)
+
+
+def smalltalk_reply(text):
+    if not isinstance(text, str) or len(text) > 48 or "\n" in text or "\r" in text:
+        return None
+    value = " ".join(text.casefold().split()).rstrip(" ?!.।")
+    return SMALLTALK_REPLIES.get(value)
+
+
+def is_search_followup(text):
+    return isinstance(text, str) and len(text) <= 64 and bool(SEARCH_FOLLOWUP.fullmatch(text.strip().rstrip(" ?!.।")))
+
+
+def public_lookup_candidate(text):
+    if (not isinstance(text, str) or not 1 <= len(text.strip()) <= 200 or "\r" in text or "\n" in text
+            or FOLLOWUP_PRIVATE.search(text) or is_search_followup(text) or smalltalk_reply(text)
+            or re.search(r"[?!.;]\s+\S", text.strip()) or ";" in text):
+        return False
+    direct = re.match(r"^\s*(?:who|what|which|where|when|how|search|look up|verify online|please search)\b", text, re.I)
+    local_language_public = OFFICEHOLDER.fullmatch(text) or HINGLISH_OFFICEHOLDER.fullmatch(text) or HINGLISH_PUBLIC_PRICE.fullmatch(text) or SPANISH_CURRENT_WEATHER.fullmatch(text)
+    explicit_lookup = re.match(r"^\s*(?:please\s+)?(?:search\s+|look up\s+|verify online\s+)", text, re.I)
+    public_subject = (OFFICEHOLDER.fullmatch(text) or FACTUAL.search(text)
+                      or re.search(r"\b(?:latest news|current news|election results)\b", text, re.I))
+    return bool((local_language_public or (direct and (explicit_lookup or public_subject))) and plan_query(text)["search"])
+
 
 def independent_task(text):
     parts = re.split(r"(?<=[?!.])\s+(?:also\s+|then\s+)?|;\s*(?:also\s+)?", text, flags=re.I)
@@ -54,13 +106,16 @@ def _force_retrieval(flag):
 def plan_query(user_text, retrieval=None):
     """Return a plan describing whether search is required."""
     text = user_text if isinstance(user_text, str) else ""
+    if smalltalk_reply(text) is not None:
+        return {"search": False, "fetch": False, "forced": False, "reasons": [], "query": " ".join(text.split())[:200]}
     forced = _force_retrieval(retrieval)
     freshness = bool(FRESHNESS.search(text) or HINGLISH_PUBLIC_PRICE.fullmatch(text)
                      or SPANISH_CURRENT_WEATHER.fullmatch(text))
     explicit = re.match(r"^(?:please )?(?:search (?:the web )?(?:for )?|look up |verify online |find sources for )(.+)", text, re.I)
     if explicit and LOCAL_ALGORITHM_SEARCH.search(text) and not EXPLICIT_WEB_CUE.search(text):
         explicit = None
-    factual = bool(explicit or FACTUAL.search(text))
+    current_officeholder = bool((OFFICEHOLDER.fullmatch(text) or HINGLISH_OFFICEHOLDER.fullmatch(text)) and not HISTORICAL_QUALIFIER.search(text))
+    factual = bool(explicit or FACTUAL.search(text) or current_officeholder)
     needed = forced or freshness or factual
     reasons = []
     if forced:

@@ -201,7 +201,6 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .copy-answer { min-height: 30px; width: 32px; padding: 0; margin: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; }
 .copy-answer:hover { color: var(--accent); }
 .usage { display: inline-block; margin: 6px 0; padding: 3px 0; color: var(--muted); font-size: 12px; }
-.cursor { display: inline-block; width: 2px; height: 14px; background: var(--accent); animation: pulse 800ms ease-in-out infinite; }
 .compose-area { flex: 0 0 auto; display: flex; flex-direction: column; max-height: min(76dvh, 580px); width: 100%; max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) max(18px, env(safe-area-inset-bottom)); background: var(--surface); min-width: 0; }
 .composer-accessories { flex: 0 1 auto; min-height: 0; max-height: min(38dvh, 380px); overflow: auto; overscroll-behavior: contain; padding: 4px; margin: -4px -4px 0; }
 .action-row, .background-run { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0 4px 7px; color: var(--muted); font-size: 12px; }
@@ -210,6 +209,8 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .action-row button:hover:not(:disabled) { background: var(--soft); color: var(--accent); }
 .empty-actions { display: none; }
 .background-run span { min-width: 0; overflow-wrap: anywhere; }
+.composer-dock { position: relative; flex: 0 0 auto; align-self: center; width: 100%; max-width: 656px; min-width: 0; }
+.main:not(:has(.empty)) .composer-dock { max-width: 768px; }
 .composer-form {
   display: grid; flex: 0 0 auto; grid-template-columns: auto minmax(0,1fr) auto; grid-template-rows: auto auto; gap: 6px 10px;
   width: 100%; max-width: 656px; align-self: center; padding: 14px 12px 10px 16px; border: 0; border-radius: 14px;
@@ -229,8 +230,6 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .composer-model { grid-column: 2; grid-row: 2; justify-self: center; align-self: center; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .main:has(.empty) .composer-model { justify-self: end; }
 .composer-actions { grid-column: 3; grid-row: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
-.web-mode { min-height: 40px; max-width: 130px; padding: 6px 9px; color: var(--accent); background: var(--box); border: 0; border-radius: var(--box-radius); font-size: 13px; font-weight: 500; cursor: pointer; }
-.web-mode:disabled { cursor: not-allowed; opacity: .65; }
 .composer-actions .primary {
   display: grid; place-items: center; width: 36px; height: 36px; min-width: 36px; min-height: 36px;
   padding: 0; background: var(--copper); color: var(--copper-text); border-radius: 10px;
@@ -243,11 +242,32 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .main:not(:has(.empty)) .composer-model { grid-column: 3; grid-row: 1; align-self: end; min-height: 36px; display: inline-flex; align-items: center; }
 .main:not(:has(.empty)) .composer-actions { grid-column: 4; grid-row: 1; align-self: end; }
 .main:has(.empty) .composer-accessories { width: 100%; max-width: 656px; align-self: center; }
-.composer-tools { width: min(100%, 460px); background: var(--subtle); border-radius: 24px; padding: 10px; margin: 0 0 8px; }
+.composer-tools {
+  position: absolute; z-index: 35; bottom: calc(100% + 7px); left: 0;
+  width: min(236px,100%); max-height: min(42dvh, 260px); overflow: auto;
+  background: #292826; border-radius: 12px; padding: 6px; box-shadow: 0 8px 26px #0005;
+}
 .composer-tools[hidden] { display: none; }
-.composer-tool-row { min-height: 44px; display: flex; gap: 10px; align-items: center; color: var(--accent); font-size: 13px; font-weight: 500; padding: 3px 10px; }
+.composer-tool-row {
+  width: 100%; min-height: 38px; display: flex; gap: 10px; align-items: center;
+  justify-content: flex-start; text-align: left; color: var(--accent); font-size: 13px; font-weight: 500;
+  padding: 7px 10px; border-radius: 8px; background: transparent;
+}
+.composer-tool-row:disabled { background: transparent; color: var(--muted); opacity: .58; }
+.composer-tool-row:focus-visible { outline-offset: -2px; }
 .composer-tool-row svg { flex: none; }
 .composer-tool-row span { flex: 1; min-width: 0; }
+.composer-tool-row .web-switch { flex: none; width: 28px; height: 16px; border-radius: 12px; background: #55524d; padding: 2px; }
+.web-switch::after { content: ""; display: block; width: 12px; height: 12px; border-radius: 50%; background: #eeeae3; transition: transform 150ms ease; }
+.web-mode[aria-pressed="true"] .web-switch { background: var(--copper); }
+.web-mode[aria-pressed="true"] .web-switch::after { transform: translateX(12px); background: var(--copper-text); }
+.visual-analysis-panel { padding: 2px; margin: 0 0 8px; }
+.embedded-vision { background: var(--subtle); border-radius: 14px; padding: 10px; }
+.analysis-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 4px; }
+.analysis-heading h3 { margin: 0; }
+.analysis-heading button { min-height: 32px; padding: 6px 10px; border-radius: 8px; }
+.embedded-vision form { margin: 0; padding: 10px 4px 4px; background: transparent; }
+
 .vision-tools {
   display: flex; flex-direction: column; gap: 4px; align-items: stretch;
   padding: 2px; margin: 0;
@@ -285,11 +305,11 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 @keyframes response-reveal { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes pulse { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
 @media (min-width: 701px) and (min-height: 520px) {
-  .main:has(.empty):not(:has(.composer-plus[aria-expanded="true"])) { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto minmax(0,1.15fr); }
-  .main:has(.empty):not(:has(.composer-plus[aria-expanded="true"])) > header { grid-row: 1; }
-  .main:has(.empty):not(:has(.composer-plus[aria-expanded="true"])) > .transcript { grid-row: 2; align-self: end; overflow: visible; min-height: 0; padding: 0 var(--gutter) 15px; }
-  .main:has(.empty):not(:has(.composer-plus[aria-expanded="true"])) > .compose-area { grid-row: 3; padding-bottom: 0; }
-  .main:has(.empty):not(:has(.composer-plus[aria-expanded="true"])) .empty { min-height: 0; }
+  .main:has(.empty):not(:has(.visual-analysis-panel)) { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto minmax(0,1.15fr); }
+  .main:has(.empty):not(:has(.visual-analysis-panel)) > header { grid-row: 1; }
+  .main:has(.empty):not(:has(.visual-analysis-panel)) > .transcript { grid-row: 2; align-self: end; overflow: visible; min-height: 0; padding: 0 var(--gutter) 15px; }
+  .main:has(.empty):not(:has(.visual-analysis-panel)) > .compose-area { grid-row: 3; padding-bottom: 0; }
+  .main:has(.empty):not(:has(.visual-analysis-panel)) .empty { min-height: 0; }
 }
 @media (max-width: 700px) {
   :root { --gutter: 16px; }
@@ -321,7 +341,6 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   .main:not(:has(.empty)) .composer-form textarea { min-height: 35px; }
   .composer-model { font-size: 12px; }
   .composer-actions { gap: 6px; }
-  .web-mode { min-height: 40px; }
   .vision-panel summary { min-height: 42px; padding: 8px 10px; gap: 6px; font-size: 12px; }
   .vision-panel form { padding: 13px; }
   .composer-accessories { max-height: min(38dvh,330px); }
@@ -335,10 +354,6 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
-.document-tool { padding: 2px; }
-.document-picker { display: flex; width: 100%; justify-content: flex-start; min-height: 44px; padding: 8px 10px; border-radius: var(--box-radius); background: transparent; }
-.document-picker svg { flex: none; }
-.document-tool > .vision-note { padding: 0 10px 8px 38px; }
 .attachment-name { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
 
 .image-preview { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 8px; min-width: 0; }

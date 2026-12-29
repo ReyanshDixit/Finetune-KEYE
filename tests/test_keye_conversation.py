@@ -49,7 +49,7 @@ class Conversation(unittest.TestCase):
         self.assertIn("Qwen3-4B-Instruct-2507", self.run_chat("What is your base model?")[0])
         self.assertFalse(self.requests)
         text, end = self.run_chat("Who are you and explain an index?")
-        self.assertIn("KEYE V1", text)
+        self.assertIn("KeyE 0.1", text)
         self.assertTrue(text.endswith("An answer."))
         self.assertEqual(self.requests[-1]["messages"][-1]["content"], "explain an index?")
         self.assertEqual(end["finish_reason"], "stop")

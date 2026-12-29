@@ -33,7 +33,13 @@ def verified_runtime():
     return build_runtime(backend="ollama", ollama_backend=backend, system_prompt=system)
 
 
+def configure_public_search():
+    os.environ.setdefault("ASSISTANT_WEB_SEARCH", "1")
+    os.environ.setdefault("WEB_SEARCH_PROVIDER", "wikipedia")
+
+
 def main():
+    configure_public_search()
     with make_server(port=8191, runtime=verified_runtime()) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
