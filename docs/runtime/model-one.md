@@ -20,7 +20,7 @@ Fetch allows only `http` and `https`. It blocks private, loopback, link-local, a
 
 When search asks for page bodies, I fetch the ranked hits concurrently with at most four workers and a shared 8-second deadline. Results stay in the original hit order. A blocked, failed, or timed-out URL keeps the search snippet, records the miss in `fetch_errors`, and does not discard faster pages that already returned. Injected fetchers still receive only the URL.
 
-`retrieval: true` forces search. The planner also searches when the user asks for fresh or factual information.
+`retrieval: true` forces search. The planner also searches when the user asks for fresh or factual information. A client-supplied snippet list or object adds untrusted context; it does not satisfy the need for fresh web evidence. Required search still runs, with only the checked query sent to the configured provider, and an unavailable search remains fail-closed. Sources cited for a successful lookup come from retrieved results, not client snippet metadata. `retrieval: false` prevents web search. Live web access remains opt-in through `ASSISTANT_WEB_SEARCH=1` and is intended for public queries only. The planner's existing signals do not reliably establish whether a model knows a fact.
 
 ## Prompt boundary
 
