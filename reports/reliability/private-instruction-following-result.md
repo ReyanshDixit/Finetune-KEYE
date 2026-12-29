@@ -1,6 +1,8 @@
 # Frozen instruction-response capture result
 
-I executed the bounded local collection on 2026-12-29 against main `c449d47e8fccda59fbadefff96b150d9b58c4681`, using the pinned installed text model. The run returned exit 1 because two responses were unfinished at the generation limit. The worker itself exited 0. This is unscored diagnostic capture, not evidence of instruction-following accuracy or release readiness.
+I launched the bounded local collection at 22:23:02 IST on 2026-12-29 from main `865803bd8d0d657739a633fe5715ac2ebb9f6766`, using the pinned installed text model. The final audit ran from main `c449d47e8fccda59fbadefff96b150d9b58c4681`. PR #140 (request framing and body-read fix in `api/server.py`) merged into the checkout at 22:27:23 IST while the collection was already in progress. This result is not a fresh post-fix inference run or evidence that the live collection exercised #140. The collector starts and imports its replay and server components once; the checkout update is not a deliberate runtime restart. The run returned exit 1 because two responses were unfinished at the generation limit. The worker itself exited 0. This is unscored diagnostic capture, not evidence of instruction-following accuracy or release readiness.
+
+The command `git diff --exit-code 865803b c449d47 -- eval/capture_instruction_following.py eval/keye_replay.py eval/keye_benchmark.py eval/instruction_following_corpus_100.jsonl api/keye_chat.py services/orchestrator/prompts/keye_v3.md` exited 0: the collector, replay, benchmark support, frozen corpus, verified runtime entry point and pinned prompt are byte-identical between these two commits. The API server itself changed in #140 (47 insertions and 14 deletions); this distinction is intentional.
 
 ## Execution and identity
 
