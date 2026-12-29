@@ -18,7 +18,7 @@ ollama pull qwen3-vl:2b-instruct-q4_K_M
 KEYE_VISION_ENABLED=1 KEYE_VISION_PROFILE=qwen3vl python3 -m api.keye_chat
 ```
 
-The [official Ollama model](https://ollama.com/library/qwen3-vl:2b-instruct-q4_K_M) is Apache-2.0, 1.9 GB, pinned to the [registry manifest](https://registry.ollama.ai/v2/library/qwen3-vl/manifests/2b-instruct-q4_K_M) SHA-256 `afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e`. There is no automatic fallback, tag override, or download in the runtime. Unknown enabled profiles fail at startup. Two actual synthetic color observations on an Intel Mac passed through KEYE with the Qwen3-VL profile: see the [compatibility report](../../reports/runtime/keye-qwen3vl-compatibility.md). This is not a quality or performance benchmark. Only a VLM consumes its own projected multimodal tokens; the text-only KEYE weights and token embeddings are not modified or extended. This route accepts a single image per request, not video files, multiple frames, or temporal embeddings.
+The [official Ollama model](https://ollama.com/library/qwen3-vl:2b-instruct-q4_K_M) is Apache-2.0, 1.9 GB, pinned to the [registry manifest](https://registry.ollama.ai/v2/library/qwen3-vl/manifests/2b-instruct-q4_K_M) SHA-256 `afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e`. There is no automatic fallback, tag override, or download in the runtime. Unknown enabled profiles fail at startup. Two actual synthetic color observations on an Intel Mac passed through KEYE with the Qwen3-VL profile: see the [compatibility report](../../reports/runtime/keye-qwen3vl-compatibility.md). This is not a quality or performance benchmark. Only a VLM consumes its own projected multimodal tokens; the text-only KEYE weights and token embeddings are not modified or extended. The image route accepts a single image per request. The separate ordered-frame API below is not native video ingestion or temporal embeddings.
 
 Open the existing local KEYE web UI and use **Describe image**. Choose a non-interlaced RGB/RGBA 8-bit PNG up to 2 MiB and 1024×1024 pixels; JPEG, SVG, URLs, animation, palettes, private metadata and unsupported image types are rejected or stripped before inference. Color-profile metadata is stripped; this path is not suitable for calibrated color measurement. Images with unusual encodings should be exported to a standard RGB PNG offline. Image questions are limited to 500 plain-text characters. Disable the feature by omitting the opt-in environment variable at launch.
 
@@ -50,3 +50,18 @@ Report actual output and whether both colors were observed; retain `verified: fa
 ## Known live inference blocker
 
 A local synthetic color smoke on 2026-12-29 returned an empty observation from the pinned provider, even with successful HTTP transport and a normal stop. KEYE correctly rejects it with HTTP 503 rather than reporting a visual finding. Removing the reserved prompt delimiter and testing the native generation route did not resolve the empty output. This Moondream profile remains opt-in and blocked for functional use; see the [live reproduction report](../../reports/runtime/keye-vision-empty-observation.md).
+
+
+## Experimental ordered-frame observations
+
+A third explicit opt-in enables the two-frame endpoint only with the reviewed Qwen3-VL profile:
+
+```sh
+KEYE_VISION_ENABLED=1 KEYE_VISION_PROFILE=qwen3vl KEYE_VISION_FRAMES_ENABLED=1 python3 -m api.keye_chat
+```
+
+Send a local same-origin JSON `POST /v1/vision/frames` with exactly `{"frames": ["<base64 PNG 1>", "<base64 PNG 2>"], "question": "Describe the first frame and second frame in order."}`. Both entries must be non-interlaced 8-bit RGB/RGBA PNGs, each at most 512 KiB and 256×256 pixels. The aggregate encoded JSON body limit is 1,406,296 bytes; the existing 10-second absolute body deadline applies before model inference. The server strips metadata and forwards the canonical images in the original array order in one request to the pinned VLM. The new path uses a fixed 3072-token provider context and 120-second socket timeout, with the same single-image generation cap of 128 tokens; larger token demands fail closed. The single-image route keeps its 2048 context and 90-second timeout. Frames, images and text share the existing model admission slot and request rate limit.
+
+The response contains plain-text `observation`, exact model tag, ordered `frames` metadata with 1-based indices and dimensions, `verified: false`, and an explicit limitation that still frames do not establish timing or events between them. It uses `Cache-Control: no-store`, is not added to chat history, and does not accept file paths, timestamps, URLs, raw video, or tools. No automatic decoding or video selection UI is supplied; extract and inspect two PNGs offline before submitting. Revoke this additional opt-in to return HTTP 404 without changing single-image or text behavior.
+
+The real endpoint successfully identified the left/right colors in two synthetic still images (one request). See the [ordered-frame report](../../reports/runtime/keye-ordered-frame-observations.md). This is a narrow compatibility check, not video accuracy, temporal reasoning, forgery detection, or production readiness.
