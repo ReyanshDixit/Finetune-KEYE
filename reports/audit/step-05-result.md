@@ -20,3 +20,20 @@ snapshot and individual semantic review remain missing. The full
 workflow failed at the real-model/judge prerequisites; the local
 judge control pilot scored 50% and was rejected. No human ratings
 or live KEYE adapter evaluation were established.
+
+Latest follow-up supersedes the earlier private snapshot blocker: exact
+private V3 reconstruction and check-data pass on the original Mac;
+the re-screened 2,500-row candidate index has private leakage verified.
+Authenticated portfolio dry-run passes. No actual training examples were
+admitted: individual review and representative category coverage remain
+incomplete. Public base diagnostic 26/100 is not KEYE evaluation.
+Human ratings 0/30; pinned judge controls did not establish reliability.
+Step 5 remains incomplete and unmerged. No thresholds or runtime defaults changed.
+
+Final local regression pass: unit discovery 393 tests (7 skipped), exit 0;
+eval discovery 98 tests, exit 0; dataset discovery initially failed an
+obsolete assertion expecting private verification to be false; updated
+it to assert the verified reference count and accounting, then 12/12
+passed, exit 0. Compileall, README dry-run, authenticated portfolio
+dry-run, shell syntax and git diff --check all exit 0. Production
+release gate exits 1 (NOT READY FOR PRODUCTION); thresholds unchanged.

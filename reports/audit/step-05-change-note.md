@@ -144,3 +144,11 @@ now contains 2,500 source-indexed human-written examples pending
 private leakage and semantic review; no training row was admitted.
 The explicitly dispatched full hosted evaluation failed and the
 original release gate remains blocked, so this PR is not ready to merge.
+
+Latest evidence: private V3 hashes and record counts verified, private
+preflight exit 0, 2,500 source-indexed candidates cross-checked against
+38,283 reference rows, authenticated full portfolio dry-run exit 0.
+See [follow-up report](step-05-followup.md). Outstanding blockers:
+2,000–5,000 individually reviewed training additions with the required
+category mix; reliable pinned live judge with 30 genuine human ratings;
+live KEYE evaluation. Step 5 is incomplete; do not merge.

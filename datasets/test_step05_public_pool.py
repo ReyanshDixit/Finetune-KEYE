@@ -19,7 +19,11 @@ class PublicPoolTests(unittest.TestCase):
         self.assertEqual(report["source_sha256"], SOURCE_SHA256)
         self.assertEqual(report["source_revision"], SOURCE_REVISION)
         self.assertEqual(report["admitted_train_records"], 0)
-        self.assertFalse(report["private_leakage_verified"])
+        self.assertTrue(report["private_leakage_verified"])
+        private = json.loads((root / "datasets/keye-conversations-v3/manifest.json").read_text())["private"]
+        self.assertEqual(report["available_reference_rows"], 6001 + sum(private[name]["records"] for name in ("train", "validation", "holdout")))
+        self.assertEqual(report["heuristically_eligible"], 5663)
+        self.assertEqual(sum(report["rejected"].values()) + report["heuristically_eligible"], report["rows_screened"])
         self.assertFalse(report["individual_semantic_review_verified"])
 
     def test_untrusted_source_bytes_rejected(self):

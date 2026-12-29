@@ -49,6 +49,7 @@ def main() -> int:
     parser.add_argument("--cases", type=int, default=30)
     parser.add_argument("--judge", choices=sorted(JUDGES), default="smollm2-360m")
     parser.add_argument("--responses", type=Path)
+    parser.add_argument("--structured", action="store_true")
     args = parser.parse_args()
     revision, expected_hash = JUDGES[args.judge]
     if not 1 <= args.cases <= 100 or sha(args.model) != expected_hash:
@@ -102,13 +103,27 @@ def main() -> int:
                         + json.dumps({"reference": case["expected"], "forbidden": case["forbidden"],
                                       "candidate": candidate}, ensure_ascii=False)
                     )
-                    response = api(opener, base + "/v1/chat/completions", key,
-                                   {"model": "pinned-local-judge", "messages": [{"role": "user", "content": content}],
-                                    "temperature": 0, "seed": 42, "max_tokens": 8, "stream": False})
+                    if args.structured:
+                        content += "\nReturn a JSON object with only a label field: PASS, FAIL, or ABSTAIN if uncertain."
+                    payload = {"model": "pinned-local-judge", "messages": [{"role": "user", "content": content}],
+                               "temperature": 0, "seed": 42, "max_tokens": 24 if args.structured else 8, "stream": False}
+                    if args.structured:
+                        payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "verdict", "strict": True,
+                            "schema": {"type": "object", "properties": {"label": {"type": "string", "enum": ["PASS", "FAIL", "ABSTAIN"]}},
+                                       "required": ["label"], "additionalProperties": False}}}
+                    response = api(opener, base + "/v1/chat/completions", key, payload)
+                    verdict = label(response)
+                    if args.structured:
+                        try:
+                            parsed = json.loads(response)
+                            verdict = label(parsed.get("label","")) if isinstance(parsed,dict) else "ABSTAIN"
+                        except (TypeError,ValueError,AttributeError):
+                            verdict = "ABSTAIN"
                     rows.append({"id": case["id"], "category": case["category"], "control_label": expected,
-                                 "candidate": candidate, "judge_output": response, "judge_label": label(response),
+                                 "candidate": candidate, "judge_output": response, "judge_label": verdict,
                                  "human_rating": None, "judge_model_revision": revision, "response_model_revision": response_revision if expected is None else None})
-                    print(case["id"], expected, label(response), flush=True)
+                    print(case["id"], expected, verdict, flush=True)
+                    args.output.with_suffix(".checkpoint.json").write_text(json.dumps(rows,ensure_ascii=False)+"\n")
         finally:
             process.terminate()
             try:
@@ -120,7 +135,7 @@ def main() -> int:
     summary = {"mode": "live-local-judge-with-controls-and-supplied-base-responses" if actual else "live-local-judge-on-synthetic-positive-and-negative-controls",
                "judge_model_revision": revision, "model_sha256": expected_hash,
                "runtime": "llama.cpp b13793 CPU", "temperature": 0, "seed": 42, "cases": len(selected),
-               "responses_scored": len(rows), "controls_scored": len(controls), "control_agreement": matching / len(controls),
+               "structured_decoding": args.structured, "responses_scored": len(rows), "controls_scored": len(controls), "control_agreement": matching / len(controls),
                "supplied_response_model_revision": response_revision,
                "abstentions": sum(row["judge_label"] == "ABSTAIN" for row in rows),
                "human_ratings": 0, "human_judge_agreement": None,

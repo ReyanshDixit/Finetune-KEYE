@@ -69,3 +69,14 @@ Run `python datasets/step05_public_pool.py --source /path/to/databricks-dolly-15
 The source must match the pinned hash. With the verified private V3
 directory, add `--private-directory /path/to/splits`; rerun the
 candidate index and review each admitted example before use.
+
+### Verified private screening
+
+The original Mac rebuilt the exact private V3 snapshot; all three split
+hashes and counts matched. The preflight exited zero. The supplemental
+index was regenerated against 38,283 reference rows (32,282 private);
+5,663 eligible and 2,500 selected, with 12 further exclusions versus
+the public-only run. No private content is published. Individual
+semantic review and full task mix are still required; no rows admitted.
+See the updated [pool report](../../reports/eval/step-05-public-pool.json)
+and [follow-up](../../reports/audit/step-05-followup.md).
