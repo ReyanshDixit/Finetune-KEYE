@@ -28,4 +28,6 @@ The return procedure requires genuine finalized reviewer judgments and a case-ma
 | Tracked XLSX/ODS and other workbook-extension scan | 0 |
 | `python3 src/release_gate.py` (report-only) | Exit 1; seven existing blockers; NOT READY FOR PRODUCTION |
 
+A focused test initially failed after adding an assertion because the mapping values method was not called. The assertion was corrected on the same branch and the final full suite was rerun successfully.
+
 The existing release gate, thresholds, runtime, training, code contracts, existing drafts and any previous evidence are unchanged. No scored human evidence was fabricated, no deployment or model promotion occurred, and no external transfer or paid service was used. Rollback is a single commit revert; the private original workbook is untouched.
