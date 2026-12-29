@@ -47,11 +47,11 @@ def train(epochs, variant):
     reference_sha = hashfile(ADAPTER / "adapter_model.safetensors", "sha256")
     if source["revision"] != REVISION or source["adapter_sha256"] != reference_sha:
         raise RuntimeError("SFT checkpoint integrity mismatch")
+    records = dataset(variant)
     tok, base = load_base()
     model = PeftModel.from_pretrained(base, str(ADAPTER), is_trainable=True, local_files_only=True)
     model.config.use_cache = False
     model.eval()  # Disable dropout for deterministic reference and policy scoring.
-    records = dataset(variant)
     encoded = [(r, encode(tok, r, "chosen"), encode(tok, r, "rejected")) for r in records]
     references = {}
     with torch.no_grad():

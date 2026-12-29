@@ -19,12 +19,22 @@ def heldout_prompts():
     root = ROOT / "data/multilingual"
     held = load_rows(root / "holdout.jsonl") + load_rows(root / "validation.jsonl")
     conversations = json.loads((root / "live-chat-regression.json").read_text())
-    return {normalize(row["user"]) for row in held} | {
+    prompts = {normalize(row["user"]) for row in held} | {
         normalize(turn["prompt"]) for case in conversations for turn in case["turns"]
     }
+    for directory in ("dpo", "dpo-v2"):
+        cases = json.loads((ROOT / "data" / directory / "dialogue-holdout.json").read_text())
+        prompts.update(normalize(turn["prompt"]) for case in cases for turn in case["turns"])
+    for split in ("regression", "generalization"):
+        cases = load_rows(ROOT / "eval" / "keye-v1" / (split + ".jsonl"))
+        prompts.update(normalize(turn) for case in cases for turn in case["turns"])
+    prompts.update(normalize(row["prompt"]) for row in load_rows(
+        ROOT / "eval" / "instruction_following_corpus_100.jsonl"))
+    return prompts
 
 def validate(rows, heldout):
     ids, prompts = set(), set()
+    split_text = {"train": set(), "validation": set()}
     for row in rows:
         if row["id"] in ids or row["split"] not in ("train", "validation"):
             raise ValueError("Duplicate ID or invalid split")
@@ -46,8 +56,14 @@ def validate(rows, heldout):
                 raise ValueError("Reserved control marker")
             if contains_sensitive(value):
                 raise ValueError("Sensitive preference text")
+            normalized = normalize(value)
+            if normalized in heldout:
+                raise ValueError("Held-out text in preference or history")
+            split_text[row["split"]].add(normalized)
         ids.add(row["id"])
         prompts.add(prompt)
+    if split_text["train"] & split_text["validation"]:
+        raise ValueError("Preference text crosses train/validation splits")
     if not all(any(r["split"] == split for r in rows) for split in ("train", "validation")):
         raise ValueError("Missing split")
     return rows
@@ -56,11 +72,7 @@ def dataset(variant="v1"):
     if variant not in ("v1","v2"):
         raise ValueError("Unknown experiment")
     path = PREFERENCES if variant == "v1" else ROOT/"data/dpo-v2/preferences.jsonl"
-    held = heldout_prompts()
-    for directory in ("dpo","dpo-v2"):
-        cases = json.loads((ROOT/"data"/directory/"dialogue-holdout.json").read_text())
-        held.update(normalize(t["prompt"]) for c in cases for t in c["turns"])
-    return validate(load_rows(path), held)
+    return validate(load_rows(path), heldout_prompts())
 
 def verify_dialogue_holdouts():
     """Scan frozen dialogue holdouts with the shared privacy and marker checks."""

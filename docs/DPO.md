@@ -1,12 +1,13 @@
 # Qwen3 preference optimization
 
+This historical CPU path uses the pinned Qwen/Qwen3-0.6B SFT parent (`c1899de289a04d12100db370d81485cdf75e47ca`), not the current Qwen3-4B KEYE runtime. Tightening data validation does not turn these two historic experiments into a 4B alignment run. Full 4B preference alignment requires its own compatible, authorized training setup, independently reviewed preferences and paired regression evaluation. It is not a promotion path.
+
 Pilot: 26 training and 4 validation contrasts authored by ChatGPT as a teacher.
 Pairs are synthetic preferences, not human annotation, not outputs sampled from
 an external teacher API, and not proof of quality. The dataset targets greetings,
 language switching, contextual follow-ups, factual corrections, uncertainty, safe
 password advice and response formatting. No private conversation corpus is sent
-to an external teacher. Existing held-out prompts are excluded by normalized
-exact comparison; this does not prove semantic independence.
+to an external teacher. Held-out prompts (including the frozen replay suites and the 100-case instruction-following proposal) are reserved by normalized exact comparison across the complete preference and dialogue history. Exact text reuse across train and validation is rejected across roles and chosen/rejected completions. The historical pairs stay unchanged and both variants must pass validation before model loading. These conservative checks do not prove semantic independence, certify human labels, or establish accuracy; holdout text must stay out of future training.
 
 The objective follows [Rafailov et al., 2023](https://arxiv.org/abs/2305.18290):
 negative log-sigmoid of the beta-scaled difference between policy and fixed
