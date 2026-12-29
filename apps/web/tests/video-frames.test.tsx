@@ -113,3 +113,19 @@ it('unmount aborts pending sampling, releases shared busy state, and never sends
   expect(observed?.aborted).toBe(true); expect(busy.mock.calls).toEqual([[true], [false]]);
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it('video observation requires a separate explicit attach action and does not submit chat', async () => {
+  const fetcher = vi.fn().mockResolvedValue(goodResponse); vi.stubGlobal('fetch', fetcher);
+  vi.mocked(sampleVideoFrames).mockResolvedValue(frames);
+  const attach = vi.fn();
+  render(<VideoFramesPanel onAttachObservation={attach} />);
+  fireEvent.click(screen.getByText('Describe video frames')); selectVideo();
+  fireEvent.click(screen.getByRole('button', { name: 'Sample two frames' }));
+  await screen.findByRole('img', { name: 'Sampled frame 1' });
+  fireEvent.click(screen.getByRole('button', { name: 'Analyze sampled frames' }));
+  await screen.findByRole('button', { name: 'Attach observation' });
+  expect(attach).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Attach observation' }));
+  expect(attach).toHaveBeenCalledExactlyOnceWith('<img src="https://example.invalid/"> first and second');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

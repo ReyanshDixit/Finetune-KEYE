@@ -1,9 +1,20 @@
 import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
+export type VisualObservation = { kind: 'unverified_visual_observation'; text: string; verified: false };
+export type ChatRetrieval = boolean | { visual_observation: VisualObservation };
+export function visualObservation(text: unknown): VisualObservation | null {
+  if (typeof text !== 'string' || !text.trim() || text.length > 2048
+      || new TextEncoder().encode(text).length > 2048 || /data\s*:\s*image|[A-Za-z0-9+/]{128,}={0,2}/i.test(text)
+      || Array.from(text).some(character => {
+        const code = character.codePointAt(0)!;
+        return (code >= 0xD800 && code <= 0xDFFF) || (code < 32 && !'\r\n\t'.includes(character));
+      })) return null;
+  return { kind: 'unverified_visual_observation', text, verified: false };
+}
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: boolean): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
@@ -15,6 +26,14 @@ const DEFAULT_IDLE_MS = 120_000;
 // Use a same-origin path; the development server proxies only this route to loopback.
 export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs = DEFAULT_IDLE_MS): ChatTransport {
   return { label, async *stream(messages, signal, retrieval) {
+    let retrievalPayload = retrieval;
+    if (typeof retrieval === 'object') {
+      const supplied = retrieval?.visual_observation;
+      const checked = visualObservation(supplied?.text);
+      if (endpoint !== '/v1/chat/stream' || !checked || supplied?.kind !== checked.kind || supplied.verified !== false)
+        throw new TransportError('Invalid local visual attachment.', false);
+      retrievalPayload = { visual_observation: checked };
+    }
     const controller = new AbortController();
     const abortFromUser = () => controller.abort(signal.reason);
     if (signal.aborted) abortFromUser();
@@ -34,7 +53,7 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         response = await fetch(endpoint, {
           method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
           headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-          body: JSON.stringify({ retrieval, messages: messages.map(({ role, content }) => ({ role, content })) }),
+          body: JSON.stringify({ retrieval: retrievalPayload, messages: messages.map(({ role, content }) => ({ role, content })) }),
         });
       } catch (error) {
         if (controller.signal.aborted) throw error;

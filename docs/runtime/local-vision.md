@@ -67,3 +67,10 @@ The response contains plain-text `observation`, exact model tag, ordered `frames
 The real endpoint successfully identified the left/right colors in two synthetic still images (one request). See the [ordered-frame report](../../reports/runtime/keye-ordered-frame-observations.md). This is a narrow compatibility check, not video accuracy, temporal reasoning, forgery detection, or production readiness.
 
 The [browser sampling report](../../reports/runtime/keye-browser-video-sampling.md) records the actual synthetic native-browser decode and mocked transport checks. Continuous video reasoning and audio analysis are not provided.
+
+
+## Explicit visual follow-up in chat
+
+When the runtime advertises both vision and the separately opted-in `visual_chat_enabled` capability (see [visual chat bridge](local-visual-chat.md)), an eligible local image or frame observation offers **Attach observation**. The button does not send a message. Only the next explicit new Send submits a bounded unverified text observation with the prompt; the web search selector is Off for this turn and the previous mode is restored afterwards. Remove attachment, changing sessions, Home, Edit, Retry, history clearing, capability loss or unmount clears the one-shot context. Raw pixels, file data, base64 and the attachment itself never enter persisted conversation history. The model's answer may mention its contents and follows normal chat history settings. No attachment is sent automatically or re-sent on retry.
+
+The browser accepts the same 2048 UTF-8-byte, plain-text, non-base64-like bounds as the validated backend. It sends only to the existing local same-origin chat route; the backend independently validates capability, local request and observation schema, and fails closed if unavailable. See [the web attachment report](../../reports/runtime/keye-visual-chat-web-attachment.md).
