@@ -1,0 +1,243 @@
+{
+  "commit_sha": "ae2c08fbf59772e9e14c21b258c977d97d04f44b",
+  "mode": "fake",
+  "command": "python3 scripts/benchmark_latency.py --mode fake",
+  "environment": [
+    "Darwin",
+    "x86_64",
+    "3.14.7"
+  ],
+  "live_metrics": "Blocked. This harness runs offline fixtures only.",
+  "interpretation": "I measured loopback overhead. Millisecond timings for real inference are plausible for cached fast paths and warm TTFT, not full generated answers.",
+  "thresholds": {
+    "source": "docs/PRODUCTION_READINESS.md#production-readiness-gates",
+    "general_min_requests": 100,
+    "general_cpu_tokens": 64,
+    "general_cpu_p95_ms": 5000,
+    "ttft_target_ms": null,
+    "gate_assessed": false
+  },
+  "workloads": [
+    {
+      "workload": "general",
+      "workers": 1,
+      "request_count": 200,
+      "ttft_ms": {
+        "p50": 2.514,
+        "p95": 2.9319
+      },
+      "total_ms": {
+        "p50": 1.2372,
+        "p95": 1.5422
+      },
+      "error_rate": 0.0,
+      "timeouts": 0,
+      "tokens_per_second": {
+        "stream": {
+          "p50": 1097.2861,
+          "p95": 1169.883
+        },
+        "completions": {
+          "p50": 2423.3984,
+          "p95": 2554.6482
+        }
+      },
+      "token_counts": {
+        "stream": {
+          "prompt": {
+            "p50": 156,
+            "p95": 158
+          },
+          "completion": {
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "completions": {
+          "prompt": {
+            "p50": 6,
+            "p95": 8
+          },
+          "completion": {
+            "p50": 3,
+            "p95": 3
+          }
+        }
+      },
+      "response_characters": {
+        "stream": {
+          "p50": 26,
+          "p95": 26
+        },
+        "completions": {
+          "p50": 26,
+          "p95": 26
+        }
+      },
+      "endpoints": {
+        "stream": {
+          "request_count": 100,
+          "successful": 100,
+          "error_rate": 0.0,
+          "timeouts": 0,
+          "errors": {}
+        },
+        "completions": {
+          "request_count": 100,
+          "successful": 100,
+          "error_rate": 0.0,
+          "timeouts": 0,
+          "errors": {}
+        }
+      }
+    },
+    {
+      "workload": "coding",
+      "workers": 1,
+      "request_count": 200,
+      "ttft_ms": {
+        "p50": 2.5634,
+        "p95": 2.9777
+      },
+      "total_ms": {
+        "p50": 1.295,
+        "p95": 1.5695
+      },
+      "error_rate": 0.0,
+      "timeouts": 0,
+      "tokens_per_second": {
+        "stream": {
+          "p50": 1077.6044,
+          "p95": 1124.9577
+        },
+        "completions": {
+          "p50": 2305.8671,
+          "p95": 2448.7877
+        }
+      },
+      "token_counts": {
+        "stream": {
+          "prompt": {
+            "p50": 159,
+            "p95": 159
+          },
+          "completion": {
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "completions": {
+          "prompt": {
+            "p50": 9,
+            "p95": 9
+          },
+          "completion": {
+            "p50": 3,
+            "p95": 3
+          }
+        }
+      },
+      "response_characters": {
+        "stream": {
+          "p50": 26,
+          "p95": 26
+        },
+        "completions": {
+          "p50": 26,
+          "p95": 26
+        }
+      },
+      "endpoints": {
+        "stream": {
+          "request_count": 100,
+          "successful": 100,
+          "error_rate": 0.0,
+          "timeouts": 0,
+          "errors": {}
+        },
+        "completions": {
+          "request_count": 100,
+          "successful": 100,
+          "error_rate": 0.0,
+          "timeouts": 0,
+          "errors": {}
+        }
+      }
+    },
+    {
+      "workload": "concurrent",
+      "workers": 4,
+      "request_count": 200,
+      "ttft_ms": {
+        "p50": 9.3106,
+        "p95": 11.4008
+      },
+      "total_ms": {
+        "p50": 5.1786,
+        "p95": 6.4614
+      },
+      "error_rate": 0.045,
+      "timeouts": 0,
+      "tokens_per_second": {
+        "stream": {
+          "p50": 285.3793,
+          "p95": 357.3461
+        },
+        "completions": {
+          "p50": 579.3017,
+          "p95": 808.0547
+        }
+      },
+      "token_counts": {
+        "stream": {
+          "prompt": {
+            "p50": 158,
+            "p95": 159
+          },
+          "completion": {
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "completions": {
+          "prompt": {
+            "p50": 8,
+            "p95": 9
+          },
+          "completion": {
+            "p50": 3,
+            "p95": 3
+          }
+        }
+      },
+      "response_characters": {
+        "stream": {
+          "p50": 26,
+          "p95": 26
+        },
+        "completions": {
+          "p50": 26,
+          "p95": 26
+        }
+      },
+      "endpoints": {
+        "stream": {
+          "request_count": 100,
+          "successful": 100,
+          "error_rate": 0.0,
+          "timeouts": 0,
+          "errors": {}
+        },
+        "completions": {
+          "request_count": 100,
+          "successful": 91,
+          "error_rate": 0.09,
+          "timeouts": 0,
+          "errors": {
+            "503": 9
+          }
+        }
+      }
+    }
+  ]
+}
