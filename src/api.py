@@ -8,6 +8,7 @@ import threading
 import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from output_format import InvalidResponseFormat, format_content, normalize_response_format
 from privacy import PRIVACY_REFUSAL, findings, privacy_request
 from prompt_guard import REFUSAL, reserved_markers, suspicious_request
 from prompt_system import CONTROL, MAX_HISTORY_TURNS, validate_history, validate_text, tokenize_runtime, decode_generated
@@ -26,7 +27,7 @@ class Generation:
     content: str
     finish_reason: str
 
-def validate_generation(result):
+def validate_generation(result, *, output="markdown"):
     if isinstance(result,str): result=Generation(result,"stop")
     if not isinstance(result,Generation) or result.finish_reason not in ("stop","length"):
         raise ValueError("Invalid generation metadata")
@@ -40,7 +41,7 @@ def validate_generation(result):
     try: content.encode("utf-8")
     except UnicodeError as exc: raise ValueError("Invalid generation Unicode") from exc
     fence=chr(96)*3
-    if sum(line.lstrip().startswith(fence) for line in content.splitlines())%2:
+    if output == "markdown" and sum(line.lstrip().startswith(fence) for line in content.splitlines())%2:
         raise ValueError("Incomplete code fence")
     return result
 
@@ -63,8 +64,9 @@ def validate_payload(raw):
         body=json.loads(raw.decode("utf-8"),object_pairs_hook=unique_pairs,parse_constant=reject_constant)
     except (UnicodeError,ValueError,RecursionError) as exc:
         raise BadInput("invalid JSON") from exc
-    if not isinstance(body,dict) or set(body)-{"model","messages","max_tokens","stream","use_search"}:
+    if not isinstance(body,dict) or set(body)-{"model","messages","max_tokens","stream","use_search","response_format"}:
         raise BadInput("invalid fields")
+    output = normalize_response_format(body.get("response_format", "markdown"))
     if "use_search" in body and type(body["use_search"]) is not bool:
         raise BadInput("invalid fields")
     if body.get("model",MODEL)!=MODEL or body.get("stream",False) is not False:
@@ -83,7 +85,7 @@ def validate_payload(raw):
     maximum=body.get("max_tokens",64)
     if type(maximum) is not int or not 1<=maximum<=MAX_TOKENS:
         raise BadInput("max_tokens must be 1-128")
-    return prompt,maximum,history,body.get("use_search",False)
+    return prompt,maximum,history,body.get("use_search",False),output
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads=True
@@ -192,17 +194,20 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_search(raw)
             return
         try:
-            prompt,maximum,history,use_search=validate_payload(raw)
+            prompt,maximum,history,use_search,output=validate_payload(raw)
+        except InvalidResponseFormat:
+            self.reply(400,{"error":"invalid_response_format"})
+            return
         except BadInput:
             self.reply(400,{"error":"invalid_request"})
             return
         if privacy_request(prompt) or any(privacy_request(m["content"]) for m in history if m["role"]=="user"):
             self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
-                            "choices":[{"index":0,"message":{"role":"assistant","content":PRIVACY_REFUSAL},"finish_reason":"stop"}]})
+                            "choices":[{"index":0,"message":{"role":"assistant","content":format_content(PRIVACY_REFUSAL,output)},"finish_reason":"stop"}]})
             return
         if suspicious_request(prompt) or any(suspicious_request(m["content"]) for m in history if m["role"]=="user"):
             self.reply(200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
-                            "choices":[{"index":0,"message":{"role":"assistant","content":REFUSAL},"finish_reason":"stop"}]})
+                            "choices":[{"index":0,"message":{"role":"assistant","content":format_content(REFUSAL,output)},"finish_reason":"stop"}]})
             return
         if use_search:
             if self.server.searcher is None:
@@ -223,9 +228,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             # Preserve the legacy two-argument generator contract for single-turn requests.
             generated = self.server.generator(prompt,maximum,history) if history else self.server.generator(prompt,maximum)
-            result=validate_generation(generated)
+            result=validate_generation(generated,output=output)
+            content=format_content(result.content,output)
+            if not content.strip():
+                raise ValueError("Empty formatted output")
             status,payload=200,{"id":"chatcmpl-"+uuid.uuid4().hex,"object":"chat.completion","model":MODEL,
-                                "choices":[{"index":0,"message":{"role":"assistant","content":result.content},"finish_reason":result.finish_reason}]}
+                                "choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":result.finish_reason}]}
         except BadInput:
             status,payload=400,{"error":"invalid_request"}
         except Exception:

@@ -25,14 +25,16 @@ from orchestrator.models import (
 from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.runtime import Runtime
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
-from orchestrator.sse import error_event
+from orchestrator.sse import delta_event, error_event
+from orchestrator.stream import iter_text_chunks
+from src.output_format import InvalidResponseFormat, markdown_to_text, normalize_response_format
 from context.builder import ContextBudgetExceeded, ContextBuilder
 from context.budget import BudgetError
 from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY_BYTES = 32 * 1024
 ALLOWED_FIELDS = frozenset(
-    {"messages", "model", "adapter", "max_output_tokens", "retrieval"}
+    {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format"}
 )
 FIXTURE_ROOT = ROOT / "services" / "orchestrator" / "fixtures"
 CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
@@ -226,6 +228,12 @@ class RuntimeAPI:
         request_id = uuid.uuid4().hex
         message_id = uuid.uuid4().hex
         try:
+            try:
+                output = normalize_response_format(payload.get("response_format", "markdown"))
+            except InvalidResponseFormat as exc:
+                raise RequestError("invalid_response_format", "Expected markdown or text") from exc
+            if output == "html":
+                raise RequestError("unsupported_response_format", "HTML cannot be streamed")
             request = validate_chat_request(payload)
         except RequestError as exc:
             self.runtime.note_request(error=True)
@@ -233,7 +241,18 @@ class RuntimeAPI:
             return
         failed = False
         try:
+            pending = []
             for frame in self.runtime.stream_sse(request, request_id, message_id):
+                if output == "text":
+                    if frame.startswith("event: message.delta\n"):
+                        pending.append(json.loads(frame.split("data: ", 1)[1])["delta"])
+                        continue
+                    if frame.startswith("event: message.usage\n"):
+                        text = markdown_to_text("".join(pending))
+                        if not text.strip():
+                            raise RequestError("empty_response", "Empty formatted output")
+                        for piece in iter_text_chunks(text):
+                            yield delta_event(message_id, piece)
                 if isinstance(frame, str) and frame.startswith("event: error"):
                     failed = True
                 yield frame
