@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
 import { runtimeTransport, TransportError, type ChatMessage, type ChatTransport } from './transport';
 import { VisionPanel } from './VisionPanel';
+import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
 
 type Tool = 'retrieval' | 'web_search' | 'web_fetch';
@@ -58,6 +59,9 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const [connection, setConnection] = useState(transport === runtimeTransport ? 'Checking runtime' : transport.label);
   const [visionEnabled, setVisionEnabled] = useState(false);
   const [visionBusy, setVisionBusy] = useState(false);
+  const [framesEnabled, setFramesEnabled] = useState(false);
+  const [framesBusy, setFramesBusy] = useState(false);
+  const visualBusy = visionBusy || framesBusy;
   const settings = useRef<HTMLDetailsElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -68,13 +72,14 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       try {
         const response = await fetch('/healthz', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
         if (!response.ok) throw Error();
-        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean };
+        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean };
         if (status.status !== 'ok') throw Error();
         setVisionEnabled(status.vision_enabled === true);
+        setFramesEnabled(status.vision_enabled === true && status.vision_frames_enabled === true);
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
-      } catch { if (!controller.signal.aborted) { setConnection('Runtime unavailable'); setVisionEnabled(false); } }
+      } catch { if (!controller.signal.aborted) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); } }
     };
     void check();
     window.addEventListener('focus', check);
@@ -173,7 +178,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   useEffect(() => () => run.current?.abort(), []);
 
   async function start(prompt: string, kind: 'send' | 'retry' | 'edit') {
-    if (!prompt.trim() || run.current || visionBusy) return;
+    if (!prompt.trim() || run.current || visualBusy) return;
     // Warm the formatter while generating; saved completed messages also request it on restore.
     warmFormatter();
     const conversation = active; const assistantId = kind === 'send' ? uid() : lastAssistant?.id ?? uid();
@@ -299,9 +304,9 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
         {!messages.length ? <div className="empty"><h2>How can I help?</h2><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
       </div>
-      <section className="compose-area" aria-label="Message composer">{visionEnabled && <VisionPanel disabled={busy} onBusy={setVisionBusy} />}<div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || visionBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
+      <section className="compose-area" aria-label="Message composer">{visionEnabled && <VisionPanel disabled={busy || framesBusy} onBusy={setVisionBusy} />}{framesEnabled && <VideoFramesPanel disabled={busy || visionBusy} onBusy={setFramesBusy} />}<div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || visualBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
-        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title={connection}>KEYE V1</span><div className="composer-actions"><select className="web-mode" disabled={busyHere} aria-label="Web search" title="Auto searches current questions. Web sends this question to the configured provider. Off keeps it local." value={web} onChange={e => setWeb(e.target.value as typeof web)}><option value="auto">Auto</option><option value="on">Web</option><option value="off">Off</option></select>{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || visionBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
+        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title={connection}>KEYE V1</span><div className="composer-actions"><select className="web-mode" disabled={busyHere} aria-label="Web search" title="Auto searches current questions. Web sends this question to the configured provider. Off keeps it local." value={web} onChange={e => setWeb(e.target.value as typeof web)}><option value="auto">Auto</option><option value="on">Web</option><option value="off">Off</option></select>{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || visualBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
 
       </section>
     </main></div>;
