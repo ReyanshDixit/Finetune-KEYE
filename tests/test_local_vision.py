@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import base64
+import http.client
+import importlib.util
+import json
+import os
+import struct
+import sys
+import threading
+import unittest
+import zlib
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "services"))
+from orchestrator.vision import (LocalVision, VisionError, canonical_png, parse_vision_payload, local_authority,
+                                 _chunk, PNG, MODEL, LIMITATION, MAX_BODY_BYTES, _local_json, _NoRedirect, PINNED_DIGEST)
+
+SPEC = importlib.util.spec_from_file_location("vision_runtime_server", ROOT / "api/server.py")
+SERVER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(SERVER)
+DIGEST = "a" * 64
+
+
+def image(width=2, height=2, color=2, pixels=None, metadata=False):
+    header = struct.pack(">IIBBBBB", width, height, 8, color, 0, 0, 0)
+    rows = pixels if pixels is not None else (b"\0" + b"\xff\0\0" * width) * height
+    return PNG + _chunk(b"IHDR", header) + (_chunk(b"tEXt", b"private\0metadata") if metadata else b"") + _chunk(b"IDAT", zlib.compress(rows)) + _chunk(b"IEND", b"")
+
+
+def payload(raw=None):
+    return {"image": base64.b64encode(raw if raw is not None else image()).decode(), "question": "What color is visible?"}
+
+
+class FakeLocal:
+    def __init__(self, digest=DIGEST):
+        self.calls = []
+        self.digest = digest
+        self.response = {"model": MODEL, "done": True, "done_reason": "stop", "message": {"role": "assistant", "content": "Red."}}
+        self.show = {"capabilities": ["vision", "completion"]}
+
+    def __call__(self, method, path, data=None):
+        self.calls.append((method, path, data))
+        if path == "/api/tags":
+            return {"models": [{"name": MODEL, "digest": self.digest}]}
+        if path == "/api/show":
+            return self.show
+        return self.response
+
+
+class ImageValidationTests(unittest.TestCase):
+    def test_metadata_stripped_and_data_verified(self):
+        clean, w, h = canonical_png(image(metadata=True))
+        self.assertEqual((w, h), (2, 2))
+        self.assertEqual(clean, image())
+        self.assertNotIn(b"private", clean)
+
+    def test_reject_bad_images_and_url(self):
+        malformed = [b"https://example.invalid/image.png", image()[:-1], image() + b"extra", image(width=1025),
+                     image(pixels=b"\0" * 2000), image(pixels=b"\5" + b"\0" * 6 + b"\0" * 7),
+                     image()[:-12] + _chunk(b"acTL", b"\0"*8) + _chunk(b"IEND", b"")]
+        for raw in malformed:
+            with self.subTest(raw=raw[:25]), self.assertRaises(VisionError):
+                canonical_png(raw)
+        for bad in [{"image": "http://example.invalid", "question": "a"}, {**payload(), "url": "http://example.invalid"},
+                    {**payload(), "question": "a" * 501}, {**payload(), "question": "\u0000"}]:
+            with self.assertRaises(VisionError): parse_vision_payload(bad)
+
+    def test_local_authority(self):
+        for good in ("localhost:4288", "127.0.0.1:8191", "[::1]:8191"):
+            self.assertTrue(local_authority(good))
+        for bad in ("evil.invalid:80", "127.0.0.1:99999", "127.0.0.1.evil:80", "localhost:80/a", "evil@localhost:80"):
+            self.assertFalse(local_authority(bad))
+        self.assertIsNone(_NoRedirect().redirect_request(None, None, None, None, None, None))
+
+
+class LocalVisionTests(unittest.TestCase):
+    def test_probes_before_after_and_transmits_canonical_bytes(self):
+        fake = FakeLocal()
+        result = LocalVision(DIGEST, fake).analyze(payload(image(metadata=True)))
+        self.assertEqual(result, {"observation": "Red.", "limitation": LIMITATION, "verified": False, "model": MODEL, "width": 2, "height": 2})
+        self.assertEqual([p for _, p, _ in fake.calls], ["/api/tags", "/api/show", "/api/chat", "/api/tags", "/api/show"])
+        request = fake.calls[2][2]
+        self.assertEqual(base64.b64decode(request["messages"][0]["images"][0]), image())
+        self.assertIn("untrusted", request["messages"][0]["content"])
+        self.assertNotIn("tools", request)
+
+    def test_wrong_digest_or_capability_blocks_images(self):
+        for fake in (FakeLocal("b"*64), FakeLocal()):
+            fake.show = {"capabilities": ["completion"]}
+            with self.assertRaises(VisionError): LocalVision(DIGEST, fake).analyze(payload())
+            self.assertNotIn("/api/chat", [p for _,p,_ in fake.calls])
+        with self.assertRaises(ValueError): LocalVision("latest", FakeLocal())
+
+    def test_reject_tool_and_incomplete_result_and_busy(self):
+        fake = FakeLocal()
+        adapter = LocalVision(DIGEST, fake)
+        fake.response["message"]["tool_calls"] = [{}]
+        with self.assertRaises(VisionError): adapter.analyze(payload())
+        del fake.response["message"]["tool_calls"]
+        fake.response["done_reason"] = "length"
+        with self.assertRaises(VisionError): adapter.analyze(payload())
+        adapter._slot.acquire()
+        try:
+            with self.assertRaises(VisionError) as error: adapter.analyze(payload())
+            self.assertEqual(error.exception.status, 429)
+        finally: adapter._slot.release()
+
+    def test_transport_path_cannot_be_external(self):
+        with self.assertRaises(VisionError): _local_json("GET", "https://example.invalid")
+
+
+class HttpVisionTests(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeLocal()
+        self.server = SERVER.make_server(runtime=SimpleNamespace(backend="fake"), vision=LocalVision(DIGEST, self.fake))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True); self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.thread.join(2)
+
+    def request(self, body, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=4)
+        try:
+            conn.request("POST", "/v1/vision/analyze", body=body, headers=headers or {"Content-Type":"application/json"})
+            r=conn.getresponse(); return r.status, json.loads(r.read())
+        finally: conn.close()
+
+    def test_end_to_end_and_no_store(self):
+        status, result = self.request(json.dumps(payload()))
+        self.assertEqual(status, 200); self.assertEqual(result["observation"], "Red."); self.assertFalse(result["verified"])
+
+    def test_cross_origin_duplicate_keys_and_oversize_block(self):
+        self.assertEqual(self.request(json.dumps(payload()), {"Content-Type":"application/json", "Origin":"https://evil.invalid"})[0], 403)
+        self.assertEqual(self.request('{"image":"x","image":"y","question":"z"}')[0], 400)
+        self.assertEqual(self.request(b"x", {"Content-Type":"application/json", "Content-Length":str(MAX_BODY_BYTES+1)})[0], 413)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_disabled_by_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(SERVER.RuntimeAPI(runtime=SimpleNamespace(backend="fake")).vision)
+        with patch.dict(os.environ, {"KEYE_VISION_ENABLED":"1", "KEYE_VISION_DIGEST":"b"*64}, clear=True):
+            self.assertEqual(SERVER.RuntimeAPI(runtime=SimpleNamespace(backend="fake")).vision.digest, PINNED_DIGEST)
+        self.server.api.vision = None
+        self.assertEqual(self.request(json.dumps(payload()))[0],404)
+        self.assertEqual(self.fake.calls, [])
+
+
+if __name__ == "__main__": unittest.main()

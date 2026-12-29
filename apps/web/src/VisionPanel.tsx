@@ -1,0 +1,69 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const LIMITATION = 'Unverified visual observation. Image content alone cannot establish authenticity, identity, origin, or factual truth.';
+
+function encode(file: File, signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    const stop = () => reader.abort();
+    const clean = () => signal.removeEventListener('abort', stop);
+    reader.onload = () => {
+      clean();
+      const result = reader.result;
+      if (signal.aborted || typeof result !== 'string' || !result.startsWith('data:image/png;base64,')) reject(new Error('Could not read PNG'));
+      else resolve(result.slice('data:image/png;base64,'.length));
+    };
+    reader.onerror = reader.onabort = () => { clean(); reject(new Error('Could not read PNG')); };
+    if (signal.aborted) { reject(new Error('Request cancelled')); return; }
+    signal.addEventListener('abort', stop, { once: true });
+    reader.readAsDataURL(file);
+  });
+}
+
+export function VisionPanel({ disabled = false, onBusy }: { disabled?: boolean; onBusy?: (busy: boolean) => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [question, setQuestion] = useState('What is visible in this image?');
+  const [answer, setAnswer] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const run = useRef<AbortController | null>(null);
+  useEffect(() => () => run.current?.abort(), []);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!file || !question.trim() || run.current || disabled) return;
+    if (file.type !== 'image/png' || file.size < 1 || file.size > MAX_IMAGE_BYTES) { setError('Choose a PNG no larger than 2 MiB.'); return; }
+    const controller = new AbortController(); run.current = controller;
+    setError(''); setAnswer(''); setBusy(true); onBusy?.(true);
+    const timer = setTimeout(() => controller.abort(), 110_000);
+    try {
+      const image = await encode(file, controller.signal);
+      const response = await fetch('/v1/vision/analyze', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit',
+        body: JSON.stringify({ image, question }), signal: controller.signal,
+      });
+      const payload: unknown = await response.json();
+      if (typeof payload !== 'object' || payload === null) throw new Error('Invalid local vision response');
+      const data = payload as Record<string, unknown>;
+      if (!response.ok) throw new Error('Local vision unavailable or image rejected. Check PNG size/type and local model setup.');
+      if (data.verified !== false || typeof data.observation !== 'string' || !data.observation.trim() || data.observation.length > 8192) throw new Error('Invalid local vision response');
+      if (!controller.signal.aborted) setAnswer(data.observation);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Local vision failed');
+      else setError('Stopped or timed out. Local inference may finish separately.');
+    } finally {
+      clearTimeout(timer);
+      if (run.current === controller) { run.current = null; setBusy(false); onBusy?.(false); setFile(null); if (input.current) input.current.value = ''; }
+    }
+  }
+  return <details className="vision-panel"><summary>Describe image</summary>
+    <form onSubmit={submit} aria-label="Local image observation">
+      <label>PNG image (≤2 MiB, ≤1024×1024)<input ref={input} type="file" accept="image/png" disabled={busy || disabled} onChange={e => { setFile(e.target.files?.[0] ?? null); setError(''); setAnswer(''); }} /></label>
+      <label>Question<input value={question} maxLength={500} disabled={busy || disabled} onChange={e => setQuestion(e.target.value)} /></label>
+      <div className="vision-actions"><button type="submit" disabled={!file || !question.trim() || busy || disabled}>Analyze image</button>{busy && <button type="button" onClick={() => run.current?.abort()}>Stop</button>}</div>
+      <p className="vision-note">{LIMITATION} Image sent only to the configured local model. This tool does not save the image or add it to chat history.</p>
+      {busy && <p role="status">Local model analyzing image…</p>}{error && <p role="alert">{error}</p>}{answer && <div aria-live="polite"><h3>Local observation</h3><p className="vision-result">{answer}</p></div>}
+    </form>
+  </details>;
+}
