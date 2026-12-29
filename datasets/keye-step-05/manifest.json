@@ -1,0 +1,12 @@
+{
+  "holdout": {
+    "records": 20,
+    "sha256": "e208c59d60c20b54b5851e5492b4a18cf84b05daab5354b9d024ade324fc76f2"
+  },
+  "frozen_before_quarantine": true,
+  "quarantine": {
+    "records": 32,
+    "sha256": "18ac95f5ad741df8b3946f3e6c04b9c5296c6510fccf57b7ac1e9503bc8a9449"
+  },
+  "status": "quarantine-only; no active training data change"
+}

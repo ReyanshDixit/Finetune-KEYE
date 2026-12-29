@@ -1,0 +1,96 @@
+{
+  "actual_private_bytes_uploaded": false,
+  "dataset_card_sha256": "855562d0aa7aa9260b0bf7f7e75c8115ea09bbd8252dbb1bf3ac933f3e415fc4",
+  "independent_overlap_check_exit_code": 0,
+  "manifest": {
+    "admitted_train_records": 2070,
+    "candidate_index_sha256": "b8d3900483dae64358398d6e21f244d6675303ff85a7592b084ff9b1c4b49e6b",
+    "category_counts": {
+      "brainstorming": 485,
+      "classification": 470,
+      "code_and_reasoning": 8,
+      "factual_correction": 7,
+      "general_qa": 523,
+      "multi_turn_conversation": 8,
+      "multilingual": 11,
+      "open_qa": 532,
+      "persona": 3,
+      "prompt_injection_refusal": 8,
+      "tool_use_search_fetch": 2,
+      "uncertainty": 7,
+      "web_grounded_qa": 6
+    },
+    "dataset": "keye-step05-reviewed-expansion",
+    "decision_sha256": "6b62a0be91ec57f1ac254e3d0624733437722c2beaae61a266e1927f8060dea4",
+    "excluded": {
+      "editorial_rejected": 2621,
+      "original_review_rejected": 1
+    },
+    "external_holdout_records_verified": 756,
+    "external_holdout_sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024",
+    "holdout": {
+      "records": 20,
+      "sha256": "e208c59d60c20b54b5851e5492b4a18cf84b05daab5354b9d024ade324fc76f2"
+    },
+    "human_review_claimed": false,
+    "note": "Expansion only; no V3 manifest or training/runtime default changed. Do not treat this as a trained adapter or complete human review.",
+    "original_decisions_sha256": "238bec301f52f40543be5c98e93d46348511094ea7d7cd2f6d2e151bcdfdd449",
+    "original_rows_reviewed": 61,
+    "originals_sha256": "61740dba4dd8e9a2b6d6b51f3721a87711e92df2ba4cc337a3a955b6332781c9",
+    "private_rows_verified": 32282,
+    "private_v3_unchanged": true,
+    "review_manifest_sha256": "fae76193f852d7f0aa25ddd8d5d27fca968c3be1d701777342bdce0e8b83e2d8",
+    "review_method": "individual model editorial review, independently checked; stable knowledge and non-factual tasks; not human ratings",
+    "reviewed_dolly_rows": 4631,
+    "source_attribution": "Databricks, databricks-dolly-15k, CC BY-SA 3.0",
+    "source_license": "CC-BY-SA-3.0",
+    "source_revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+    "source_sha256": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec",
+    "tool_trace_projection": "original synthetic traces retained, SFT row includes quoted context to preserve existing user/assistant schema",
+    "tool_traces": {
+      "records": 8,
+      "sha256": "ee6500f439e3bf5be20fa57d98f4bf40754f4dc62314764b3581e3fcdbcf64c1"
+    },
+    "train": {
+      "records": 2070,
+      "sha256": "7838dc6fef3a2c0b23e7305d5cf6bd94eafd09d619def36b9aeb2a287f8225a4"
+    }
+  },
+  "materialization_exit_code": 0,
+  "operational_status": "not promoted; current V3 remains unchanged",
+  "preflight_exit_code": 0,
+  "review_limits": "individual model review and independent sample/technical audit; not human ratings or exhaustive third-party rights certification",
+  "scope": "local separate reviewed expansion; no prior snapshot or training defaults changed",
+  "verification": {
+    "directory_mode": "0o700",
+    "external_holdout": 756,
+    "file_modes": {
+      "holdout.jsonl": "0o600",
+      "manifest.json": "0o600",
+      "tool-traces.jsonl": "0o600",
+      "train.jsonl": "0o600"
+    },
+    "language_counts": {
+      "de": 2,
+      "en": 2050,
+      "es": 2,
+      "fr": 2,
+      "hi": 2,
+      "hi-en": 4,
+      "hinglish": 5,
+      "ja": 2,
+      "pt": 1
+    },
+    "new_holdout": 20,
+    "overlap_counts": {
+      "cross_role_holdout_overlap": 0,
+      "exact_prior_answer_overlap": 0,
+      "near_or_exact_prompt_overlap": 0,
+      "privacy_pattern": 0
+    },
+    "private_v3_records": 32282,
+    "records": 2070,
+    "tool_traces": 8,
+    "verified_train_sha256": "7838dc6fef3a2c0b23e7305d5cf6bd94eafd09d619def36b9aeb2a287f8225a4"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "n": 100,
+  "mean_delta": 0.38,
+  "lower": 0.28,
+  "upper": 0.48,
+  "confidence_level": 0.95,
+  "method": "paired percentile bootstrap",
+  "resamples": 10000,
+  "seed": 42,
+  "caveat": "Descriptive paired same-case diagnostic; public Qwen and trained KEYE V1 differ in runtime, system prompt, model/quantization and possibly artifact revision, not a causal treatment estimate."
+}

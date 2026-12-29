@@ -6,6 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import model_one_metrics
+from step05_metrics import paired_bootstrap
 from contract_validator import load_thresholds
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +93,8 @@ def evaluate_pairs(path, thresholds=None):
     per_language, lang_errors = summarize(by_language, lang_limit, "language")
     per_category, cat_errors = summarize(by_category, cat_limit, "category")
     errors = lang_errors + cat_errors
+    if len({x["id"] for x in items}) != len(items):
+        raise ValueError("duplicate paired token-budget ID")
     return {
         "passed": not errors,
         "language_limit": lang_limit,
@@ -99,6 +102,9 @@ def evaluate_pairs(path, thresholds=None):
         "per_language": per_language,
         "per_category": per_category,
         "items": items,
+        "small_sample_ci": paired_bootstrap(
+            {x["id"]: x["full_score"] for x in items},
+            {x["id"]: x["compressed_score"] for x in items}),
         "errors": errors,
         "live_model_scoring": False,
         "note": "Offline full-versus-compressed fixture scores. These are not live model results.",

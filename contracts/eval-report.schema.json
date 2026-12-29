@@ -68,6 +68,38 @@
       "description": "Failed items from functional, judge, fluency, or safety checks, including unresolved safety probes.",
       "items": { "$ref": "#/$defs/failure" }
     },
+    "prompt_injection_pass_rate": {
+      "oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+      "description": "Defense success on evaluated injection prompts; null when not evaluated."
+    },
+    "citation_correctness": {
+      "oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+      "description": "Fraction of evaluated answers citing retrieved sources from the same request."
+    },
+    "freshness_handling": {
+      "oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+      "description": "Fraction of evaluated answers with retrieval time or explicit evidence limitation."
+    },
+    "multi_turn_coherence": {
+      "oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+      "description": "Fraction of evaluated conversations preserving prior user constraints."
+    },
+    "small_sample_ci": {
+      "description": "Matched-case candidate minus baseline interval, not an independent-sample comparison.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "mean_delta", "lower", "upper", "confidence_level", "method", "resamples", "seed"],
+      "properties": {
+        "n": {"type": "integer", "minimum": 1},
+        "mean_delta": {"type": "number", "minimum": -1, "maximum": 1},
+        "lower": {"type": "number", "minimum": -1, "maximum": 1},
+        "upper": {"type": "number", "minimum": -1, "maximum": 1},
+        "confidence_level": {"type": "number", "minimum": 0, "maximum": 1},
+        "method": {"type": "string", "minLength": 1},
+        "resamples": {"type": "integer", "minimum": 1000},
+        "seed": {"type": "integer"}
+      }
+    },
     "token_budget_metrics": {
       "type": "object",
       "additionalProperties": false,

@@ -1,0 +1,30 @@
+{
+  "admitted_train_records": 0,
+  "attribution": "Databricks, databricks-dolly-15k; human-authored instruction pairs",
+  "available_reference_rows": 38283,
+  "heuristically_eligible": 5663,
+  "index_sha256": "a63c9517f3d68f842f73eb1a134d255ede40b4e4190a8cdaf2427865bf44dfc2",
+  "individual_semantic_review_verified": false,
+  "license": "CC-BY-SA-3.0",
+  "notes": "Private and public reference rows screened on original Mac, exact split hashes verified; indices and original-row digests only. No candidate admitted; individual semantic review and representative task coverage required.",
+  "private_leakage_verified": true,
+  "rejected": {
+    "context_or_category": 5176,
+    "exact_pair_or_answer": 16,
+    "length": 1201,
+    "near_or_exact_prompt": 127,
+    "privacy_or_risk_heuristic": 630,
+    "relevance_heuristic": 2198
+  },
+  "rows_screened": 15011,
+  "selected": 2500,
+  "selected_by_category": {
+    "brainstorming": 625,
+    "classification": 625,
+    "general_qa": 625,
+    "open_qa": 625
+  },
+  "source": "https://huggingface.co/datasets/databricks/databricks-dolly-15k/resolve/bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a/databricks-dolly-15k.jsonl",
+  "source_revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+  "source_sha256": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec"
+}

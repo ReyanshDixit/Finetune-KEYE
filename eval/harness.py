@@ -189,8 +189,14 @@ def compare_base_vs_adapter(base_rows, adapter_rows, base_decode, adapter_decode
     ids = sorted(row["id"] for row in adapter_rows)
     rng = random.Random(seed); rng.shuffle(ids)
     by_id = {row["id"]: row for row in adapter_rows}
+    if len(by_id) != len(adapter_rows):
+        raise ValueError("duplicate paired case ID")
+    from step05_metrics import paired_bootstrap
+    paired_ci = paired_bootstrap(
+        {row["id"]: float(row["score"]) for row in base_rows},
+        {row["id"]: float(row["score"]) for row in adapter_rows})
     return {"accepted": not regressions, "overall_base": overall_base, "overall_adapter": overall_adapter,
-            "overall_delta": overall_adapter - overall_base, "per_language_delta": lang_delta,
+            "overall_delta": overall_adapter - overall_base, "small_sample_ci": paired_ci, "per_language_delta": lang_delta,
             "per_category_delta": cat_delta, "regressions": regressions,
             "spot_check": [by_id[i] for i in ids[: min(sample_size, len(ids))]],
             "decoding": {key: base_decode[key] for key in DECODE_KEYS}}

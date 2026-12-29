@@ -9,6 +9,7 @@ import contract_validator
 import harness
 import model_one_metrics
 import regression_rule
+from step05_metrics import paired_bootstrap
 from contract_validator import load_thresholds
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,7 @@ def score_pair_file(path):
     base_lang, cand_lang = defaultdict(list), defaultdict(list)
     base_cat, cand_cat = defaultdict(list), defaultdict(list)
     judge_records = []
+    paired_base, paired_candidate = {}, {}
     for index, row in enumerate(rows):
         decode = _require_decode(row)
         language = row.get("language") or "und"
@@ -63,6 +65,10 @@ def score_pair_file(path):
         cand_scores = model_one_metrics.score_row(row, row.get("candidate_answer", ""))
         base_quality = _quality(base_scores)
         cand_quality = _quality(cand_scores)
+        item_id = row.get("id", f"c{index}")
+        if item_id in paired_base:
+            raise ValueError("duplicate paired comparison ID")
+        paired_base[item_id], paired_candidate[item_id] = base_quality, cand_quality
         base_lang[language].append(base_quality)
         cand_lang[language].append(cand_quality)
         base_cat[category].append(base_quality)
@@ -116,6 +122,7 @@ def score_pair_file(path):
         "candidate": candidate,
         "per_language_delta": per_language_delta,
         "per_category_delta": per_category_delta,
+        "small_sample_ci": paired_bootstrap(paired_base, paired_candidate),
         "regression": rule,
         "base_latency": base_latency,
         "candidate_latency": cand_latency,
@@ -146,6 +153,7 @@ def evaluate_compare(path, output_dir):
             [metric["score"] for metric in result["candidate"]["per_language"].values()]
         )["confidence_interval"],
         "failure_list": [],
+        "small_sample_ci": result["small_sample_ci"],
         "token_budget_metrics": {
             "transcript_event": "message.usage",
             "usage": harness.whitespace_usage(
@@ -167,6 +175,7 @@ def evaluate_compare(path, output_dir):
         "overall_base": result["baseline"]["overall"],
         "overall_candidate": result["candidate"]["overall"],
         "overall_delta": result["regression"]["overall_delta"],
+        "small_sample_ci": result["small_sample_ci"],
         "per_language_delta": result["per_language_delta"],
         "per_category_delta": result["per_category_delta"],
         "regression": result["regression"],
@@ -189,6 +198,7 @@ def evaluate_compare(path, output_dir):
         "mode": "compare-model-one",
         "passed": True,
         "overall_delta": result["regression"]["overall_delta"],
+        "small_sample_ci": result["small_sample_ci"],
         "per_language_delta": result["per_language_delta"],
         "judge_model_revision": JUDGE_REVISION,
     }, sort_keys=True))
