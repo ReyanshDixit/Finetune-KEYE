@@ -155,6 +155,75 @@ class ProviderTests(unittest.TestCase):
             self.assertFalse(providers.retrieve("public evidence")["cached"])
         self.assertEqual(self.client.request.call_count, 3)
 
+    def test_fresh_and_explicit_search_bypasses_cache(self):
+        for query in ("Latest copper price", "Look up Europa", "Aaj petrol ki keemat kya hai?"):
+            with self.subTest(query=query):
+                self.respond([self.row])
+                self.assertFalse(providers.retrieve(query)["cached"])
+                self.respond([self.row])
+                self.assertFalse(providers.retrieve(query)["cached"])
+        self.assertEqual(self.client.request.call_count, 6)
+        self.assertEqual(len(providers._cache), 0)
+
+    def test_empty_results_do_not_block_recovery(self):
+        self.respond([])
+        self.assertEqual(providers.retrieve("public evidence")["status"], "no_results")
+        self.respond([self.row])
+        self.assertEqual(providers.retrieve("public evidence")["status"], "ok")
+        self.assertTrue(providers.retrieve("public evidence")["cached"])
+        self.assertEqual(self.client.request.call_count, 2)
+
+    def test_orchestrator_explicit_query_does_not_reuse_cached_result(self):
+        from services.orchestrator.retrieval import search_and_fetch
+        self.respond([self.row])
+        self.assertFalse(providers.retrieve("Europa")["cached"])
+        self.respond([dict(self.row, title="New guide")])
+        result = search_and_fetch("Europa", fake_mode=False)
+        self.assertFalse(result["cached"])
+        self.assertEqual(result["results"][0]["title"], "New guide")
+        self.assertEqual(self.client.request.call_count, 2)
+
+    def test_cache_preserves_provider_scope_and_disabled_gate(self):
+        self.respond([self.row])
+        self.assertFalse(providers.retrieve("public guide")["cached"])
+        os.environ["SEARXNG_BASE_URL"] = "https://different.example.org/root"
+        self.respond([self.row])
+        self.assertFalse(providers.retrieve("public guide")["cached"])
+        self.assertTrue(providers.retrieve("public guide")["cached"])
+        os.environ["ASSISTANT_WEB_SEARCH"] = "0"
+        with self.assertRaises(SearchError):
+            providers.retrieve("public guide")
+        self.assertEqual(self.client.request.call_count, 2)
+
+    def test_uncached_search_still_respects_rate_and_privacy(self):
+        with patch.object(providers, "RATE", 1):
+            self.respond([self.row])
+            self.assertFalse(providers.retrieve("public guide")["cached"])
+            self.assertTrue(providers.retrieve("public guide")["cached"])
+            with self.assertRaisesRegex(SearchError, "rate limit"):
+                providers.retrieve("public guide", use_cache=False)
+            with self.assertRaises(ValueError):
+                providers.retrieve("latest fixture-only@example.test", use_cache=False)
+        self.assertEqual(self.client.request.call_count, 1)
+
+    def test_external_provider_cache_scopes_and_empty_recovery(self):
+        from retrieval import _ensure_tools_path
+        _ensure_tools_path()
+        evidence = {"url": "https://example.org/info", "excerpt": "Synthetic public excerpt.",
+                    "retrieved_at": "2025-01-01T00:00:00Z"}
+        empty = {"status": "no_results", "results": []}
+        hit = {"status": "ok", "results": [evidence]}
+        with patch("tools.web_search.search_web", side_effect=[empty, hit, hit, hit]) as search:
+            def query(**kwargs):
+                return search_runtime_web("public guide", provider="brave", **kwargs)
+            self.assertFalse(query(fake_mode=False, api_key="fixture-a")["cached"])
+            self.assertFalse(query(fake_mode=False, api_key="fixture-a")["cached"])
+            self.assertTrue(query(fake_mode=False, api_key="fixture-a")["cached"])
+            self.assertFalse(query(fake_mode=False, api_key="fixture-b")["cached"])
+            self.assertFalse(query(fake_mode=True, api_key="fixture-a")["cached"])
+        self.assertEqual(search.call_count, 4)
+        self.resolve.assert_not_called()
+
     def test_provider_errors_never_cached(self):
         for raw in (b"{", b"[]", b'{"results":{}}', b"x" * 131073):
             self.response.read1.side_effect = [raw, b""]

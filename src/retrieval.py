@@ -616,7 +616,7 @@ def _ensure_tools_path():
         sys.path.insert(0, str(packages))
 
 
-def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None, api_key=None):
+def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None, api_key=None, use_cache=True):
     """Provider-agnostic Model One search wired through packages.tools."""
     _ensure_tools_path()
     from tools.web_search import search_web
@@ -633,10 +633,11 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
         return unavailable
     try:
         query = checked_query(query)
+        use_cache = use_cache and not plan_runtime_query(query)["search"]
         if name in ("", "wikipedia", "searxng", "fake"):
-            payload = retrieve(query, provider=name or "wikipedia")
+            payload = retrieve(query, provider=name or "wikipedia", use_cache=use_cache)
             return dict(payload, results=payload["sources"])
-        key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages,
+        key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages, fake_mode,
                hashlib.sha256((api_key or os.environ.get("WEB_SEARCH_API_KEY") or "").encode()).digest())
 
         def load():
@@ -645,7 +646,8 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
                 raise SearchError("Search provider unavailable")
             return result
 
-        payload, hit = cached(key, load)
+        payload, hit = cached(key, load, use_cache=use_cache,
+                              cache_if=lambda value: bool(value.get("results")))
         for item in payload["results"]:
             item.update(source_name=name, retrieval_time=item["retrieved_at"], snippet=item["excerpt"])
         return dict(payload, cached=hit)
