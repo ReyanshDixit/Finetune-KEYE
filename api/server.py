@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import errno
+import io
 import json
 import socket
 import sys
@@ -38,6 +39,11 @@ from urllib.parse import parse_qs, urlsplit
 MAX_BODY_BYTES = 32 * 1024
 CHAT_BODY_SECONDS = 10.0
 VISION_BODY_SECONDS = 10.0
+HEADER_SECONDS = 5.0
+WRITE_SECONDS = 10.0
+MAX_CONNECTIONS = 16
+REQUESTS_PER_SECOND = 2.0
+REQUEST_BURST = 32
 ALLOWED_FIELDS = frozenset(
     {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format"}
 )
@@ -199,11 +205,99 @@ def build_runtime(adapters=None, *, cli=False, **kwargs):
     return runtime
 
 
+class BoundedServer(ThreadingHTTPServer):
+    request_queue_size = MAX_CONNECTIONS
+
+    def __init__(self, address, handler):
+        self.connection_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(address, handler)
+
+    def process_request(self, request, address):
+        if not self.connection_slots.acquire(blocking=False):
+            try:
+                request.settimeout(0.05)
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"
+                                b"Content-Length: 0\r\nRetry-After: 1\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.connection_slots.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.connection_slots.release()
+
+
+class HeaderDeadlineReader(io.RawIOBase):
+    def __init__(self, raw, connection):
+        self.raw = raw
+        self.connection = connection
+        self.deadline = None
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        if self.deadline is not None:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("request header deadline exceeded")
+            self.connection.settimeout(remaining)
+        return self.raw.readinto(buffer)
+
+    def close(self):
+        try:
+            self.raw.close()
+        finally:
+            super().close()
+
+
+class RequestBucket:
+    def __init__(self, rate, burst, clock=None):
+        self.rate = rate
+        self.burst = burst
+        self.clock = clock or time.monotonic
+        self.tokens = float(burst)
+        self.updated = self.clock()
+        self.lock = threading.Lock()
+
+    def take(self):
+        with self.lock:
+            now = self.clock()
+            self.tokens = min(self.burst, self.tokens + max(0, now - self.updated) * self.rate)
+            self.updated = max(self.updated, now)
+            if self.tokens < 1:
+                return False
+            self.tokens -= 1
+            return True
+
+
 class RuntimeAPI:
     def __init__(self, runtime=None, vision=None):
         self.runtime = runtime or build_runtime()
         self.vision = vision if vision is not None else LocalVision.from_environment()
-        self.vision_admission = threading.Lock()
+        self.inference_admission = threading.Lock()
+        self.vision_admission = self.inference_admission
+        self.request_bucket = RequestBucket(REQUESTS_PER_SECOND, REQUEST_BURST)
+
+    def admit_inference(self):
+        if not self.inference_admission.acquire(blocking=False):
+            return "model_busy"
+        try:
+            if self.request_bucket.take():
+                return None
+        except BaseException:
+            self.inference_admission.release()
+            raise
+        self.inference_admission.release()
+        return "rate_limited"
 
     def health(self):
         mode = getattr(self.runtime, "backend", None) or (
@@ -300,6 +394,29 @@ def make_handler(api):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
+        def setup(self):
+            super().setup()
+            self.header_reader = HeaderDeadlineReader(self.rfile.detach(), self.connection)
+            self.rfile = io.BufferedReader(self.header_reader)
+
+        def handle_one_request(self):
+            self.header_reader.deadline = time.monotonic() + HEADER_SECONDS
+            self.connection.settimeout(HEADER_SECONDS)
+            try:
+                super().handle_one_request()
+            finally:
+                self.header_reader.deadline = None
+
+        def parse_request(self):
+            try:
+                accepted = super().parse_request()
+                if time.monotonic() >= self.header_reader.deadline:
+                    raise TimeoutError("request header deadline exceeded")
+                return accepted
+            finally:
+                self.header_reader.deadline = None
+                self.connection.settimeout(WRITE_SECONDS)
+
         def log_message(self, _format, *_args):
             return
 
@@ -307,7 +424,7 @@ def make_handler(api):
             try:
                 super().handle()
             except Exception as exc:
-                if is_client_disconnect(exc):
+                if is_client_disconnect(exc) or isinstance(exc, TimeoutError):
                     self.close_connection = True
                     return
                 raise
@@ -356,7 +473,7 @@ def make_handler(api):
             except Exception as exc:
                 self.close_connection = True
                 self._close_frames(frames)
-                if is_client_disconnect(exc):
+                if is_client_disconnect(exc) or isinstance(exc, TimeoutError):
                     return
                 raise
 
@@ -416,8 +533,11 @@ def make_handler(api):
             if not 1 <= length <= MAX_VISION_BODY_BYTES:
                 self._send_json(413, {"error": "Image request body is too large or empty"})
                 return
-            if not api.vision_admission.acquire(blocking=False):
-                self._send_json(429, {"error": "Local vision is busy; try again later"})
+            denied = api.admit_inference()
+            if denied:
+                message = ("Local vision is busy; try again later" if denied == "model_busy"
+                           else "Local inference rate limit reached; try again later")
+                self._send_json(429, {"error": message})
                 return
             try:
                 try:
@@ -448,7 +568,7 @@ def make_handler(api):
                 self.connection.settimeout(2)
                 self._send_json(status, body)
             finally:
-                api.vision_admission.release()
+                api.inference_admission.release()
 
         def do_POST(self):
             if urlsplit(self.path).path == "/v1/vision/analyze":
@@ -460,11 +580,21 @@ def make_handler(api):
             try:
                 raw = self._read_chat_body()
                 payload = parse_json_body(raw)
-                frames = api.iter_chat_stream(payload)
             except RequestError as exc:
                 api.runtime.note_request(error=True)
-                frames = [error_event(exc.code, exc.message, exc.retryable)]
-            self._write_sse(frames)
+                self._write_sse([error_event(exc.code, exc.message, exc.retryable)])
+                return
+            denied = api.admit_inference()
+            if denied:
+                api.runtime.note_request(error=True)
+                message = ("Local model is busy; try again later" if denied == "model_busy"
+                           else "Local inference rate limit reached; try again later")
+                self._write_sse([error_event(denied, message, True)])
+                return
+            try:
+                self._write_sse(api.iter_chat_stream(payload))
+            finally:
+                api.inference_admission.release()
 
         def _read_chat_body(self):
             lengths = self.headers.get_all("Content-Length", [])
@@ -510,7 +640,7 @@ def make_handler(api):
 
 def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None):
     api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision)
-    server = ThreadingHTTPServer((host, port), make_handler(api))
+    server = BoundedServer((host, port), make_handler(api))
     server.api = api
     return server
 
