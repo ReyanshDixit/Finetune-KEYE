@@ -113,3 +113,21 @@ screen remains untouched. This is not individual semantic review; the
 remaining pool still lacks full requested multilingual, multi-turn,
 web-grounded, tool-use and adversarial task coverage. No examples are
 admitted until those requirements and quality review are satisfied.
+
+## Bounded editorial review
+
+Four parallel review partitions covered each of the 4,631 screened
+public source candidates, with no unreviewed survivors. The second
+pass expanded private screening to 5,000; 369 template/spot exclusions
+preceded individual review. 2,055 provisional public accepts, 45 distinct
+independent vetoes, 2,010 remaining; 61 independently reviewed original
+rows, 60 provisional accepts. Three copied passages identified by the
+verifier were excluded, alongside additional source-rights concerns
+flagged by the critic. Only source indices, digests, and decisions
+are published, not Dolly prose. See the hash-bound
+[review manifest](../../datasets/keye-step-05/review-manifest.json).
+The materializer reserves V3 splits, all 756 external frozen holdout
+records, and the new frozen holdout; uses trainer case/whitespace
+normalization and cross-role exact checks; checks raw prompts before
+trace projection, final schema, and minimum count, and fails closed.
+No claim of human review or exhaustive source licensing certification.

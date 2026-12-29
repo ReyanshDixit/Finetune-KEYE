@@ -86,3 +86,41 @@ excludes 178 repeated/weak candidates after spot inspection and a
 five-item cap per identical colon-prefix family. The 2,322 survivors
 remain quarantined and are not independently semantic-reviewed. Run
 `python3 datasets/step05_quality_triage.py --source <pinned-source> --index datasets/keye-step-05/dolly-candidate-index.jsonl --index-sha256 a63c9517f3d68f842f73eb1a134d255ede40b4e4190a8cdaf2427865bf44dfc2 --output <triage.json>`.
+
+## Individual editorial review and admission gate
+
+The private lexical screen expanded to 5,000 indexed source rows. A
+cross-wave family cap and spot exclusions left 4,631 source-indexed
+candidates. Every surviving item received an explicit editorial verdict;
+2,055 were provisionally accepted, and an independent verifier and
+critic vetoed 45 distinct items. The consolidated decision manifest binds
+exact indices, original rows and all review decisions by SHA-256. The
+review retains 2,010 public source rows and 60 original examples for
+final local admission. The original 756-row frozen holdout as well as
+V3 and the new holdout are reserved in the final materializer.
+Known third-party text matches were rejected; the source card license
+and editorial review do not establish exhaustive third-party rights
+or guarantee factual accuracy. Public source text is not redistributed.
+
+Reproduce only on the original machine with the private inputs:
+
+```sh
+python3 datasets/step05_reviewed_pool.py \
+  --source /path/to/pinned-dolly.jsonl \
+  --candidates datasets/keye-step-05/reviewed-candidate-index.jsonl \
+  --decisions datasets/keye-step-05/review-decisions.jsonl \
+  --originals datasets/keye-step-05/reviewed-original-candidates.jsonl \
+  --original-decisions datasets/keye-step-05/original-review-decisions.jsonl \
+  --private-directory /path/to/verified-v3-splits \
+  --external-holdout-archive /path/to/reviewed-technical-dataset.zip \
+  --output /path/to/new-private-expansion
+```
+
+This is a separate reviewed expansion artifact, not a modified V3
+snapshot or a trained adapter. The materializer refuses fewer than
+2,000 or more than 5,000 admitted examples, missing categories, bad
+review hashes, private/holdout leakage and incompatible training row
+schema. It keeps synthetic tool traces separately and projects quoted
+retrieved context into the existing user/assistant format. No active
+training defaults or release thresholds are changed. Genuine human
+rating and promotion remain separate gates.

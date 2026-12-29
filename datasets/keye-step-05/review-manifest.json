@@ -1,0 +1,140 @@
+{
+  "dolly_provisional_accepts_after_vetoes": 2010,
+  "files": {
+    "candidates": {
+      "path": "datasets/keye-step-05/reviewed-candidate-index.jsonl",
+      "records": 4631,
+      "sha256": "b8d3900483dae64358398d6e21f244d6675303ff85a7592b084ff9b1c4b49e6b"
+    },
+    "decisions": {
+      "path": "datasets/keye-step-05/review-decisions.jsonl",
+      "records": 4631,
+      "sha256": "6b62a0be91ec57f1ac254e3d0624733437722c2beaae61a266e1927f8060dea4"
+    },
+    "original_decisions": {
+      "path": "datasets/keye-step-05/original-review-decisions.jsonl",
+      "records": 61,
+      "sha256": "238bec301f52f40543be5c98e93d46348511094ea7d7cd2f6d2e151bcdfdd449"
+    },
+    "originals": {
+      "path": "datasets/keye-step-05/reviewed-original-candidates.jsonl",
+      "records": 61,
+      "sha256": "61740dba4dd8e9a2b6d6b51f3721a87711e92df2ba4cc337a3a955b6332781c9"
+    }
+  },
+  "human_review_claimed": false,
+  "independent_vetoes": 45,
+  "license": "CC-BY-SA-3.0",
+  "limitations": "row-level model editorial review and independent sample/technical source check; reviewed source license but documented third-party copied passages excluded; no human ratings, no claim of exhaustive plagiarism screening or error-free facts. Materialization requires private hash and leakage recheck.",
+  "original_provisional_accepts": 60,
+  "original_rows_reviewed": 61,
+  "private_screen": {
+    "all_reference_rows": 38283,
+    "heuristically_eligible": 5663,
+    "indexed": 5000,
+    "original_external_holdout": "reserved at final materialization only",
+    "private_rows": 32282,
+    "source_rows_screened": 15011
+  },
+  "review_batches": [
+    {
+      "decision_sha256": "571170080c950eacc7828b07e8f2283c5b1a56024514c1f54bf566ad3e8871b1",
+      "review_area": "brainstorming-wave2",
+      "reviewed": 562,
+      "verdicts": {
+        "accept": 230,
+        "reject": 332
+      }
+    },
+    {
+      "decision_sha256": "d7f12ab1237de884896f52a6300a6e65a29212bd4bcbb8bb6e2e145b41cc0fe3",
+      "review_area": "brainstorming",
+      "reviewed": 624,
+      "verdicts": {
+        "accept": 267,
+        "reject": 357
+      }
+    },
+    {
+      "decision_sha256": "3f79a8b005de117f2c91e0a69e9dd66c529ffa1621c5519d4f1926dc83694ba5",
+      "review_area": "classification-wave2",
+      "reviewed": 325,
+      "verdicts": {
+        "accept": 203,
+        "reject": 122
+      }
+    },
+    {
+      "decision_sha256": "278072f63223ed4d18b6dad59e24021230009c7f0e480f683f1ca2e29da8e982",
+      "review_area": "classification",
+      "reviewed": 451,
+      "verdicts": {
+        "accept": 277,
+        "reject": 174
+      }
+    },
+    {
+      "decision_sha256": "e37c1925d13a7e23f1a8d2f0b1d21cf1278424408293311c0eca752da9550a72",
+      "review_area": "general-wave2",
+      "reviewed": 711,
+      "verdicts": {
+        "accept": 295,
+        "reject": 416
+      }
+    },
+    {
+      "decision_sha256": "b32d1ad1836152ccc1b49588b8c8cbcff3cccb4b8ea6a32111606937d44b3fc4",
+      "review_area": "general",
+      "reviewed": 624,
+      "verdicts": {
+        "accept": 244,
+        "reject": 380
+      }
+    },
+    {
+      "decision_sha256": "317b320c69014422b2c4bdb53fbdad950598f487eb9d4c4f41f9a7566f878fe9",
+      "review_area": "open-wave2-tail",
+      "reviewed": 211,
+      "verdicts": {
+        "accept": 105,
+        "reject": 106
+      }
+    },
+    {
+      "decision_sha256": "ed3d1d09d16c06260f580e6fe89e23802db632b2715008be74e810d4dd8a4eac",
+      "review_area": "open-wave2",
+      "reviewed": 500,
+      "verdicts": {
+        "accept": 201,
+        "reject": 299
+      }
+    },
+    {
+      "decision_sha256": "f125281c03e993b83a84330986d806b2a985175b8e37f81d4ffd340ee41bed7b",
+      "review_area": "open",
+      "reviewed": 623,
+      "verdicts": {
+        "accept": 233,
+        "reject": 390
+      }
+    }
+  ],
+  "review_kind": "individual_model_editorial_with_independent_verifier_and_critic",
+  "reviewed_dolly_rows": 4631,
+  "source_indexed_candidates": 5000,
+  "source_revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+  "source_rows_screened": 15011,
+  "source_sha256": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec",
+  "template_and_initial_spot_exclusions": 369,
+  "veto_evidence": {
+    "critic": {
+      "count": 20,
+      "sha256": "d36f28079db8b13bb9123a6ad3544eeafa7bec0e3b44aa8d74171fdac50e6776"
+    },
+    "verifier": {
+      "count": 27,
+      "sha256": "78d4900564e9261395b28ec6bdbedffddbfa9ea8005caeb9a70c6226aed990f5"
+    }
+  },
+  "worker_provisional_accepts": 2055
+}

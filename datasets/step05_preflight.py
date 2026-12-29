@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "training"), str(ROOT / "src")]
 from keye_v3 import PromptIndex
-from privacy import contains_sensitive, normalize
+from privacy import contains_sensitive
+from train_qwen3_4b import normalize
 
 HERE = ROOT / "datasets/keye-step-05"
 
