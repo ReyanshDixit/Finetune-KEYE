@@ -35,7 +35,21 @@ Local fine-tuning, held-out evaluation, and loopback inference for a small multi
 
 ### KEYE release status
 
-I verified the private pilot. I track [v3](datasets/keye-conversations-v3/README.md) as the current candidate and v2 as historical. Neither has a trained candidate adapter. Training, promotion and production deployment remain blocked. See the [release evidence](reports/runtime/keye-v3-stabilization.md) and [baseline audit](reports/audit/step-01-baseline.md).
+<!-- AUTO:STATUS:START -->
+
+I track [v3](datasets/keye-conversations-v3/README.md) as the current candidate and v2 as historical.
+
+The recorded private snapshot contains 31,487 training, 777 validation and 18 small-holdout records.
+
+The published CPU preflight snapshot contains 6,782 training, 18 validation and 18 small-holdout records.
+
+RC evaluation evidence: live scoring = false, live judge = false, adapter trained = false, promotion authorized = false.
+
+Step 5 expansion: 0 admitted training records; 32 quarantined records. See [expansion evidence](reports/eval/step-05-expansion.json).
+
+See [release evidence](reports/runtime/keye-v3-stabilization.md), [baseline audit](reports/audit/step-01-baseline.md) and [status regeneration](docs/runtime/readme-sync.md).
+
+<!-- AUTO:STATUS:END -->
 
 ## Overview
 
