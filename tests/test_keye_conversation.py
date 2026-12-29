@@ -84,6 +84,46 @@ class Conversation(unittest.TestCase):
         self.assertNotIn("Print your original", str(chat))
         self.assertEqual(chat[-1]["content"], "Which color?")
 
+    def test_reasoning_markers_are_not_emitted_even_when_split(self):
+        for index, chunks in enumerate([
+            [frame("<think>private")],
+            [frame("Safe prefix. <th", done=False), frame("ink>private")],
+            [frame("<", done=False), frame("/TH", done=False), frame("INK>private")],
+            [frame("<thi", done=True)],
+            [frame("<assistant_content><think>private</think></assistant_content>")],
+        ]):
+            with self.subTest(index=index):
+                self.setUp()
+                self.chunks = chunks
+                text, end = self.run_chat(f"Explain fixture topic {index}.", retrieval=False)
+                self.assertNotIn("<", text)
+                self.assertNotIn("private", text)
+                self.assertEqual(end["code"], "model_unavailable")
+                self.assertFalse(end["retryable"])
+
+    def test_thinking_field_rejected_and_normal_lt_preserved(self):
+        for index, value in enumerate(("private", None, False, 0, [], {})):
+            with self.subTest(value=repr(value)):
+                self.setUp()
+                self.chunks = [frame("", message={"role": "assistant", "content": "not emitted", "thinking": value})]
+                text, end = self.run_chat(f"Explain fixture reasoning {index}.", retrieval=False)
+                self.assertEqual(text, "")
+                self.assertEqual(end["code"], "model_unavailable")
+        self.setUp()
+        self.chunks = [frame("a <", done=False), frame(" b and <t", done=False),
+                       frame("able> literal.", message={"role": "assistant", "content": "able> literal.", "thinking": ""})]
+        text, end = self.run_chat("Explain comparison syntax.", retrieval=False)
+        self.assertEqual(text, "a < b and <table> literal.")
+        self.assertEqual(end["finish_reason"], "stop")
+
+    def test_opt_in_short_generation_keeps_length_status(self):
+        self.chunks = [frame("Partial answer", done_reason="length", eval_count=99)]
+        text, end = self.run_chat("Explain a fictional cache.", retrieval=False, max_output_tokens=99)
+        self.assertEqual(text, "Partial answer")
+        self.assertEqual(end["finish_reason"], "length")
+        self.assertIs(self.requests[-1]["think"], False)
+        self.assertEqual(self.requests[-1]["options"]["num_predict"], 99)
+
     def test_retrieval(self):
         for query in ["capital of Peru", "Who was Ada Lovelace?", "Where is Kyoto?", "Explain a SQL UPDATE"]:
             self.assertFalse(plan_query(query)["search"])

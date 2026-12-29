@@ -13,6 +13,22 @@ from context.tokens import count_tokens
 from .backend import DEFAULT_OLLAMA_HOST, ollama_host, ollama_model, ollama_timeout_seconds
 
 ENVELOPES = ("assistant_content", "assistant_response", "response_content")
+REASONING_MARKERS = ("<think>", "</think>")
+REASONING_PATTERN = re.compile(r"</?think>", re.IGNORECASE | re.ASCII)
+
+
+def final_answer_delta(text, done):
+    if REASONING_PATTERN.search(text):
+        raise ModelUnavailableError("unexpected local reasoning output", retryable=False)
+    for size in range(min(len(text), max(map(len, REASONING_MARKERS)) - 1), 0, -1):
+        suffix = text[-size:]
+        if any(marker.startswith(suffix.lower()) for marker in REASONING_MARKERS):
+            if done:
+                if size > 1:
+                    raise ModelUnavailableError("incomplete local reasoning marker", retryable=False)
+                break
+            return text[:-size], suffix
+    return text, ""
 
 
 def unwrap_response(text):
@@ -126,6 +142,7 @@ class OllamaBackend:
         final = None
         parts = []
         pending = ""
+        reasoning_pending = ""
         detect = tuned and not re.search(
             r"</?(?:assistant_content|assistant_response|response_content)>", chat_messages[-1]["content"]
         )
@@ -139,11 +156,14 @@ class OllamaBackend:
                     or message.get("role") != "assistant" or message.get("tool_calls")
                     or chunk.get("model") not in (self.model, self.model + ":latest")):
                 raise ModelUnavailableError("invalid local model or message")
+            if "thinking" in message and message["thinking"] != "":
+                raise ModelUnavailableError("unexpected local reasoning output", retryable=False)
             delta = message.get("content")
             if not isinstance(delta, str) or any(0xD800 <= ord(c) <= 0xDFFF for c in delta):
                 raise ModelUnavailableError("invalid local message text")
             if chunk["done"]:
                 final = chunk
+            delta, reasoning_pending = final_answer_delta(reasoning_pending + delta, chunk["done"])
             if detect:
                 pending += delta
                 head = pending.lstrip()
