@@ -29,6 +29,9 @@ class Tokenizer:
 
 class Number:
     dtype = "float32"
+    shape = ()
+    def numel(self):
+        return 1
     def __init__(self, value):
         self.value = value
     def detach(self):
@@ -48,7 +51,7 @@ class Number:
 class Optimizer:
     def __init__(self, param, log):
         self.log = log
-        self.state = {param: {"exp_avg": Number(0.), "exp_avg_sq": Number(1.)}}
+        self.state = {param: {"exp_avg": Number(0.), "exp_avg_sq": Number(1.), "step": Number(0.)}}
         self.hook = None
     def zero_grad(self, **kwargs):
         self.log.append("zero")
@@ -57,6 +60,8 @@ class Optimizer:
         return SimpleNamespace(remove=lambda: setattr(self, "hook", None))
     def step(self):
         self.log.append("step")
+        for state in self.state.values():
+            state["step"].value += 1
         self.hook()
 
 
@@ -125,13 +130,24 @@ class PilotTests(unittest.TestCase):
         a,b = pilot.fixture()
         self.assertEqual((len(a),len(b)), (48,4))
         pilot.validate_disjoint(a,b)
+        padded_train,padded_eval=[],[]
         for example in a+b:
-            ids, labels = pilot.encode_full_context(Tokenizer(), example)
+            is_train=example in a
+            ids, labels = pilot.encode_full_context(Tokenizer(), example,
+                                   "context" if is_train else "observation", padded_train if is_train else padded_eval)
             self.assertEqual(len(ids), 512)
             self.assertEqual(len(labels), 512)
             self.assertEqual(labels.count(1), 1)
             self.assertGreater(pilot.supervised((ids, labels)), 1)
             self.assertGreater(labels.count(-100), 490)
+        pilot.validate_disjoint(padded_train,padded_eval)
+        public=pilot.check_public_overlap(a,padded_train)
+        self.assertEqual(public["public_prompt_count"],230)
+        self.assertEqual(public["exact"],0)
+        self.assertLess(public["max_tfidf_cosine"],.90)
+        self.assertEqual(public["private_overlap"],"UNVERIFIED")
+        self.assertTrue(all(" context" in prompt and " observation" not in prompt for prompt,_ in padded_train))
+        self.assertTrue(all(" observation" in prompt and " context" not in prompt for prompt,_ in padded_eval))
 
     def test_duplicate_and_near_overlap_rejected(self):
         a,b = pilot.fixture()
@@ -144,13 +160,43 @@ class PilotTests(unittest.TestCase):
         scaler = Scaler(log)
         window = [([1,2,3], [-100,2,-100])]*8 + [([1,2,3], [-100,2,3])]*8
         result = pilot.effective_update(torch,opt,scaler,[p],window,
-                  lambda ex: Number(1. if pilot.supervised(ex)==1 else 4.), lambda: None, lambda: None)
+                  lambda ex: Number(1. if pilot.supervised(ex)==1 else 4.), lambda: None, lambda: None, contextlib.nullcontext,1)
         self.assertAlmostEqual(result["loss"], 3.)
         self.assertEqual(result["optimizer_updates"],1)
         self.assertEqual(log[-4:], ["unscale","clip","step","update"])
         self.assertEqual(sum(isinstance(v,tuple) for v in log),16)
         self.assertAlmostEqual(sum(v[1] for v in log if isinstance(v,tuple)),3.)
         self.assertIsNone(opt.hook)
+
+    def test_math_backend_context_survives_gradient_checkpoint_backward(self):
+        torch,opt,p,log=mock_stack()
+        active=[False]
+        observed=[]
+        @contextlib.contextmanager
+        def backend():
+            active[0]=True
+            try:
+                yield
+            finally:
+                active[0]=False
+        scaler=Scaler(log)
+        original_scale=scaler.scale
+        def scale(loss):
+            original=original_scale(loss)
+            def backward():
+                self.assertTrue(active[0], "checkpoint recomputation must see math-only SDPA")
+                observed.append(True)
+                original.backward()
+            return SimpleNamespace(backward=backward)
+        scaler.scale=scale
+        def loss(_):
+            self.assertTrue(active[0])
+            return Number(1.)
+        result=pilot.effective_update(torch,opt,scaler,[p],[([1,2],[-100,2])]*16,
+                                      loss,lambda: None,lambda: None,backend,1)
+        self.assertEqual(result["optimizer_updates"],1)
+        self.assertEqual(len(observed),16)
+        self.assertFalse(active[0])
 
     def test_zero_supervision_and_partial_window_rejected(self):
         ex=([1,2],[-100,2])
@@ -160,7 +206,7 @@ class PilotTests(unittest.TestCase):
 
     def test_nonfinite_loss_gradient_and_skipped_update(self):
         window=[([1,2],[-100,2])]*16
-        for kind in ("loss","grad","missing_grad","skip","overflow","state"):
+        for kind in ("loss","grad","missing_grad","skip","overflow","state","adamw_step"):
             torch,opt,p,log=mock_stack()
             scaler=Scaler(log,skip=kind=="skip", decrease=kind=="overflow")
             if kind=="grad":
@@ -169,9 +215,11 @@ class PilotTests(unittest.TestCase):
                 p.grad=None
             if kind=="state":
                 opt.state[p]["exp_avg"].dtype="float16"
+            if kind=="adamw_step":
+                opt.state[p]["step"].value=float("inf")
             with self.subTest(kind=kind), self.assertRaises(RuntimeError):
                 pilot.effective_update(torch,opt,scaler,[p],window,
-                    lambda _: Number(float("nan") if kind=="loss" else 1.),lambda: None,lambda: None)
+                    lambda _: Number(float("nan") if kind=="loss" else 1.),lambda: None,lambda: None,contextlib.nullcontext,1)
             if kind in ("loss","grad","missing_grad","skip"):
                 self.assertNotIn("step",log)
             self.assertIsNone(opt.hook)
@@ -201,6 +249,24 @@ class PilotTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"headroom"):
             pilot.memory(torch)
 
+    def test_bad_checkpoint_metric_evidence_rejected(self):
+        good={"optimizer_updates":1,"loss":1.,"scale_before":1.,"scale_after":1.,
+              "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192,
+              "memory":{"free_bytes":2*1024**3,"total_bytes":15*1024**3,"peak_allocated_bytes":10*1024**3,
+                        "peak_reserved_bytes":12*1024**3,"other_or_context_bytes":1024**3}}
+        self.assertTrue(pilot.valid_metric(good))
+        for bad in ({"loss":-1.},{"tokens_per_second":-2.},{"tokens_per_second":1.},
+                    {"memory":None},{"memory":{**good["memory"],"free_bytes":0}},
+                    {"memory":{**good["memory"],"peak_allocated_bytes":13*1024**3}}):
+            self.assertFalse(pilot.valid_metric({**good,**bad}))
+
+    def test_adamw_cursor_mismatch_rejected_on_resume(self):
+        torch,opt,p,_=mock_stack()
+        opt.state[p]["step"].value=1
+        pilot.check_optimizer_state(torch,opt,[p],1)
+        with self.assertRaisesRegex(RuntimeError,"cursor mismatch"):
+            pilot.check_optimizer_state(torch,opt,[p],2)
+
     def test_checkpoint_identity_shape_and_tamper(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"checkpoint-1"
@@ -212,7 +278,9 @@ class PilotTests(unittest.TestCase):
             identity={"precision":"fp16","run_id":"test"}
             record={"identity":identity,"updates":1,"cursor":16,"baseline_eval":[1.]*4,
                     "metrics":[{"optimizer_updates":1,"loss":1.,"scale_before":1.,"scale_after":1.,
-                                "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192}],
+                                "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192,
+                                "memory":{"free_bytes":2*1024**3,"total_bytes":15*1024**3,"peak_allocated_bytes":10*1024**3,
+                                          "peak_reserved_bytes":12*1024**3,"other_or_context_bytes":1024**3}}],
                     "files":pilot.file_manifest(path)}
             pilot.atomic_json(path/"checkpoint.json",record)
             self.assertEqual(pilot.checkpoint_metadata(path,identity),record)
@@ -236,7 +304,7 @@ class PilotTests(unittest.TestCase):
              patch.dict(os.environ,{"CUDA_VISIBLE_DEVICES":"0"},clear=False), \
              patch.object(pilot.multiprocessing,"get_context") as context, contextlib.redirect_stdout(io.StringIO()):
             process=context.return_value.Process.return_value
-            process.is_alive.return_value=True
+            process.is_alive.side_effect=[True,False]
             self.assertEqual(pilot.main(["--execute","--acknowledge",pilot.ACK,"--run-id","watchdog",
                                          "--weights-dir",tmp]),1)
             process.kill.assert_called_once()
@@ -282,7 +350,9 @@ class PilotTests(unittest.TestCase):
             numpy=Mock()
             numpy.random.get_state.return_value=("MT",SimpleNamespace(tolist=lambda:[1,2]),1,0,0.)
             metric={"optimizer_updates":1,"loss":1.,"scale_before":1.,"scale_after":1.,
-                    "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192}
+                    "elapsed_seconds":1.,"tokens_per_second":8192.,"input_tokens":8192,
+                                "memory":{"free_bytes":2*1024**3,"total_bytes":15*1024**3,"peak_allocated_bytes":10*1024**3,
+                                          "peak_reserved_bytes":12*1024**3,"other_or_context_bytes":1024**3}}
             pilot.save_checkpoint(run,model,optimizer,scaler,torch,numpy,{"test":"identity"},[metric],[1.]*4)
             saved=pilot.checkpoint_metadata(run/"checkpoint-1",{"test":"identity"})
             self.assertEqual(saved["updates"],1)
@@ -322,9 +392,21 @@ class PilotTests(unittest.TestCase):
                "bias":"none","task_type":"CAUSAL_LM","base_model_name_or_path":pilot.BASE_ID,
                "revision":pilot.REVISION}
         pilot.validate_lora(SimpleNamespace(**attrs))
-        for bad in ({"r":8},{"target_modules":["q_proj"]},{"revision":"main"},{"bias":"all"}):
+        for bad in ({"r":8},{"target_modules":["q_proj"]},{"revision":"main"},{"bias":"all"},{"use_dora":True},{"rank_pattern":{"q_proj":8}}):
             with self.assertRaisesRegex(RuntimeError,"LoRA architecture"):
                 pilot.validate_lora(SimpleNamespace(**{**attrs,**bad}))
+
+    def test_resume_budget_counts_prior_wall_time(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pilot,"RUN_ROOT",Path(tmp).resolve()), \
+             patch.dict(os.environ,{"CUDA_VISIBLE_DEVICES":"0"},clear=False), \
+             patch.object(pilot.multiprocessing,"get_context",side_effect=AssertionError("expired run must not spawn")):
+            root=Path(tmp)/"expired"
+            (root/"checkpoint-1").mkdir(parents=True)
+            (root/"run.json").write_text(json.dumps({"status":"PAUSED","started_at":0}))
+            with self.assertRaisesRegex(RuntimeError,"budget exhausted"):
+                pilot.main(["--execute","--acknowledge",pilot.ACK,"--run-id","expired",
+                            "--weights-dir",tmp,"--resume"])
+            self.assertFalse((root/".lock").exists())
 
     def test_missing_scaler_state_refuses_resume(self):
         with patch.object(pilot, "file_hash", return_value=hashlib.sha256(b"").hexdigest()):

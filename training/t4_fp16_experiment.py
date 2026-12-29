@@ -19,7 +19,7 @@ import tempfile
 import time
 import unicodedata
 
-from src.train_qwen3_4b import BASE_ID, REVISION, FILES, TOKENIZER_FILES, verify_files
+from src.train_qwen3_4b import BASE_ID, REVISION, FILES, TOKENIZER_FILES
 from training.loss_mask import encode_assistant_only, render_chat
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +32,11 @@ BF16_CONFIG = ROOT / "reports/refinement/phase-03-training-config.json"
 BF16_SHA256 = "41121b1527d42f7547400384d53293fa04efb2a9d98219f3b65e3ceb0def9a98"
 METADATA_SHA256 = "3ebb897c8ebefa28c3080ab4d2ad7a835fc62b179beee0fe213ff696ad88e6bd"
 T4_NAMES = {"t4", "tesla t4", "nvidia t4", "nvidia tesla t4"}
+PUBLIC_CORPORA = {
+    "data/quality-v2/injection-holdout.jsonl": ("7dd28969d7d5a96d0b6a854b32924e33e82eee16d36d618738f4fe578cd35998", 30, "prompt"),
+    "eval/instruction_following_corpus_100.jsonl": ("56a29647b766ba90032de5299d6bf85c6fdf4951446993efb445ec52d5ece8d9", 100, "prompt"),
+    "eval/step-05/injections.jsonl": ("4ff715d7a6af35af6c3a0aab103066c79513b7fc3172438b15c707f9d983efdf", 100, "injection"),
+}
 PROFILE = {"lane": "t4-fp16-synthetic-pilot", "EXPERIMENT_ONLY": True, "NON_PROMOTABLE": True,
            "base_model": BASE_ID, "base_revision": REVISION, "compute_dtype": "float16",
            "quantization": "nf4", "double_quant": True, "rank": 16, "alpha": 32, "dropout": .05,
@@ -53,8 +58,11 @@ def digest(value):
 
 
 def file_hash(path):
+    result = hashlib.sha256()
     with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for chunk in iter(lambda: stream.read(1024**2), b""):
+            result.update(chunk)
+    return result.hexdigest()
 
 
 def atomic_json(path, value):
@@ -92,29 +100,50 @@ def normalized(text):
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
+def overlap(left, right):
+    texts = [normalized(text) for text in left + right]
+    cut = len(left)
+    terms = [Counter(re.findall(r"\w+", text)) for text in texts]
+    docs = Counter(word for term in terms for word in term)
+    vectors = [{k: v * (1. + math.log((1+len(terms))/(1+docs[k]))) for k,v in term.items()} for term in terms]
+    norms = [math.sqrt(sum(v*v for v in vector.values())) for vector in vectors]
+    maximum = max((sum(v*b.get(k, 0) for k,v in a.items()) / (norms[i]*norms[j])
+                   for i,a in enumerate(vectors[:cut]) for j,b in enumerate(vectors[cut:],cut)
+                   if norms[i] and norms[j]), default=0.)
+    return {"exact": len(set(texts[:cut]) & set(texts[cut:])), "max_tfidf_cosine": maximum}
+
+
 def validate_disjoint(train, evaluation):
-    terms = [Counter(re.findall(r"\w+", normalized(text))) for pair in train + evaluation for text in pair]
-    docs = Counter(word for term in terms for word in term.keys())
-    vectors = [{k: v * (1. + math.log((1 + len(terms)) / (1 + docs[k]))) for k, v in term.items()} for term in terms]
-
-    def cosine(a, b):
-        denom = math.sqrt(sum(v*v for v in a.values()) * sum(v*v for v in b.values()))
-        return sum(v*b.get(k, 0) for k, v in a.items()) / denom if denom else 0.
-
     texts = [normalized(text) for pair in train + evaluation for text in pair]
     if any(not text for text in texts) or len(set(texts)) != len(texts):
         raise ValueError("duplicate or empty synthetic fixture text")
-    cut = 2 * len(train)
-    if any(cosine(a, b) >= .90 for a in vectors[:cut] for b in vectors[cut:]):
+    result = overlap([x for pair in train for x in pair], [x for pair in evaluation for x in pair])
+    if result["max_tfidf_cosine"] >= .90:
         raise ValueError("synthetic train/evaluation near overlap")
     if len(train) != PROFILE["max_updates"] * PROFILE["accumulate"] or not evaluation:
         raise ValueError("unexpected synthetic fixture cardinality")
+    return result
 
 
-def encode_full_context(tokenizer, pair):
+def check_public_overlap(train, padded_train):
+    public = []
+    for name,(pin,count,field) in PUBLIC_CORPORA.items():
+        path=ROOT/name
+        if file_hash(path) != pin:
+            raise ValueError("tracked public benchmark checksum mismatch")
+        rows=[json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        if len(rows) != count or any(not isinstance(row.get(field),str) or not row[field].strip() for row in rows):
+            raise ValueError("tracked public benchmark shape mismatch")
+        public.extend(row[field] for row in rows)
+    result=overlap([text for pair in train+padded_train for text in pair], public)
+    if result["exact"] or result["max_tfidf_cosine"] >= .90:
+        raise ValueError("tracked public benchmark overlap detected")
+    return {"public_prompt_count":len(public),**result,"threshold":.90,"private_overlap":"UNVERIFIED"}
+
+def encode_full_context(tokenizer, pair, filler="context", padded_out=None):
     def conversation(n):
         return [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": pair[0] + " context" * n},
+                {"role": "user", "content": pair[0] + (" " + filler) * n},
                 {"role": "assistant", "content": pair[1]}]
 
     lo, hi = 0, PROFILE["context"]
@@ -129,6 +158,8 @@ def encode_full_context(tokenizer, pair):
             ids, labels = encode_assistant_only(tokenizer, messages)
             if len(ids) != PROFILE["context"] or not supervised((ids, labels)):
                 raise ValueError("invalid synthetic supervision")
+            if padded_out is not None:
+                padded_out.append((messages[1]["content"], messages[2]["content"]))
             return ids, labels
         if size < PROFILE["context"]:
             lo = n + 1
@@ -209,7 +240,23 @@ def verified_snapshot(path):
         raise ValueError("supply a clean local snapshot containing the pinned model files")
     if any(not (path / name).is_file() for name in FILES):
         raise ValueError("snapshot object is not a regular file")
-    return path, verify_files(path, FILES)
+    hashes = {}
+    for name,(size,fingerprint) in FILES.items():
+        source=path/name
+        if source.stat().st_size != size:
+            raise ValueError(f"model object size mismatch: {name}")
+        sha256=hashlib.sha256()
+        blob=hashlib.sha1(usedforsecurity=False)
+        blob.update(f"blob {size}\0".encode())
+        with source.open("rb") as stream:
+            for chunk in iter(lambda:stream.read(1024**2),b""):
+                sha256.update(chunk)
+                if len(fingerprint)==40:
+                    blob.update(chunk)
+        if (sha256.hexdigest() if len(fingerprint)==64 else blob.hexdigest()) != fingerprint:
+            raise ValueError(f"model object hash mismatch: {name}")
+        hashes[name]=sha256.hexdigest()
+    return path,hashes
 
 
 def check_t4(torch):
@@ -240,7 +287,12 @@ def finite(torch, tensor):
     return all(bool(torch.isfinite(chunk).all().item()) for chunk in flat.split(1024 ** 2))
 
 
-def effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check):
+def effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, backend_context, expected_updates):
+    with backend_context():
+        return _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, expected_updates)
+
+
+def _effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, budget_check, expected_updates):
     optimizer.zero_grad(set_to_none=True)
     weighted = 0.
     scale = float(scaler.get_scale())
@@ -250,7 +302,7 @@ def effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline
         deadline()
         loss = loss_fn(example)
         value = float(loss.detach().item())
-        if not math.isfinite(value) or float(scaler.get_scale()) != scale:
+        if not math.isfinite(value) or value < 0 or float(scaler.get_scale()) != scale:
             raise RuntimeError("nonfinite loss or changed microbatch scale")
         scaler.scale(loss * weight).backward()
         weighted += weight * value
@@ -270,20 +322,23 @@ def effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline
     after = float(scaler.get_scale())
     if len(calls) != 1 or not math.isfinite(after) or after < scale:
         raise RuntimeError("skipped, repeated or overflowing optimizer update")
-    check_optimizer_state(torch, optimizer, params)
+    check_optimizer_state(torch, optimizer, params, expected_updates)
     budget_check()
     deadline()
     return {"loss": weighted, "scale_before": scale, "scale_after": after, "optimizer_updates": 1}
 
 
-def check_optimizer_state(torch, optimizer, params):
+def check_optimizer_state(torch, optimizer, params, expected_updates):
     for p in params:
         if not finite(torch, p):
             raise RuntimeError("nonfinite trainable weight")
         state = optimizer.state[p]
-        if any(state[name].dtype != torch.float32 or not finite(torch, state[name])
-               for name in ("exp_avg", "exp_avg_sq")):
+        if any(state[name].dtype != torch.float32 or state[name].shape != p.shape
+               or not finite(torch, state[name]) for name in ("exp_avg", "exp_avg_sq")):
             raise RuntimeError("invalid FP32 AdamW moments")
+        step=state["step"]
+        if step.numel()!=1 or not finite(torch,step) or float(step.item()) != expected_updates:
+            raise RuntimeError("AdamW step state and successful-update cursor mismatch")
 
 
 def file_manifest(path):
@@ -300,6 +355,25 @@ def file_manifest(path):
     return files
 
 
+def valid_metric(metric):
+    count=PROFILE["accumulate"]*PROFILE["context"]
+    keys=("loss","scale_before","scale_after","elapsed_seconds","tokens_per_second")
+    if (not isinstance(metric,dict) or any(type(metric.get(k)) not in (int,float) or not math.isfinite(metric[k]) for k in keys)
+            or type(metric.get("optimizer_updates")) is not int or metric["optimizer_updates"] != 1
+            or metric["loss"] < 0 or metric["scale_before"] <= 0 or metric["scale_after"] < metric["scale_before"]
+            or metric["elapsed_seconds"] <= 0 or metric["tokens_per_second"] <= 0
+            or metric.get("input_tokens") != count
+            or not math.isclose(metric["tokens_per_second"],count/metric["elapsed_seconds"],rel_tol=1e-12)):
+        return False
+    memory=metric.get("memory")
+    keys=("free_bytes","total_bytes","peak_allocated_bytes","peak_reserved_bytes","other_or_context_bytes")
+    if not isinstance(memory,dict) or set(memory)!=set(keys) or any(type(memory[k]) is not int for k in keys):
+        return False
+    free,total,allocated,reserved,other=(memory[k] for k in keys)
+    return (0<=allocated<=reserved<=total and 0<=free<=total and 0<=other<=total
+            and min(free,total-reserved-other)>=PROFILE["headroom_bytes"])
+
+
 def checkpoint_metadata(path, identity):
     if path.is_symlink() or not path.is_dir() or (path/"checkpoint.json").is_symlink():
         raise ValueError("checkpoint path is not a regular directory")
@@ -310,14 +384,9 @@ def checkpoint_metadata(path, identity):
             or type(step) is not int or not 1 <= step <= PROFILE["max_updates"]
             or path.name != f"checkpoint-{step}" or record.get("cursor") != step*PROFILE["accumulate"]
             or len(record.get("metrics", [])) != step
-            or any(type(m.get("optimizer_updates")) is not int or m["optimizer_updates"] != 1
-                   or any(type(m.get(key)) not in (int, float) or not math.isfinite(m[key])
-                          for key in ("loss", "scale_before", "scale_after", "elapsed_seconds", "tokens_per_second"))
-                   or m["scale_before"] <= 0 or m["scale_after"] < m["scale_before"]
-                   or m["elapsed_seconds"] <= 0 or m.get("input_tokens") != PROFILE["accumulate"]*PROFILE["context"]
-                   for m in record["metrics"])
+            or any(not valid_metric(m) for m in record["metrics"])
             or len(record.get("baseline_eval", [])) != len(fixture()[1])
-            or any(type(v) not in (int,float) or not math.isfinite(v) for v in record["baseline_eval"])
+            or any(type(v) not in (int,float) or not math.isfinite(v) or v < 0 for v in record["baseline_eval"])
             or json.loads((path / "adapter/EXPERIMENT_ONLY.json").read_bytes()) != MARKER):
         raise ValueError("checkpoint identity, cursor, metrics or checksum mismatch")
     return record
@@ -372,6 +441,13 @@ def restore_state(path, optimizer, scaler, torch, np):
 
 
 def validate_lora(config):
+    unsupported = ("use_rslora", "use_dora", "use_qalora", "fan_in_fan_out", "lora_bias", "modules_to_save",
+                   "rank_pattern", "alpha_pattern", "layers_to_transform", "layers_pattern", "loftq_config",
+                   "eva_config", "corda_config", "target_parameters", "exclude_modules", "auto_mapping")
+    if any(getattr(config, name, None) for name in unsupported):
+        raise RuntimeError("unsupported LoRA architecture override")
+    if getattr(config,"peft_type","LORA") != "LORA" or getattr(config,"init_lora_weights",True) is not True:
+        raise RuntimeError("unsupported LoRA type or initialization")
     if (config.r != PROFILE["rank"] or config.lora_alpha != PROFILE["alpha"]
             or config.lora_dropout != PROFILE["dropout"] or set(config.target_modules) != set(PROFILE["target_modules"])
             or config.bias != "none" or config.task_type != "CAUSAL_LM"
@@ -421,10 +497,13 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.deterministic = True; torch.backends.cudnn.benchmark = False
     train, evaluation = fixture()
-    validate_disjoint(train, evaluation)
+    raw_disjoint=validate_disjoint(train, evaluation)
     tokenizer = AutoTokenizer.from_pretrained(str(weights), local_files_only=True, trust_remote_code=False, use_fast=True)
-    encoded = [encode_full_context(tokenizer, pair) for pair in train]
-    eval_encoded = [encode_full_context(tokenizer, pair) for pair in evaluation]
+    padded_train, padded_eval = [], []
+    encoded = [encode_full_context(tokenizer, pair, "context", padded_train) for pair in train]
+    eval_encoded = [encode_full_context(tokenizer, pair, "observation", padded_eval) for pair in evaluation]
+    padded_disjoint=validate_disjoint(padded_train, padded_eval)
+    public_overlap=check_public_overlap(train,padded_train)
     order = list(range(len(encoded)))
     random.Random(PROFILE["seed"]).shuffle(order)
     identity = {**MARKER, "run_id": run.name, "started_at": started, "profile_sha256": digest(PROFILE),
@@ -434,7 +513,9 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
                 "driver_version": preflight["hardware"]["driver_version"], "preflight_identity": preflight["identity"],
                 "preflight_sha256": file_hash(ROOT/"scripts/t4_fp16_preflight.py"),
                 "device_total_bytes": hardware["total_bytes"], "train_sha256": digest(train),
-                "eval_sha256": digest(evaluation), "encoded_sha256": digest([encoded, eval_encoded]),
+                "eval_sha256": digest(evaluation), "padded_train_sha256": digest(padded_train),
+                "padded_eval_sha256": digest(padded_eval), "encoded_sha256": digest([encoded, eval_encoded]),
+                "public_corpus_pins":{name:list(pin) for name,pin in PUBLIC_CORPORA.items()},"overlap": {"raw":raw_disjoint,"padded":padded_disjoint,"public":public_overlap},
                 "order_sha256": digest(order)}
     cursor = checkpoint_metadata(resume_path, identity) if resume_path else None
     if cursor:
@@ -456,10 +537,15 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
             or module.weight.quant_state is None or module.weight.quant_state.quant_type != "nf4"
             or not module.weight.quant_state.nested for module in quantized):
         raise RuntimeError("NF4 double-quant/FP16 compute contract not established")
+    for module in quantized:
+        state = module.weight.quant_state
+        if state.state2 is None or not all(finite(torch,tensor) for tensor in
+                (state.absmax,state.code,state.state2.absmax,state.state2.code,state.offset)):
+            raise RuntimeError("nonfinite or missing nested NF4 quantization state")
     base.config.use_cache = False
     base = prepare_model_for_kbit_training(base, use_gradient_checkpointing=True,
                                            gradient_checkpointing_kwargs={"use_reentrant": False})
-    model = (PeftModel.from_pretrained(base, str(resume_path/"adapter"), is_trainable=True, autocast_adapter_dtype=True)
+    model = (PeftModel.from_pretrained(base, str(resume_path/"adapter"), is_trainable=True, autocast_adapter_dtype=True, local_files_only=True)
              if resume_path else get_peft_model(base, LoraConfig(task_type="CAUSAL_LM", r=PROFILE["rank"], lora_alpha=PROFILE["alpha"],
                                 lora_dropout=PROFILE["dropout"], target_modules=PROFILE["target_modules"], bias="none"),
                                 autocast_adapter_dtype=True))
@@ -488,7 +574,7 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
 
     def loss_fn(example):
         ids, labels = (torch.tensor([part], device="cuda:0") for part in example)
-        with sdpa_kernel(SDPBackend.MATH), torch.amp.autocast("cuda", dtype=torch.float16):
+        with torch.amp.autocast("cuda", dtype=torch.float16):
             output = model(input_ids=ids, labels=labels, attention_mask=torch.ones_like(ids), use_cache=False)
         if not finite(torch, output.logits) or not finite(torch, output.loss):
             raise RuntimeError("nonfinite model logits or loss")
@@ -497,11 +583,11 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
     def evaluate():
         model.eval()
         result = []
-        with torch.no_grad():
+        with sdpa_kernel(SDPBackend.MATH), torch.no_grad():
             for example in eval_encoded:
                 deadline()
                 value = float(loss_fn(example).item())
-                if not math.isfinite(value):
+                if not math.isfinite(value) or value < 0:
                     raise RuntimeError("nonfinite synthetic evaluation loss")
                 result.append(value)
                 memory(torch)
@@ -510,7 +596,7 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
 
     if cursor:
         restore_state(resume_path, optimizer, scaler, torch, np)
-        check_optimizer_state(torch, optimizer, params)
+        check_optimizer_state(torch, optimizer, params, cursor["updates"])
         metrics, baseline = cursor["metrics"], cursor["baseline_eval"]
     else:
         metrics, baseline = [], evaluate()
@@ -519,10 +605,13 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
         offset = step*PROFILE["accumulate"]
         window = [encoded[i] for i in order[offset:offset+PROFILE["accumulate"]]]
         step_started = time.monotonic()
-        metric = effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline, lambda: memory(torch))
+        metric = effective_update(torch, optimizer, scaler, params, window, loss_fn, deadline,
+                                  lambda: memory(torch), lambda: sdpa_kernel(SDPBackend.MATH), step+1)
         elapsed = time.monotonic() - step_started
         metric.update({"memory": memory(torch), "input_tokens": sum(len(e[0]) for e in window),
                        "elapsed_seconds": elapsed, "tokens_per_second": sum(len(e[0]) for e in window) / elapsed})
+        if not valid_metric(metric):
+            raise RuntimeError("optimizer window metric failed validation")
         metrics.append(metric)
         save_checkpoint(run, model, optimizer, scaler, torch, np, identity, metrics, baseline)
         deadline()
@@ -535,6 +624,7 @@ def _run(run, weights, started, remaining, pause_after, resume_path):
                 "paired_loss_delta": [b-a for a,b in zip(baseline,result,strict=True)] if result is not None else None,
                 "elapsed_wall_seconds": time.time()-started,
                 "adapter_sha256": file_hash(run/f"checkpoint-{len(metrics)}/adapter/adapter_model.safetensors"),
+                "resume_equivalence": "UNVERIFIED; compare independently authorized uninterrupted and paused/resumed runs at equal updates and pinned identities; no promotion",
                 "evidence": "synthetic numerical pilot only; not release or human review evidence"})
 
 
@@ -564,6 +654,13 @@ def main(argv=None):
         return execute(args, run, parser)
     finally:
         os.umask(old_umask)
+
+
+def stop_worker(process):
+    process.kill()
+    process.join(5.)
+    if process.is_alive():
+        raise RuntimeError("worker kill requested; OS/driver termination did not confirm within five seconds")
 
 
 def execute(args, run, parser):
@@ -605,7 +702,7 @@ def execute(args, run, parser):
             process.start()
             process.join(max(0., remaining - (time.monotonic() - watchdog_started)))
             if process.is_alive():
-                process.kill(); process.join()
+                stop_worker(process)
                 raise RuntimeError("pilot watchdog stopped execution at wall-time limit")
             if process.exitcode != 0:
                 raise RuntimeError("pilot worker failed; inspect local failure record")
@@ -617,7 +714,11 @@ def execute(args, run, parser):
             return 0
         except KeyboardInterrupt:
             if process.is_alive():
-                process.kill(); process.join()
+                try:
+                    stop_worker(process)
+                except RuntimeError as exc:
+                    atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": "FAILED", "error": str(exc)})
+                    return 1
             atomic_json(run/"run.json", {**MARKER, "started_at": started, "status": "INTERRUPTED"})
             return 130
         except Exception as exc:
