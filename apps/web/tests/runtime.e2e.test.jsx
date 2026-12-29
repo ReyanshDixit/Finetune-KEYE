@@ -206,11 +206,13 @@ it('resets the inactivity clock when successive chunks arrive', async () => {
 
 it('sends web mode only when chosen and retains an explicit off setting for retries', async () => {
   await setup(complete);
+  fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
   const mode = screen.getByRole('combobox', { name: 'Web search' });
   fireEvent.change(mode, { target: { value: 'on' } });
   send('Europa');
   await response().findByText('Complete');
   expect(requests[0].retrieval).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));
   fireEvent.change(mode, { target: { value: 'off' } });
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await response().findByText('Complete');

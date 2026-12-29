@@ -65,7 +65,7 @@ export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation
     }
   }
 
-  return <details className="vision-panel"><summary>Describe video frames</summary>
+  return <details className="vision-panel"><summary><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Describe video frames</span></summary>
     <form onSubmit={submit} aria-label="Local ordered video frame observation">
       <label>MP4 or WebM (≤20 MiB, 0.25–30 seconds)<input ref={input} type="file" accept="video/mp4,video/webm" disabled={Boolean(busy) || disabled}
         onChange={event => { setFile(event.target.files?.[0] ?? null); setSamples(null); setError(''); setAnswer(''); }} /></label>

@@ -14,6 +14,15 @@ const frame = (event, data) => 'event: ' + event + '\ndata: ' + JSON.stringify(d
 const delta = text => frame('message.delta', { message_id: 'sample', delta: text });
 let stalledOnce = false;
 const fake = createServer((req, res) => {
+  if (cycle === 'short' && req.method === 'GET' && req.url === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({status: 'ok', mode: 'fake', vision_enabled: true, vision_frames_enabled: true, visual_chat_enabled: true})); return;
+  }
+  if (cycle === 'short' && req.method === 'POST' && req.url === '/v1/vision/analyze') {
+    req.resume(); req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({observation: 'Visual layout fixture only.', verified: false}));
+    }); return;
+  }
   if (req.method !== 'POST' || req.url !== '/v1/chat/stream') { res.writeHead(404).end(); return; }
   let raw = ''; req.on('data', chunk => { raw += chunk; });
   req.on('end', async () => {
@@ -23,12 +32,12 @@ const fake = createServer((req, res) => {
     const stall = prompt.includes('idle-stall') && !stalledOnce;
     if (stall) { stalledOnce = true; frames.push(delta('This prefix arrived before the connection stalled.')); }
     else if (prompt.includes('style-sample')) {
-      frames.push(delta('## Clear, considered answers\n\nA readable paragraph with *lighter body text* and a compact example.\n\n```python\nvalues = [1, 2, 2]\nprint(set(values))\n```\n\nRead [Source: Python documentation](https://docs.python.org/).'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 34, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+      frames.push(frame('tool.status', {name: 'citations', state: 'completed'}), delta('## Clear, considered answers\n\nA readable paragraph with *lighter body text* and a compact example.\n\n```python\nvalues = [1, 2, 2]\nprint(set(values))\n```\n\nRead [Source: Python documentation](https://docs.python.org/).'), frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 34, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     }
     else if (prompt.includes('source-literal')) {
       frames.push(delta('```text\nSources: https://example.com/code (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'interrupted' }));
     } else if (prompt.includes('source-list')) {
-      frames.push(delta('Verified fixture source list. Sources: https://example.com/path;parameter (retrieved 2026-12-24T00:00:00Z); https://example.com/two (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
+      frames.push(frame('tool.status', {name: 'citations', state: 'completed'}), delta('Verified fixture source list. Sources: https://example.com/path;parameter (retrieved 2026-12-24T00:00:00Z); https://example.com/two (retrieved 2026-12-24T00:00:00Z).'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
     } else if (prompt.includes('malformed')) {
       frames.push(delta('This valid prefix is preserved.'), frame('message.delta', { message_id: 'sample', delta: 9 }),
         delta('This tail must not appear.'), frame('message.completed', { message_id: 'sample', finish_reason: 'stop' }));
@@ -88,17 +97,17 @@ async function until(fn, timeout=15000) {
     if (cycle === 'motion') {
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       const frameLayout = await evaluate("['.sidebar','.main'].map(selector=>{const e=document.querySelector(selector);const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,radius:getComputedStyle(e).borderRadius}})");
-      assert.deepEqual(frameLayout,[{top:8,bottom:892,radius:'28px'},{top:8,bottom:892,radius:'28px'}]);
+      assert.deepEqual(frameLayout,[{top:0,bottom:900,radius:'0px'},{top:0,bottom:900,radius:'0px'}]);
       const emptyComposer = await evaluate("document.querySelector('.compose-area form').getBoundingClientRect().y");assert.ok(emptyComposer>300 && emptyComposer<530);
-      const button = await evaluate("(()=>{const e=document.querySelector('.new-chat');const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,radius:getComputedStyle(e).borderRadius,color:getComputedStyle(e).color,icon:!!e.querySelector('svg')}})()");
-      assert.equal(button.radius,'28px');assert.equal(button.icon,true);
+      const button = await evaluate("(()=>{const e=document.querySelector('.new-chat');const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,radius:getComputedStyle(e).borderRadius,color:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor,icon:!!e.querySelector('svg')}})()");
+      assert.equal(button.radius,'8px');assert.equal(button.icon,true);
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:button.x,y:button.y});
-      const hover = await evaluate("getComputedStyle(document.querySelector('.new-chat')).color");
-      assert.equal(hover,'rgb(17, 17, 17)'); assert.notEqual(hover,button.color);
+      const hover = await until(async () => { const background = await evaluate("getComputedStyle(document.querySelector('.new-chat')).backgroundColor"); return background === 'rgb(72, 70, 65)' && background; });
+      assert.equal(hover,'rgb(72, 70, 65)'); assert.notEqual(hover,button.background);
       await capture('workspace-frames');
       await prompt('Show motion-sample response');
-      await until(() => evaluate("Boolean(document.querySelector('.status.streaming'))"));
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('.status.streaming'),'::before').animationName"),'pulse');
+      await until(() => evaluate("Boolean(document.querySelector('.loading-dots i'))"));
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.loading-dots i')).animationName"),'pulse');
       await until(() => evaluate("Boolean(document.querySelector('.stream-text')?.textContent)"));
       const motion = await evaluate("getComputedStyle(document.querySelector('.stream-text')).animationName");assert.equal(motion,'response-reveal');
       await capture('response-motion');
@@ -112,10 +121,10 @@ async function until(fn, timeout=15000) {
     }
     if (cycle === 'compact') {
       await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
-      const layout=await evaluate("(()=>{const form=document.querySelector('.compose-area form');const r=form.getBoundingClientRect();const s=getComputedStyle(form);return {x:r.x,y:r.y,w:r.width,h:r.height,radius:s.borderTopLeftRadius,opacity:s.opacity,background:s.backgroundColor,hiddenMetadata:!document.querySelector('.model-meta,.disclaimer,.sidebar-footer'),settingsClosed:!document.querySelector('.history-settings').open}})()");
-      assert.ok(Math.abs(layout.x-27)<=1);assert.equal(layout.y,757);assert.equal(layout.w,337);assert.equal(layout.h,55);assert.equal(layout.radius,'28px');assert.equal(layout.opacity,'1');assert.equal(layout.hiddenMetadata,true);assert.equal(layout.settingsClosed,true);
-      await send('Input.dispatchMouseEvent',{type:'mousePressed',x:80,y:780,button:'left',clickCount:1});
-      await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:80,y:780,button:'left',clickCount:1});
+      const layout=await evaluate("(()=>{const form=document.querySelector('.compose-area form');const r=form.getBoundingClientRect();const s=getComputedStyle(form);const m=form.querySelector('.composer-model').getBoundingClientRect();const b=form.querySelector('.primary').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,modelGap:b.left-m.right,radius:s.borderTopLeftRadius,opacity:s.opacity,background:s.backgroundColor,hiddenMetadata:!document.querySelector('.model-meta,.disclaimer,.sidebar-footer'),settingsClosed:!document.querySelector('.history-settings').open}})()");
+      assert.ok(Math.abs(layout.x-12)<=1);assert.ok(Math.abs(layout.w-366)<=1);assert.ok(layout.modelGap>=0&&layout.modelGap<=12);assert.ok(layout.h>=90 && layout.h<=115);assert.ok(Math.abs(layout.y+layout.h-832)<=1);assert.equal(layout.radius,'14px');assert.equal(layout.opacity,'1');assert.equal(layout.hiddenMetadata,true);assert.equal(layout.settingsClosed,true);
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',x:80,y:layout.y+24,button:'left',clickCount:1});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:80,y:layout.y+24,button:'left',clickCount:1});
       const tap=await evaluate("({focus:document.activeElement.id,outline:getComputedStyle(document.activeElement).outlineStyle,keyboard:document.querySelector('.shell').dataset.keyboard})");
       assert.equal(tap.focus,'composer');assert.equal(tap.outline,'none');assert.equal(tap.keyboard,'false');
       await capture('compact-composer-mobile');
@@ -123,24 +132,69 @@ async function until(fn, timeout=15000) {
       await capture('compact-composer-desktop');
       assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,layout,tap,errors}));return;
     }
+    if (cycle === 'dock') {
+      await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+      const dimensions = () => evaluate("(()=>{const f=document.querySelector('.composer-form'),r=f.getBoundingClientRect(),p=f.querySelector('.composer-plus').getBoundingClientRect(),t=f.querySelector('textarea').getBoundingClientRect(),m=f.querySelector('.composer-model').getBoundingClientRect(),b=f.querySelector('.primary').getBoundingClientRect();return {width:r.width,height:r.height,radius:getComputedStyle(f).borderRadius,plusLeft:p.left,textLeft:t.left,modelLeft:m.left,modelRight:m.right,sendLeft:b.left,resize:getComputedStyle(f.querySelector('textarea')).resize,viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth}})()");
+      const empty=await dimensions();
+      assert.ok(Math.abs(empty.width-656)<=1);assert.ok(empty.height>=96&&empty.height<=115);assert.equal(empty.radius,'14px');assert.equal(empty.resize,'none');assert.equal(empty.overflow,false);assert.ok(empty.modelLeft>empty.plusLeft&&empty.sendLeft-empty.modelRight>=0&&empty.sendLeft-empty.modelRight<=12);
+      await prompt('Measure active dock');
+      await until(() => evaluate("Boolean(document.querySelector('.status.complete'))"));
+      const short=await dimensions();
+      assert.ok(Math.abs(short.width-768)<=1);assert.ok(short.height>=44&&short.height<=55);assert.ok(short.plusLeft<short.textLeft&&short.textLeft<short.modelLeft&&short.modelLeft<short.sendLeft);assert.equal(short.radius,'14px');
+      await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,Array.from({length:12},()=> 'A long multiline draft').join('\\n'));box.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      await until(async () => (await dimensions()).height>short.height+15);
+      const long=await dimensions();assert.ok(long.height>short.height&&long.height<=115);assert.equal(long.overflow,false);
+      for (const width of [320,393,768,1440]) {
+        await send('Emulation.setDeviceMetricsOverride',{width,height:720,deviceScaleFactor:1,mobile:width<=700});
+        const layout=await dimensions();assert.equal(layout.overflow,false);assert.ok(layout.width<=width);assert.ok(layout.plusLeft<layout.textLeft&&layout.textLeft<layout.modelLeft&&layout.modelLeft<layout.sendLeft);
+      }
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,empty,short,long,errors}));return;
+    }
+    if (cycle === 'short') {
+      await until(() => evaluate("document.querySelectorAll('.vision-panel').length===2"));
+      await evaluate("document.querySelector('.composer-plus').click()");
+      await evaluate("document.querySelector('.vision-panel summary').click()");
+      await evaluate("(()=>{const input=document.querySelector('.vision-panel input[type=file]');const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([1,2,3])],'synthetic-layout.png',{type:'image/png'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await until(() => evaluate("!document.querySelector('.vision-panel button[type=submit]').disabled"));
+      await evaluate("document.querySelector('.vision-panel button[type=submit]').click()");
+      await until(() => evaluate("[...document.querySelectorAll('.vision-panel button')].some(b=>b.textContent==='Attach observation')"));
+      await evaluate("[...document.querySelectorAll('.vision-panel button')].find(b=>b.textContent==='Attach observation').click();document.querySelectorAll('.vision-panel summary')[1].click()");
+      await until(() => evaluate("document.querySelector('[aria-label=\"Pending visual attachment\"]') && document.querySelectorAll('.vision-panel[open]').length===2"));
+      await evaluate("(()=>{const box=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(box,'slow layout control');box.dispatchEvent(new Event('input',{bubbles:true}));box.style.height='130px';})()");
+      const cells=[];
+      for (const height of [320,360]) {
+        await send('Emulation.setDeviceMetricsOverride',{width:390,height,deviceScaleFactor:1,mobile:true});
+        const geometry = await evaluate("(()=>{const btn=document.querySelector('.composer-form .primary'),r=btn.getBoundingClientRect(),acc=document.querySelector('.composer-accessories');return {height:innerHeight,width:innerWidth,scrollWidth:document.documentElement.scrollWidth,sendTop:r.top,sendBottom:r.bottom,sendHeight:r.height,accessoriesHeight:acc.clientHeight,accessoriesScroll:acc.scrollHeight,webOff:document.querySelector('.web-mode').value==='off'&&document.querySelector('.web-mode').disabled,sendEnabled:!btn.disabled}})()");
+        assert.equal(geometry.height,height);assert.ok(geometry.scrollWidth<=geometry.width);assert.ok(geometry.sendTop>=0&&geometry.sendBottom<=height);assert.ok(geometry.sendHeight>=36);assert.ok(geometry.accessoriesHeight>0&&geometry.accessoriesScroll>geometry.accessoriesHeight);assert.ok(geometry.webOff&&geometry.sendEnabled);cells.push(geometry);
+      }
+      await evaluate("document.querySelector('.composer-form button[type=submit]').click()");
+      await until(() => evaluate("Boolean(document.querySelector('.composer-form .stop'))"));
+      const stop = await evaluate("(()=>{const r=document.querySelector('.composer-form .stop').getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight}})()");
+      assert.ok(stop.top>=0&&stop.bottom<=stop.viewport&&stop.height>=36);
+      await evaluate("document.querySelector('.composer-form .stop').click()");
+      await until(() => evaluate("Boolean(document.querySelector('.status.aborted'))"));
+      assert.deepEqual(errors,[]); console.log(JSON.stringify({stamp,cells,stop,errors}));return;
+    }
     if (cycle === 'style') {
       await evaluate("document.fonts.ready.then(()=>true)");
-      const empty = await evaluate("({font:getComputedStyle(document.documentElement).fontFamily,bodyWeight:getComputedStyle(document.body).fontWeight,heading:getComputedStyle(document.querySelector('.empty h2')).color,headingWeight:getComputedStyle(document.querySelector('.empty h2')).fontWeight,loaded:[...document.fonts].some(f=>f.family==='Figtree' && f.status==='loaded')})");
-      assert.ok(empty.font.startsWith('Figtree')); assert.equal(empty.bodyWeight,'400'); assert.equal(empty.heading,'rgb(0, 0, 0)'); assert.equal(empty.headingWeight,'700'); assert.equal(empty.loaded,true);
+      const empty = await evaluate("({font:getComputedStyle(document.documentElement).fontFamily,bodyWeight:getComputedStyle(document.body).fontWeight,heading:getComputedStyle(document.querySelector('.empty h2')).color,headingWeight:getComputedStyle(document.querySelector('.empty h2')).fontWeight,headingFont:getComputedStyle(document.querySelector('.empty h2')).fontFamily,loaded:[...document.fonts].some(f=>f.family==='Figtree' && f.status==='loaded')})");
+      assert.ok(empty.font.startsWith('Figtree')); assert.equal(empty.bodyWeight,'400'); assert.equal(empty.heading,'rgb(238, 234, 227)'); assert.equal(empty.headingWeight,'400'); assert.ok(empty.headingFont.startsWith('Georgia')); assert.equal(empty.loaded,true);
       await capture('figtree-empty');
       await prompt('Show style-sample');
       await until(() => evaluate("Boolean(document.querySelector('.status.complete') && document.querySelector('.code-block') && document.querySelector('.citation'))"));
       await evaluate("document.fonts.ready.then(()=>true)");
-      const boxes = await evaluate("['form','.message.user','.code-block','.citation','.usage'].map(selector=>{const style=getComputedStyle(document.querySelector(selector));return {selector,radius:style.borderTopLeftRadius,background:style.backgroundColor,opacity:style.opacity}})");
-      for (const box of boxes) { assert.equal(box.radius,'28px'); assert.equal(box.background,'rgb(217, 217, 217)'); assert.equal(box.opacity,'1'); }
+      const boxes = await evaluate("['.composer-form','.message.user','.code-block','.citation'].map(selector=>{const style=getComputedStyle(document.querySelector(selector));return {selector,radius:style.borderTopLeftRadius,background:style.backgroundColor,opacity:style.opacity,border:style.borderTopWidth}})");
+      const colors={'.composer-form':'rgb(48, 48, 46)','.message.user':'rgb(42, 41, 40)','.code-block':'rgb(37, 37, 36)','.citation':'rgb(48, 48, 46)'};
+      for (const box of boxes) { assert.equal(box.radius,'14px'); assert.equal(box.background,colors[box.selector]); assert.equal(box.opacity,'1'); assert.equal(box.border,'0px'); }
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.usage')).backgroundColor"),'rgba(0, 0, 0, 0)');
       const typography = await evaluate("({headline:getComputedStyle(document.querySelector('.message-content h2')).fontWeight,color:getComputedStyle(document.querySelector('.message-content h2')).color,body:getComputedStyle(document.querySelector('.message-content p')).fontWeight,face:[...document.fonts].filter(f=>f.family==='Figtree'&&f.status==='loaded').map(f=>f.style)})");
-      assert.equal(typography.headline,'700'); assert.equal(typography.color,'rgb(0, 0, 0)'); assert.equal(typography.body,'400'); assert.ok(typography.face.includes('normal')); assert.ok(typography.face.includes('italic'));
+      assert.equal(typography.headline,'700'); assert.equal(typography.color,'rgb(238, 234, 227)'); assert.equal(typography.body,'400'); assert.ok(typography.face.includes('normal')); assert.equal(await evaluate("getComputedStyle(document.querySelector('.message-content em')).fontStyle"),'normal');
       await evaluate("document.querySelector('.code-head button').focus()");
       await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
       await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
       const focus=await evaluate("({width:getComputedStyle(document.activeElement).outlineWidth,color:getComputedStyle(document.activeElement).outlineColor,tag:document.activeElement.tagName})");
       assert.equal(focus.tag,'PRE');
-      assert.equal(focus.width,'3px'); assert.equal(focus.color,'rgb(56, 56, 56)');
+      assert.equal(focus.width,'3px'); assert.equal(focus.color,'rgb(220, 161, 130)');
       await capture('figtree-desktop');
       await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
       const mobile=await evaluate("({document:document.documentElement.scrollWidth,viewport:innerWidth})");

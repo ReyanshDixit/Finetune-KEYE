@@ -24,6 +24,7 @@ const fake = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
     const frames = [
       frame('message.start', { request_id: 'visual', message_id: 'sample', role: 'assistant', model: 'visual-fixture' }),
+      frame('tool.status', { name: 'citations', state: 'completed' }),
       ...markdown.match(/[\s\S]{1,60}/g).map(delta => frame('message.delta', { message_id: 'sample', delta })),
       frame('message.usage', { message_id: 'sample', usage: { prompt_tokens: 12, completion_tokens: 76, cached_tokens: 0, retrieval_tokens: 0, compression_ratio: 1 } }),
       frame('message.completed', { message_id: 'sample', finish_reason: 'stop' })
@@ -73,7 +74,7 @@ async function until(fn, timeout=15000) {
     await send('Page.navigate', { url });
     await until(() => evaluate("Boolean(document.querySelector('.main[data-transport] .empty'))"));
     const font = await evaluate("getComputedStyle(document.documentElement).fontFamily");
-    assert.ok(font.startsWith('"Google Sans"'));
+    assert.ok(font.startsWith('Figtree'));
     await capture('classic-empty');
     await evaluate("document.querySelector('.empty button').click()");
     await until(() => evaluate("document.querySelector('#composer').value.length > 0"));
@@ -84,7 +85,7 @@ async function until(fn, timeout=15000) {
     try { await until(() => evaluate("Boolean(document.querySelector('.code-block') && document.querySelector('table'))"), 5000); } catch (error) { console.error(await evaluate("document.body.innerText"), errors); throw error; }
     assert.equal(await evaluate("document.querySelector('.status.complete')?.textContent"), "Complete");
     const details = await evaluate("({table:document.querySelector('table').rows.length, citation:document.querySelector('.citation')?.textContent, usage:document.querySelector('.usage')?.textContent, code:document.querySelector('.code-block pre')?.textContent, overflow:document.documentElement.scrollWidth>innerWidth})");
-    assert.equal(details.table, 3); assert.equal(details.citation, 'Source: Python documentation'); assert.equal(details.usage, '12 input · 76 output'); assert.ok(details.code.includes('sorted(set(values))')); assert.equal(details.overflow, false);
+    assert.equal(details.table, 3); assert.ok(details.citation.includes('Source: Python documentation')); assert.ok(details.citation.includes('https://docs.python.org/3/tutorial/datastructures.html')); assert.equal(details.usage, '12 input · 76 output'); assert.ok(details.code.includes('sorted(set(values))')); assert.equal(details.overflow, false);
     await until(() => evaluate("Boolean(document.querySelector('form button[type=submit]'))"));
     await capture('classic-complete');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });

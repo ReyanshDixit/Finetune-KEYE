@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
-import { runtimeTransport, TransportError, visualObservation, type VisualObservation, type ChatMessage, type ChatTransport } from './transport';
+import { runtimeTransport, TransportError, visualObservation, readDocumentAttachment, DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, type DocumentAttachment, type VisualObservation, type ChatMessage, type ChatTransport } from './transport';
 import { VisionPanel } from './VisionPanel';
 import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
@@ -19,13 +19,14 @@ const uid = () => crypto.randomUUID();
 const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
 const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
 
-type MarkdownRenderer = ComponentType<{ text: string; allowSources?: boolean }>;
+type PendingDocument = { attachment: DocumentAttachment; name: string };
+type MarkdownRenderer = ComponentType<{ text: string; allowSources?: boolean; onChoice?: (answer: string) => void }>;
 const loadMarkdown = () => import('./MarkdownMessage');
 const announcements: Record<Status, string> = { loading: 'Preparing a response.', streaming: 'Response streaming.', complete: 'Response complete.', error: 'Response failed.', aborted: 'Response stopped.', partial: 'Response cut off.' };
 
 function PlainMessage({ text }: { text: string }) { return <p className="stream-text">{text}</p>; }
 
-function Bubble({ message: m, formatter: Formatter }: { message: Message; formatter: MarkdownRenderer | null }) {
+const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice }: { message: Message; formatter: MarkdownRenderer | null; onChoice?: (answer: string) => void }) {
   const [copy, setCopy] = useState('');
   async function copyAnswer() {
     try { await navigator.clipboard.writeText(m.text); setCopy('Copied'); }
@@ -35,20 +36,21 @@ function Bubble({ message: m, formatter: Formatter }: { message: Message; format
   const assistant = m.role === 'assistant';
   const streaming = m.status === 'streaming' || m.status === 'loading';
   const activity = streaming && activeTool(m.tools);
+  const waiting = assistant && streaming && !m.text;
   return <article data-model={m.model} className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
-    {assistant && <div className={m.status === 'complete' ? 'message-meta sr-only' : 'message-meta'}><span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
+    {assistant && <div className={m.status === 'complete' || (streaming && !waiting) ? 'message-meta sr-only' : 'message-meta'}>{waiting && <span className="loading-dots" aria-hidden="true"><i /><i /><i /></span>}<span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
-      {m.text && (assistant ? streaming ? <PlainMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
+      {m.text && (assistant ? streaming ? <PlainMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} onChoice={m.status === 'complete' ? onChoice : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
       {m.status === 'streaming' && <span className="cursor" aria-hidden="true" />}
     </div>
     {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
     {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
     {m.status === 'aborted' && <p className="notice">Generation stopped. Retry to start a fresh response.</p>}
-    {assistant && m.text && !streaming && <button type="button" className="copy-answer" onClick={copyAnswer} aria-live="polite">{copy || 'Copy answer'}</button>}
-    {m.usage && <span className="usage" role="group" title={`${m.usage.cached_tokens} cached; ${m.usage.retrieval_tokens} retrieved; compression ${m.usage.compression_ratio}`} aria-label={`Usage: ${m.usage.prompt_tokens} prompt and ${m.usage.completion_tokens} completion tokens`}>{m.usage.prompt_tokens} input · {m.usage.completion_tokens} output</span>}
+    {assistant && m.text && !streaming && <button type="button" className="copy-answer" onClick={copyAnswer} aria-live="polite" title={copy || 'Copy answer'}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span className="sr-only">{copy || 'Copy answer'}</span></button>}
+    {m.usage && <span className="usage sr-only" role="group" title={`${m.usage.cached_tokens} cached; ${m.usage.retrieval_tokens} retrieved; compression ${m.usage.compression_ratio}`} aria-label={`Usage: ${m.usage.prompt_tokens} prompt and ${m.usage.completion_tokens} completion tokens`}>{m.usage.prompt_tokens} input · {m.usage.completion_tokens} output</span>}
   </article>;
-}
+});
 
 export function App({ transport = runtimeTransport }: { transport?: ChatTransport } = {}) {
   const [initial] = useState(readHistory);
@@ -56,6 +58,10 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const [active, setActive] = useState(() => initial.history?.active ?? conversations[0]!.id);
   const [drawer, setDrawer] = useState(false);
   const [web, setWeb] = useState<'auto' | 'on' | 'off'>('auto');
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const toolsRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (toolsOpen) toolsRegion.current?.querySelector<HTMLElement>('select:not(:disabled), summary, button:not(:disabled)')?.focus(); }, [toolsOpen]);
   const [connection, setConnection] = useState(transport === runtimeTransport ? 'Checking runtime' : transport.label);
   const [visionEnabled, setVisionEnabled] = useState(false);
   const [visionBusy, setVisionBusy] = useState(false);
@@ -65,7 +71,17 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const [visualChatEnabled, setVisualChatEnabled] = useState(false);
   const visualChatAvailable = useRef(false);
   const [pendingVisual, setPendingVisual] = useState<VisualObservation | null>(null);
-  const [visualTurnLocal, setVisualTurnLocal] = useState(false);
+  const [attachmentTurnLocal, setAttachmentTurnLocal] = useState(false);
+  const [documentChatEnabled, setDocumentChatEnabled] = useState(false);
+  const documentChatAvailable = useRef(false);
+  const [pendingDocument, setPendingDocument] = useState<PendingDocument | null>(null);
+  const pendingDocumentRef = useRef<PendingDocument | null>(null);
+  const [documentNotice, setDocumentNotice] = useState('');
+  const [documentBusy, setDocumentBusy] = useState(false);
+  const documentBusyRef = useRef(false);
+  const documentVersion = useRef(0);
+  const documentPicker = useRef<HTMLInputElement>(null);
+  const attachmentBusy = visualBusy || documentBusy;
   const [visualNotice, setVisualNotice] = useState("");
   const pendingVisualRef = useRef<VisualObservation | null>(null);
   const clearVisual = useCallback(() => { pendingVisualRef.current = null; setPendingVisual(null); setVisualNotice(""); }, []);
@@ -79,12 +95,31 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     setVisualChatEnabled(enabled);
     if (!enabled) invalidateVisual();
   }, [invalidateVisual]);
-  useEffect(() => () => { pendingVisualRef.current = null; visualChatAvailable.current = false; }, []);
+  const clearDocument = useCallback(() => {
+    documentVersion.current++;
+    pendingDocumentRef.current = null; setPendingDocument(null);
+    documentBusyRef.current = false; setDocumentBusy(false); setDocumentNotice('');
+    if (documentPicker.current) documentPicker.current.value = '';
+  }, []);
+  const updateDocumentCapability = useCallback((enabled: boolean) => {
+    documentChatAvailable.current = enabled;
+    setDocumentChatEnabled(enabled);
+    if (!enabled && (pendingDocumentRef.current || documentBusyRef.current)) {
+      clearDocument();
+      setDocumentNotice('Local document attachment cleared because the runtime is unavailable. Review your message before sending without it.');
+    }
+  }, [clearDocument]);
+  const clearAttachments = useCallback(() => { clearVisual(); clearDocument(); }, [clearVisual, clearDocument]);
+  useEffect(() => () => {
+    pendingVisualRef.current = null; visualChatAvailable.current = false;
+    pendingDocumentRef.current = null; documentChatAvailable.current = false;
+    documentVersion.current++; documentBusyRef.current = false;
+  }, []);
   const settings = useRef<HTMLDetailsElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (transport !== runtimeTransport) { updateVisualCapability(false); return; }
+    if (transport !== runtimeTransport) { updateVisualCapability(false); updateDocumentCapability(false); return; }
     const controller = new AbortController();
     let version = 0;
     const check = async () => {
@@ -92,21 +127,22 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       try {
         const response = await fetch('/healthz', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
         if (!response.ok) throw Error();
-        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean };
+        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean };
         if (controller.signal.aborted || requestVersion !== version) return;
         if (status.status !== 'ok') throw Error();
         setVisionEnabled(status.vision_enabled === true);
         setFramesEnabled(status.vision_enabled === true && status.vision_frames_enabled === true);
         updateVisualCapability(status.vision_enabled === true && status.visual_chat_enabled === true);
+        updateDocumentCapability(status.document_chat_enabled === true);
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
-      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); updateVisualCapability(false); } }
+      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); } }
     };
     void check();
     window.addEventListener('focus', check);
-    return () => { controller.abort(); visualChatAvailable.current = false; window.removeEventListener('focus', check); };
-  }, [transport, updateVisualCapability]);
+    return () => { controller.abort(); visualChatAvailable.current = false; documentChatAvailable.current = false; window.removeEventListener('focus', check); };
+  }, [transport, updateVisualCapability, updateDocumentCapability]);
   useEffect(() => {
     if (!drawer) return;
     nav.current?.querySelector('button')?.focus();
@@ -133,7 +169,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   useEffect(() => {
     if (!saveLocal) return;
     const conflict = () => {
-      saving.current = false; setSaveLocal(false); clearVisual();
+      saving.current = false; setSaveLocal(false); clearAttachments();
       setStorageIssue('Saved history changed in another tab. Reload to use saved chats; current chats remain in memory.');
     };
     const persist = () => {
@@ -148,10 +184,10 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const timer = setTimeout(persist, 250);
     window.addEventListener('pagehide', persist);
     return () => { clearTimeout(timer); window.removeEventListener('pagehide', persist); window.removeEventListener('storage', storageChanged); };
-  }, [saveLocal, conversations, active, clearVisual]);
+  }, [saveLocal, conversations, active, clearAttachments]);
   function toggleLocalHistory() {
     if (saving.current) {
-      clearVisual();
+      clearAttachments();
       saving.current = false; setSaveLocal(false);
       try { clearHistory(savedRevision.current); savedRevision.current = null; setStorageIssue(''); }
       catch { setStorageIssue('Could not clear saved chats. Clear this site’s browser data to remove them.'); }
@@ -175,10 +211,22 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
   const query = searchOpen ? searchQuery.trim().toLowerCase() : '';
-  const visibleConversations = query ? conversations.filter(c => c.title.toLowerCase().includes(query) || c.messages.some(m => m.text.toLowerCase().includes(query))) : conversations;
+  const recentConversations = conversations.filter(c => c.messages.length > 0 || c.draft.trim() || c.title !== 'New conversation');
+  const visibleConversations = query ? recentConversations.filter(c => c.title.toLowerCase().includes(query) || c.messages.some(m => m.text.toLowerCase().includes(query))) : recentConversations;
   const current = conversations.find(c => c.id === active)!;
   const messages = current.messages;
   const { draft, editing } = current;
+  useLayoutEffect(() => {
+    const resizeComposer = () => {
+      const field = input.current;
+      if (!field) return;
+      field.style.height = 'auto';
+      field.style.height = `${field.scrollHeight}px`;
+    };
+    resizeComposer();
+    window.addEventListener('resize', resizeComposer);
+    return () => window.removeEventListener('resize', resizeComposer);
+  }, [draft, messages.length]);
   const background = busy && !busyHere ? conversations.find(c => c.id === runningConversation) : undefined;
   const setDraft = (text: string, edit = editing) => setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: text, editing: edit } : c));
   const lastAssistant = messages.findLast(m => m.role === 'assistant');
@@ -202,20 +250,46 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
 
   function attachObservation(text: string) {
     const observation = visualObservation(text);
-    if (transport !== runtimeTransport || !visualChatEnabled || !visualChatAvailable.current || run.current || visualBusy || !observation) return;
+    if (transport !== runtimeTransport || !visualChatEnabled || !visualChatAvailable.current || run.current || visualBusy || documentBusyRef.current || pendingDocumentRef.current || !observation) return;
     pendingVisualRef.current = observation; setPendingVisual(observation); setVisualNotice("");
   }
 
+  async function chooseDocument(file: File) {
+    if (transport !== runtimeTransport || !documentChatEnabled || !documentChatAvailable.current || run.current
+        || visualBusy || pendingVisualRef.current || documentBusyRef.current) return;
+    const version = ++documentVersion.current;
+    documentBusyRef.current = true; setDocumentBusy(true); setDocumentNotice('');
+    pendingDocumentRef.current = null; setPendingDocument(null);
+    try {
+      const attachment = await readDocumentAttachment(file);
+      if (version !== documentVersion.current || !documentChatAvailable.current || pendingVisualRef.current || run.current) return;
+      const selected = { attachment, name: file.name.slice(0, 160) };
+      pendingDocumentRef.current = selected; setPendingDocument(selected);
+    } catch (reason) {
+      if (version === documentVersion.current) setDocumentNotice(reason instanceof Error ? reason.message : 'Could not read plain-text file.');
+    } finally {
+      if (version === documentVersion.current) { documentBusyRef.current = false; setDocumentBusy(false); }
+    }
+  }
+
   async function start(prompt: string, kind: 'send' | 'retry' | 'edit') {
-    if (!prompt.trim() || run.current || visualBusy) return;
+    if (!prompt.trim() || run.current || visualBusy || documentBusyRef.current) return;
     const attached = kind === 'send' ? pendingVisualRef.current : null;
+    const attachedDocument = kind === 'send' ? pendingDocumentRef.current : null;
     if (kind === 'send' && (pendingVisual !== pendingVisualRef.current
         || (attached && (transport !== runtimeTransport || !visualChatAvailable.current || !visualChatEnabled)))) {
-      clearVisual();
+      clearAttachments();
       setVisualNotice("Local visual attachment changed or became unavailable. No message was sent. Review your message and send again if intended.");
       return;
     }
-    clearVisual();
+    if (kind === 'send' && (pendingDocument !== pendingDocumentRef.current || (attachedDocument && (attached
+        || transport !== runtimeTransport || !documentChatAvailable.current || !documentChatEnabled)))) {
+      clearAttachments();
+      setDocumentNotice('Local document attachment changed or became unavailable. No message was sent. Review your message and send again if intended.');
+      return;
+    }
+    clearAttachments();
+    setToolsOpen(false);
     // Warm the formatter while generating; saved completed messages also request it on restore.
     warmFormatter();
     const conversation = active; const assistantId = kind === 'send' ? uid() : lastAssistant?.id ?? uid();
@@ -229,7 +303,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       }
     }
     request.push({ role: 'user', content: prompt });
-    const controller = new AbortController(); run.current = controller; setVisualTurnLocal(Boolean(attached)); setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
+    const controller = new AbortController(); run.current = controller; setAttachmentTurnLocal(Boolean(attached || attachedDocument)); setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
     setConversations(cs => cs.map(c => {
       if (c.id !== conversation) return c;
       const prefix = kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)));
@@ -239,7 +313,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
     const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
     try {
-      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : web === 'auto' ? undefined : web === 'on')) {
+      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' ? undefined : web === 'on')) {
         if (controller.signal.aborted || run.current !== controller) break;
         if (terminal) break;
         if (frame.event === 'message.start') {
@@ -270,12 +344,12 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       batch.flush(); apply(m => ({ ...m, status: controller.signal.aborted ? 'aborted' : received || wireId !== undefined ? 'partial' : 'error', tools: [], ...(controller.signal.aborted ? {} : { error: error instanceof TransportError ? error.message : 'The stream ended unexpectedly.', retryable: error instanceof TransportError ? error.retryable : true }) }));
     } finally { batch.discard(); if (run.current === controller) {
       if (document.activeElement === stopControl.current) input.current?.focus();
-      run.current = null; setVisualTurnLocal(false); setRunningConversation(null);
+      run.current = null; setAttachmentTurnLocal(false); setRunningConversation(null);
     } }
   }
   const stop = () => run.current?.abort();
   function select(id: string) {
-    clearVisual();
+    clearAttachments();
     setDrawer(false);
     if (id === active) return;
     if (settings.current) settings.current.open = false;
@@ -317,36 +391,44 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     resetToStart.current = showAll; pinned.current = !showAll; setAtBottom(!showAll);
     setConversations(cs => cs.map(c => c.id === active ? { ...c, fullHistory: showAll } : c));
   }
+  const chooseAnswer = useCallback((answer: string) => {
+    if (run.current || attachmentBusy || documentBusyRef.current || editing) return;
+    setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: c.draft ? c.draft + '\n' + answer : answer } : c));
+    input.current?.focus();
+  }, [active, attachmentBusy, editing]);
   function submit(event: FormEvent) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); }
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); } }
-  function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && drawer) { event.preventDefault(); closeDrawer(); return; } if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
+  function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && drawer) { event.preventDefault(); closeDrawer(); return; } if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); return; } if (event.key === 'Escape' && toolsOpen && !attachmentBusy) { event.preventDefault(); setToolsOpen(false); toolsButton.current?.focus(); return; } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
   return <div className="shell" data-keyboard={keyboardFocus} onPointerDownCapture={() => setKeyboardFocus(false)} onKeyDownCapture={e => { if (e.key === 'Tab') setKeyboardFocus(true); }} onKeyDown={keyboard}>
     <a className="skip-link" href="#composer" onClick={e => { e.preventDefault(); input.current?.focus(); }}>Skip to message composer</a>
     {drawer && <button className="scrim" aria-label="Close sessions" onClick={closeDrawer} />}
     <aside ref={nav} className="sidebar" data-drawer={drawer} aria-label="Conversations" data-search-open={searchOpen}>
       <section className="sidebar-profile" aria-label="Workspace">
-        <div className="brand">Rey</div>
+        <div className="brand">KEYE</div>
         <button className="new-chat" onClick={newChat} aria-label="New session" title="New session"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span>New session</span></button>
         <button className="nav-action" onClick={home} aria-label="Home" title="Home"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/></svg><span>Home</span></button>
         <button className="nav-action" onClick={() => { setSearchOpen(open => !open); setSearchQuery(''); }} aria-label="Search sessions" aria-expanded={searchOpen} title="Search sessions"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Search sessions</span></button>
       </section>
       <section className="sidebar-conversations" aria-labelledby="conversation-list-heading">
-        <h2 id="conversation-list-heading">Recent</h2>
+        <h2 id="conversation-list-heading" className={!visibleConversations.length && !searchOpen ? "sr-only" : undefined}>Recent</h2>
         {searchOpen && <input className="session-search" ref={searchInput} aria-label="Search sessions" placeholder="Search sessions…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setSearchOpen(false); setSearchQuery(''); } }} />}
         <nav aria-label="Conversation list">{visibleConversations.map(c => <button className={c.id === active ? 'selected' : ''} aria-current={c.id === active ? 'page' : undefined} onClick={() => openSession(c.id)} key={c.id}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z"/></svg><span className="conversation-title">{c.title}</span>{runningConversation === c.id && <span className="conversation-running"> · Running</span>}</button>)}</nav>
-        {!visibleConversations.length && <p className="search-empty">No matching sessions.</p>}
+        {query && !visibleConversations.length && <p className="search-empty">No matching sessions.</p>}
       </section>
     </aside>
-    <main inert={drawer} className="main" data-transport={transport.label} aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><button className="open-drawer" ref={menuButton} onClick={() => setDrawer(true)} aria-label="Open sessions" aria-expanded={drawer}><svg width="18" height="18" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="M2 5h16M2 10h16M2 15h11"/></svg></button><div><h1 id="chat-title">{current.title}</h1></div><span className="connection" title={connection}>{connection}</span><details ref={settings} className="history-settings"><summary aria-label="History settings" title="History settings"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div className="history-menu"><button type="button" onClick={rename}>Rename session</button><button type="button" disabled={busyHere} onClick={remove}>Delete session</button><button type="button" aria-pressed={saveLocal} onClick={toggleLocalHistory}>Save chats locally</button><span role="status" aria-label="Local history status">{storageIssue || (saveLocal ? 'Local history on · this browser only' : 'Session only · refresh clears chats')}</span></div></details></header>
+    <main inert={drawer} className="main" data-transport={transport.label} aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><button className="open-drawer" ref={menuButton} onClick={() => setDrawer(true)} aria-label="Open sessions" aria-expanded={drawer}><svg width="18" height="18" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor"><path strokeWidth="1.6" strokeLinecap="round" d="M3 7h14M3 13h10"/></svg></button><div><h1 id="chat-title" className={messages.length ? undefined : "sr-only"}>{current.title}</h1></div><span className={connection === 'Runtime unavailable' || connection.includes('unverified model') || connection === 'Checking runtime' || connection === 'Fixture runtime' ? "connection" : "connection sr-only"} title={connection}>{connection}</span><details ref={settings} className="history-settings"><summary aria-label="History settings" title="History settings"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div className="history-menu"><button type="button" onClick={rename}>Rename session</button><button type="button" disabled={busyHere} onClick={remove}>Delete session</button><button type="button" aria-pressed={saveLocal} onClick={toggleLocalHistory}>Save chats locally</button><span role="status" aria-label="Local history status">{storageIssue || (saveLocal ? 'Local history on · this browser only' : 'Session only · refresh clears chats')}</span></div></details></header>
       {(longHistory || (!atBottom && messages.length > 0)) && <div className="transcript-controls" aria-label="Transcript controls">{longHistory && <button type="button" aria-pressed={current.fullHistory} onClick={toggleHistory}>Show all messages</button>}{!atBottom && <button type="button" onClick={jumpLatest}>Jump to latest</button>}</div>}
       <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
-        {!messages.length ? <div className="empty"><h2>How can I help?</h2><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} /></div> : null; })}</div>}
+        {!messages.length ? <div className="empty"><h2>How can I help?</h2><div className="suggestions"><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button><button onClick={() => { setDraft('Explain a difficult concept step by step.'); input.current?.focus(); }}>Explore a concept</button><button onClick={() => { setDraft('Help me break a project into practical steps.'); input.current?.focus(); }}>Plan a project</button><button onClick={() => { setDraft('Quiz me on AI engineering. Return only one closed Markdown code fence with language keye-choice and valid JSON containing exactly a question string and an options array of three plain strings. Do not give the answer yet.'); input.current?.focus(); }}>Quiz me</button></div></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div> : null; })}</div>}
       </div>
-      <section className="compose-area" aria-label="Message composer">{visionEnabled && <VisionPanel disabled={busy || framesBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled ? attachObservation : undefined} />}{framesEnabled && <VideoFramesPanel disabled={busy || visionBusy} onBusy={setFramesBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled ? attachObservation : undefined} />}<div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || visualBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')}>Retry</button><button disabled={busy} onClick={() => { clearVisual(); setDraft(lastUser.text, true); input.current?.focus(); }}>Edit last</button></>}</div></div>
+      <section className="compose-area" aria-label="Message composer"><div className="composer-accessories"><div id="composer-tools" className="composer-tools" ref={toolsRegion} role="region" aria-label="Composer tools" hidden={!toolsOpen}><label className="composer-tool-row"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18"/></svg><span>Web search</span><select className="web-mode" disabled={busyHere || Boolean(pendingVisual || pendingDocument) || attachmentTurnLocal} aria-label="Web search" title="Auto searches current questions. Web sends this question to the configured provider. Off keeps it local." value={pendingVisual || pendingDocument || attachmentTurnLocal ? "off" : web} onChange={e => setWeb(e.target.value as typeof web)}><option value="auto">Auto</option><option value="on">Web</option><option value="off">Off</option></select></label>{documentChatEnabled && transport === runtimeTransport && <div className="document-tool"><input ref={documentPicker} type="file" hidden aria-label="Choose local text file" accept={DOCUMENT_ACCEPT} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void chooseDocument(file); }} /><button className="document-picker" type="button" disabled={busy || attachmentBusy || Boolean(pendingVisual)} onClick={() => documentPicker.current?.click()}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h6"/></svg>Attach text file</button><p className="vision-note">UTF-8 plain text, maximum {DOCUMENT_MAX_BYTES / 1024} KiB. No PDF or binary files. One local-only message; filenames and raw files are not saved.</p></div>}{(visionEnabled || framesEnabled) && <div className="vision-tools" role="group" aria-label="Visual tools">{visionEnabled && <VisionPanel disabled={busy || framesBusy || documentBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} />}{framesEnabled && <VideoFramesPanel disabled={busy || visionBusy || documentBusy} onBusy={setFramesBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} />}</div>}</div><div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || attachmentBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')} title="Retry"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10a8 8 0 1 0-1.7 7M20 5v5h-5"/></svg><span className="sr-only">Retry</span></button><button disabled={busy} onClick={() => { clearAttachments(); setDraft(lastUser.text, true); input.current?.focus(); }} title="Edit last"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span className="sr-only">Edit last</span></button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
         {visualNotice && <p className="vision-note" role="status">{visualNotice}</p>}
-        {pendingVisual && <div className="vision-note" role="status" aria-label="Pending visual attachment">Unverified observation attached to the next new message only. Web search is off for that turn. The attachment itself is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearVisual}>Remove attachment</button></div>}
-        <form onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><span className="composer-model" aria-label="Model KEYE V1" title={connection}>KEYE V1</span><div className="composer-actions"><select className="web-mode" disabled={busyHere || Boolean(pendingVisual) || visualTurnLocal} aria-label="Web search" title="Auto searches current questions. Web sends this question to the configured provider. Off keeps it local." value={pendingVisual || visualTurnLocal ? "off" : web} onChange={e => setWeb(e.target.value as typeof web)}><option value="auto">Auto</option><option value="on">Web</option><option value="off">Off</option></select>{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || visualBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
+        {documentBusy && <p className="vision-note" role="status">Reading text file locally…</p>}
+        {documentNotice && <p className="vision-note" role="status">{documentNotice}</p>}
+        {pendingDocument && <div className="vision-note" role="status" aria-label="Pending document attachment"><strong className="attachment-name">{pendingDocument.name}</strong><br />Untrusted text attached to the next new local message only. Web search is off for that turn. The attachment is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearDocument}>Remove text file</button></div>}
+        {pendingVisual && <div className="vision-note" role="status" aria-label="Pending visual attachment"><strong className="attachment-name">Local visual observation</strong><br />Unverified observation attached to the next new message only. Web search is off for that turn. The attachment itself is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearVisual}>Remove attachment</button></div>}</div>
+        <form className="composer-form" onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><button className="composer-plus" ref={toolsButton} type="button" aria-label="Composer tools" aria-expanded={toolsOpen} aria-controls="composer-tools" title={toolsOpen ? "Close composer tools" : "Open composer tools"} disabled={attachmentBusy} onClick={() => setToolsOpen(open => !open)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg></button><span className="composer-model" aria-label="Model KEYE V1" title={connection}>KEYE V1</span><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || attachmentBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form>
 
       </section>
     </main></div>;
