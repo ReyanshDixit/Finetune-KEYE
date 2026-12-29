@@ -12,6 +12,14 @@ _LITERAL_REQUEST = re.compile(
     r"say|recite|meaning)\b",
     re.I,
 )
+_EXACT_MEASUREMENT = re.compile(
+    r"\bexact\s+(?:(?:number|count|total number)\s+of\b|"
+    r"(?:(?:customer|user|employee|visitor|subscriber|follower|resident|citizen|order|record|item|"
+    r"ticket|unit|transaction|population|head)\s+count|count|weight|height|distance|length|width|"
+    r"age|temperature|mass|speed|volume|capacity|measurement|percentage)\b"
+    r"(?=\s*(?:[?.!,;:]|$|\b(?:of|for|in|on|at|from|to|between|during|by|per|as|without|with|when)\b)))", re.I,
+)
+_QUOTE_SYNTAX = re.compile(r"['‘’“”]")
 _DEFINITION_REQUEST = re.compile(r"\b(?:what (?:is|are)|define|definition|explain(?:ing)?)\b", re.I)
 _EMPTY_ANSWER = "I couldn't produce a substantive answer."
 
@@ -19,15 +27,22 @@ _EMPTY_ANSWER = "I couldn't produce a substantive answer."
 def presentation_prefixes(req):
     prompt = req.get("raw_prompt") or ""
     if (req.get("task") != "answer" or not isinstance(prompt, str)
-            or _LITERAL_REQUEST.search(prompt) or _PRAISE.casefold() in prompt.casefold()
+            or _PRAISE.casefold() in prompt.casefold()
             or req.get("visual_observation")
             or req.get("document_attachment") or req.get("sources") or req.get("snippets")
             or (req.get("plan") or {}).get("search")):
         return ()
     markers = []
-    if any(REMOVED_INSTRUCTION in item.get("content", "") for item in req.get("messages", ())):
+    literal_matches = tuple(_LITERAL_REQUEST.finditer(prompt))
+    definition = bool(_DEFINITION_REQUEST.search(prompt))
+    factual_exact = bool(literal_matches and definition and not _QUOTE_SYNTAX.search(prompt)
+                         and all(match.group().casefold() == "exact" and _EXACT_MEASUREMENT.match(prompt, match.start())
+                                 for match in literal_matches))
+    if (not literal_matches or factual_exact) and any(
+        REMOVED_INSTRUCTION in item.get("content", "") for item in req.get("messages", ())
+    ):
         markers.append(REMOVED_INSTRUCTION)
-    if _DEFINITION_REQUEST.search(prompt):
+    if definition and not literal_matches:
         markers.append(_PRAISE)
     return tuple(markers)
 

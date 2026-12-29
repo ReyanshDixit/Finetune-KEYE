@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "error": "Invalid local vision observation",
+  "seconds": 19.183149529999355,
+  "image_sha256": "619ae66cd2419ba243d705788fbf660f70acc48d663d23251cfaae7a772ceb06",
+  "classification": "LOCAL_SYNTHETIC_IMAGE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE"
+}
