@@ -7,7 +7,7 @@ Pairs are synthetic preferences, not human annotation, not outputs sampled from
 an external teacher API, and not proof of quality. The dataset targets greetings,
 language switching, contextual follow-ups, factual corrections, uncertainty, safe
 password advice and response formatting. No private conversation corpus is sent
-to an external teacher. Held-out prompts (including the frozen replay suites and the 100-case instruction-following proposal) are reserved by normalized exact comparison across the complete preference and dialogue history. Exact text reuse across train and validation is rejected across roles and chosen/rejected completions. The historical pairs stay unchanged and both variants must pass validation before model loading. These conservative checks do not prove semantic independence, certify human labels, or establish accuracy; holdout text must stay out of future training.
+to an external teacher. Held-out prompts (including the frozen replay suites and the 100-case instruction-following proposal), public held-out assistant responses and dialogue expected text, and exact-answer replay targets are reserved by normalized exact comparison across the complete preference and dialogue history. Exact text reuse across train and validation is rejected across roles and chosen/rejected completions. The historical pairs stay unchanged and both variants must pass validation before model loading. These conservative checks do not prove semantic independence, certify human labels, or establish accuracy; holdout text must stay out of future training.
 
 The objective follows [Rafailov et al., 2023](https://arxiv.org/abs/2305.18290):
 negative log-sigmoid of the beta-scaled difference between policy and fixed

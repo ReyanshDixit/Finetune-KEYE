@@ -32,6 +32,21 @@ def heldout_prompts():
         ROOT / "eval" / "instruction_following_corpus_100.jsonl"))
     return prompts
 
+def heldout_answers():
+    root = ROOT / "data/multilingual"
+    held = load_rows(root / "holdout.jsonl") + load_rows(root / "validation.jsonl")
+    answers = {normalize(row["assistant"]) for row in held}
+    conversations = json.loads((root / "live-chat-regression.json").read_text())
+    answers.update(normalize(turn["expected"]) for case in conversations for turn in case["turns"])
+    for directory in ("dpo", "dpo-v2"):
+        cases = json.loads((ROOT / "data" / directory / "dialogue-holdout.json").read_text())
+        answers.update(normalize(turn["expected"]) for case in cases for turn in case["turns"])
+    for split in ("regression", "generalization"):
+        cases = load_rows(ROOT / "eval" / "keye-v1" / (split + ".jsonl"))
+        answers.update(normalize(case["expected"]) for case in cases if case["grade"] == "exact")
+    answers.discard("")
+    return answers
+
 def validate(rows, heldout):
     ids, prompts = set(), set()
     split_text = {"train": set(), "validation": set()}
@@ -72,7 +87,7 @@ def dataset(variant="v1"):
     if variant not in ("v1","v2"):
         raise ValueError("Unknown experiment")
     path = PREFERENCES if variant == "v1" else ROOT/"data/dpo-v2/preferences.jsonl"
-    return validate(load_rows(path), heldout_prompts())
+    return validate(load_rows(path), heldout_prompts() | heldout_answers())
 
 def verify_dialogue_holdouts():
     """Scan frozen dialogue holdouts with the shared privacy and marker checks."""

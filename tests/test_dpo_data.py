@@ -4,7 +4,8 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from dpo_data import ROOT, dataset, heldout_prompts, load_rows, normalize, validate, verify_dialogue_holdouts
+from dpo_data import ROOT, PREFERENCES, dataset, heldout_answers, heldout_prompts, load_rows, normalize, validate, verify_dialogue_holdouts
+from unittest.mock import patch
 
 class PreferenceTests(unittest.TestCase):
     def test_split_and_provenance(self):
@@ -27,6 +28,38 @@ class PreferenceTests(unittest.TestCase):
         for directory in ("dpo", "dpo-v2"):
             cases = json.loads((ROOT / "data" / directory / "dialogue-holdout.json").read_text())
             self.assertTrue({normalize(t["prompt"]) for c in cases for t in c["turns"]} <= held)
+
+    def test_expected_answers_are_reserved(self):
+        held = heldout_answers()
+        root = ROOT / "data" / "multilingual"
+        for name in ("holdout.jsonl", "validation.jsonl"):
+            rows = load_rows(root / name)
+            self.assertTrue({normalize(row["assistant"]) for row in rows} <= held)
+        paths = [root / "live-chat-regression.json"] + [
+            ROOT / "data" / directory / "dialogue-holdout.json" for directory in ("dpo", "dpo-v2")]
+        for path in paths:
+            cases = json.loads(path.read_text())
+            self.assertTrue({normalize(t["expected"]) for c in cases for t in c["turns"]} <= held)
+        replay = [r for split in ("regression", "generalization") for r in
+                  load_rows(ROOT / "eval" / "keye-v1" / (split + ".jsonl"))]
+        self.assertTrue({normalize(r["expected"]) for r in replay if r["grade"] == "exact" and r["expected"].strip()} <= held)
+
+    def test_dataset_rejects_expected_answer_in_history_and_both_completions(self):
+        answer = load_rows(ROOT / "data" / "multilingual" / "holdout.jsonl")[0]["assistant"]
+        for field in ("chosen", "rejected", "user_history", "assistant_history"):
+            with self.subTest(field=field):
+                rows = copy.deepcopy(dataset())
+                if field.endswith("history"):
+                    rows[0]["history"] = [
+                        {"role": "user", "content": "Synthetic question"},
+                        {"role": "assistant", "content": "Synthetic acknowledgement"},
+                    ]
+                    rows[0]["history"][0 if field == "user_history" else 1]["content"] = answer
+                else:
+                    rows[0][field] = answer
+                with patch("dpo_data.load_rows", side_effect=lambda path: rows if path == PREFERENCES else load_rows(path)):
+                    with self.assertRaisesRegex(ValueError, "Held-out text"):
+                        dataset()
 
     def test_reject_heldout_text_in_history_or_completion(self):
         held = {normalize("Synthetic reserved fixture")}
