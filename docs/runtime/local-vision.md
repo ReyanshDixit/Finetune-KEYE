@@ -37,3 +37,7 @@ PY
 ```
 
 Report actual output and whether both colors were observed; retain `verified: false`. A single synthetic example is not a vision benchmark, human validation, or evidence of improved text-model reasoning.
+
+## Known live inference blocker
+
+A local synthetic color smoke on 2026-12-29 returned an empty observation from the pinned provider, even with successful HTTP transport and a normal stop. KEYE correctly rejects it with HTTP 503 rather than reporting a visual finding. Removing the reserved prompt delimiter and testing the native generation route did not resolve the empty output. The feature remains opt-in and is not ready for use; see the [live reproduction report](../../reports/runtime/keye-vision-empty-observation.md).

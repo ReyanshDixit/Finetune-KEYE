@@ -111,6 +111,19 @@ class LocalVisionTests(unittest.TestCase):
             self.assertEqual(error.exception.status, 429)
         finally: adapter._slot.release()
 
+    def test_reject_empty_stopped_observation(self):
+        for content in ("", " \t\r\n", None, 42, "red\x00blue", "\ud800", "a" * 8193):
+            with self.subTest(content=repr(content)[:40]):
+                fake = FakeLocal()
+                fake.response["message"]["content"] = content
+                fake.response["eval_count"] = 1
+                with self.assertRaises(VisionError) as error:
+                    LocalVision(DIGEST, fake).analyze(payload())
+                self.assertEqual(error.exception.status, 503)
+                self.assertEqual(str(error.exception), "Invalid local vision observation")
+                self.assertEqual([p for _, p, _ in fake.calls],
+                                 ["/api/tags", "/api/show", "/api/chat", "/api/tags", "/api/show"])
+
     def test_transport_path_cannot_be_external(self):
         with self.assertRaises(VisionError): _local_json("GET", "https://example.invalid")
 
@@ -134,6 +147,13 @@ class HttpVisionTests(unittest.TestCase):
     def test_end_to_end_and_no_store(self):
         status, result = self.request(json.dumps(payload()))
         self.assertEqual(status, 200); self.assertEqual(result["observation"], "Red."); self.assertFalse(result["verified"])
+
+    def test_stopped_empty_observation_is_not_http_success(self):
+        self.fake.response["message"]["content"] = ""
+        self.fake.response["eval_count"] = 1
+        status, result = self.request(json.dumps(payload()))
+        self.assertEqual(status, 503)
+        self.assertEqual(result, {"error": "Invalid local vision observation"})
 
     def test_cross_origin_duplicate_keys_and_oversize_block(self):
         self.assertEqual(self.request(json.dumps(payload()), {"Content-Type":"application/json", "Origin":"https://evil.invalid"})[0], 403)
