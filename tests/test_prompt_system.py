@@ -1,4 +1,5 @@
 import hashlib
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -26,6 +27,13 @@ class FakeTokenizer:
 
 
 class PromptSystemTests(unittest.TestCase):
+    def test_prompt_system_imports(self):
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", "import sys; sys.path.insert(0,'src'); import prompt_system; print('ok')"],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(result.stdout.strip(), "ok")
+
     def test_immutable_system_prompt_and_strict_roles(self):
         history = [
             {"role":"user","content":"My project is Pika."},
