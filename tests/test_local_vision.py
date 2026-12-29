@@ -5,9 +5,11 @@ import http.client
 import importlib.util
 import json
 import os
+import socket
 import struct
 import sys
 import threading
+import time
 import unittest
 import zlib
 from pathlib import Path
@@ -138,6 +140,41 @@ class HttpVisionTests(unittest.TestCase):
         self.assertEqual(self.request('{"image":"x","image":"y","question":"z"}')[0], 400)
         self.assertEqual(self.request(b"x", {"Content-Type":"application/json", "Content-Length":str(MAX_BODY_BYTES+1)})[0], 413)
         self.assertEqual(self.fake.calls, [])
+
+    def partial_request(self, length):
+        conn = socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3)
+        conn.sendall((f"POST /v1/vision/analyze HTTP/1.1\r\nHost: 127.0.0.1:{self.server.server_port}\r\n"
+                      f"Content-Type: application/json\r\nContent-Length: {length}\r\n\r\n").encode() + b"{")
+        deadline = time.monotonic() + 2
+        while not self.server.api.vision_admission.locked() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertTrue(self.server.api.vision_admission.locked())
+        return conn
+
+    def test_partial_body_occupies_admission_before_decode(self):
+        with self.partial_request(1000) as conn:
+            status, result = self.request(json.dumps(payload()))
+            self.assertEqual(status, 429)
+            self.assertIn("busy", result["error"])
+            self.assertEqual(self.fake.calls, [])
+            conn.shutdown(socket.SHUT_WR)
+            self.assertIn(b"400", conn.recv(1024).split(b"\r\n", 1)[0])
+        deadline = time.monotonic() + 1
+        while self.server.api.vision_admission.locked() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertEqual(self.request(json.dumps(payload()))[0], 200)
+
+    def test_slow_trickle_cannot_extend_absolute_body_deadline(self):
+        with patch.object(SERVER, "VISION_BODY_SECONDS", .25):
+            started = time.monotonic()
+            with self.partial_request(1000) as conn:
+                for _ in range(4):
+                    time.sleep(.07)
+                    try: conn.sendall(b"x")
+                    except OSError: break
+                self.assertIn(b"408", conn.recv(1024).split(b"\r\n", 1)[0])
+            self.assertLess(time.monotonic() - started, 1.5)
+            self.assertEqual(self.fake.calls, [])
 
     def test_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):

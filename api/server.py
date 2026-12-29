@@ -5,6 +5,8 @@ import errno
 import json
 import socket
 import sys
+import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +36,7 @@ from context.budget import BudgetError
 from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY_BYTES = 32 * 1024
+VISION_BODY_SECONDS = 10.0
 ALLOWED_FIELDS = frozenset(
     {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format"}
 )
@@ -199,6 +202,7 @@ class RuntimeAPI:
     def __init__(self, runtime=None, vision=None):
         self.runtime = runtime or build_runtime()
         self.vision = vision if vision is not None else LocalVision.from_environment()
+        self.vision_admission = threading.Lock()
 
     def health(self):
         mode = getattr(self.runtime, "backend", None) or (
@@ -399,20 +403,49 @@ def make_handler(api):
                 self._send_json(400, {"error": "Expected bounded JSON body"})
                 return
             try:
-                length = int(self.headers["Content-Length"])
-                if not 1 <= length <= MAX_VISION_BODY_BYTES:
-                    raise VisionError("Image request body is too large or empty", 413)
-                self.connection.settimeout(10)
-                raw = self.rfile.read(length)
-                if len(raw) != length:
-                    raise VisionError("Incomplete request")
-                payload = parse_json_body(raw, {"image", "question"})
-                result = api.vision.analyze(payload)
-                self._send_json(200, result)
-            except VisionError as exc:
-                self._send_json(exc.status, {"error": str(exc)})
-            except (RequestError, ValueError, OSError):
-                self._send_json(400, {"error": "Invalid image request"})
+                length_header = self.headers["Content-Length"]
+                if not length_header.isascii() or not length_header.isdecimal():
+                    raise ValueError("invalid length")
+                length = int(length_header)
+            except ValueError:
+                self._send_json(400, {"error": "Invalid image request length"})
+                return
+            if not 1 <= length <= MAX_VISION_BODY_BYTES:
+                self._send_json(413, {"error": "Image request body is too large or empty"})
+                return
+            if not api.vision_admission.acquire(blocking=False):
+                self._send_json(429, {"error": "Local vision is busy; try again later"})
+                return
+            try:
+                try:
+                    deadline = time.monotonic() + VISION_BODY_SECONDS
+                    raw = bytearray()
+                    while len(raw) < length:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise VisionError("Image request body deadline exceeded", 408)
+                        self.connection.settimeout(remaining)
+                        part = self.rfile.read1(min(64 * 1024, length - len(raw)))
+                        if not part:
+                            raise VisionError("Incomplete request")
+                        raw.extend(part)
+                    if time.monotonic() >= deadline:
+                        raise VisionError("Image request body deadline exceeded", 408)
+                    payload = parse_json_body(raw, {"image", "question"})
+                    body = api.vision.analyze(payload)
+                    status = 200
+                except TimeoutError:
+                    status, body = 408, {"error": "Image request body deadline exceeded"}
+                except VisionError as exc:
+                    status, body = exc.status, {"error": str(exc)}
+                except (RequestError, ValueError, OSError):
+                    status, body = 400, {"error": "Invalid image request"}
+                except Exception:
+                    status, body = 503, {"error": "Local vision unavailable"}
+                self.connection.settimeout(2)
+                self._send_json(status, body)
+            finally:
+                api.vision_admission.release()
 
         def do_POST(self):
             if urlsplit(self.path).path == "/v1/vision/analyze":
