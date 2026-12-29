@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import subprocess
 import sys
@@ -42,6 +43,21 @@ class PromptSystemTests(unittest.TestCase):
         self.assertEqual(SYSTEM_PROMPT, path.read_text(encoding="utf-8").strip())
         with self.assertRaisesRegex(FileNotFoundError, "Missing KEYE system prompt"):
             prompt_system._load_prompt(path.with_suffix(".missing"))
+
+    def test_branding_consistency(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertIn("KEYE V1", (root / "src/prompts/keye_system_v1.md").read_text())
+        self.assertIn('display_name: "KEYE V1"', (root / "config/models.yaml").read_text())
+        for path in (root / "src").rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            docs = {node.body[0].value for node in ast.walk(tree)
+                    if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                    and ast.get_docstring(node) is not None}
+            for literal in ast.walk(tree):
+                if isinstance(literal, ast.Constant) and isinstance(literal.value, str) and literal not in docs:
+                    self.assertNotRegex(literal.value, r"(?i)\bModel\s+One\b", f"{path}:{literal.lineno}")
+        for path in (root / "src/prompts").glob("keye_*.md"):
+            self.assertNotRegex(path.read_text(), r"(?i)\bModel\s+One\b")
 
     def test_immutable_system_prompt_and_strict_roles(self):
         history = [

@@ -69,7 +69,7 @@ CPU and CUDA environments are pinned separately in the [Dockerfile](Dockerfile) 
 
 The CNN and GRU/RNN experiments are independent intent classifiers used for comparison. They are not components of the Transformer assistant. See [deep learning experiments](docs/DEEP_LEARNING.md).
 
-The runtime catalog in [config/models.yaml](config/models.yaml) currently exposes **Model One · 0.1** as the selectable local entry. **Model Two** is reserved and not selectable.
+I use **KEYE V1** for both the assistant identity and the display name in the [catalog](config/models.yaml) and [system role](src/prompts/keye_system_v1.md). I kept the API ID `model-one`, version `0.1` and existing aliases for compatibility. **Model Two** is reserved and not selectable.
 
 ## Architecture
 
@@ -239,7 +239,7 @@ npm run build
 | File | Role |
 | --- | --- |
 | [config/qwen3-4b-training.json](config/qwen3-4b-training.json) | Pilot sampler, 2,048-token context, seed 42, source weights Aya 1 / OASST1 2 / OASST2 2, prompt version `keye-mentor-v1` |
-| [config/models.yaml](config/models.yaml) | Streaming runtime catalog for Model One and reserved Model Two |
+| [config/models.yaml](config/models.yaml) | Streaming runtime catalog for KEYE V1 and reserved Model Two |
 | [config/keye-references.json](config/keye-references.json) | Licensed technical reference index used by KEYE retrieval excerpts |
 | [training/qwen3_4b_qlora.json](training/qwen3_4b_qlora.json) | Historical QLoRA hyperparameters: NF4, rank 16, alpha 32, dropout 0.05 |
 | [scripts/qwen3-4b-cuda-requirements.txt](scripts/qwen3-4b-cuda-requirements.txt) | Direct CUDA pins: Torch 2.13.0, Transformers 5.27.1, PEFT 0.22.0, bitsandbytes 0.51.0 |

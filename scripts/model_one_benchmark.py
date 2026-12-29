@@ -52,7 +52,7 @@ def accuracy_checks(runtime=None):
         {
             "name": "model_identity",
             "passed": public["models"][0]["id"] == "model-one"
-            and public["models"][0]["display_name"] == "Model One"
+            and public["models"][0]["display_name"] == "KEYE V1"
             and public["models"][0]["version"] == "0.1"
             and "Qwen" not in encoded,
         }
@@ -275,7 +275,7 @@ def main():
         "mode": mode,
         "offline": offline,
         "model": "model-one",
-        "display_name": "Model One",
+        "display_name": "KEYE V1",
         "version": "0.1",
         "live_backend_status": status["live_backend_status"],
         "live_metrics_status": status["live_metrics_status"],

@@ -53,7 +53,7 @@ class ModelCatalogTests(unittest.TestCase):
     def test_catalog_defines_model_one_and_reserved_placeholder(self):
         catalog = load_catalog()
         one = catalog["by_id"]["model-one"]
-        self.assertEqual(one["display_name"], "Model One · 0.1")
+        self.assertEqual(one["display_name"], "KEYE V1")
         self.assertEqual(one["version"], "0.1")
         self.assertEqual(one["creator"], "Reyansh")
         self.assertEqual(one["persona"], "classical-hinglish-mentor")
@@ -86,7 +86,7 @@ class ModelCatalogTests(unittest.TestCase):
         ids = [item["id"] for item in payload["models"]]
         self.assertEqual(ids, ["model-one", "model-two"])
         one = payload["models"][0]
-        self.assertEqual(one["display_name"], "Model One · 0.1")
+        self.assertEqual(one["display_name"], "KEYE V1")
         self.assertEqual(one["version"], "0.1")
         self.assertTrue(one["selectable"])
         self.assertFalse(payload["models"][1]["selectable"])
@@ -324,7 +324,7 @@ class ModelOneAPITests(unittest.TestCase):
         encoded = json.dumps(payload)
         self.assertNotIn("Qwen", encoded)
         self.assertEqual(payload["models"][0]["id"], "model-one")
-        self.assertEqual(payload["models"][0]["display_name"], "Model One · 0.1")
+        self.assertEqual(payload["models"][0]["display_name"], "KEYE V1")
         health_status, health = self._get("/healthz")
         self.assertEqual(health_status, 200)
         self.assertNotIn("Qwen", json.dumps(health))
