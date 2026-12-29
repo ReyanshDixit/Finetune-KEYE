@@ -1,0 +1,41 @@
+{
+  "packet_version": "1",
+  "generated_at": "2026-12-29T13:28:27.683928+00:00",
+  "files": [
+    {
+      "path": "reviewer-packet/README.md",
+      "sha256": "27a2dfac2ad7cf3c7476118b4e9bb4dd22fa5c646490f57cf500c018e515b2d8"
+    },
+    {
+      "path": "reviewer-packet/integrity-checklist.md",
+      "sha256": "bdc486ea8a81140d2779226c80d02e5b9e973f240496ced9f5429b81d2c41fb1"
+    },
+    {
+      "path": "reviewer-packet/response-template.md",
+      "sha256": "b10ddcc3b4a1e46bd9884b679b80fee538659979c0a3561b31e71632b9190a59"
+    },
+    {
+      "path": "reviewer-packet/return-procedure.md",
+      "sha256": "8e602a77c418ed8455f7ec7110ed8d60f11068b14063f9a6b63e3b55a92dd677"
+    },
+    {
+      "path": "reviewer-packet/scoring-guide.md",
+      "sha256": "26914673dae2799580ec8e71b396eb39191d5288c4b1e208a5638c954fbdbb02"
+    }
+  ],
+  "not_in_packet": {
+    "blind-review-sheet.xlsx": "Local-only original blank workbook: obtain directly from Reyansh; never commit it or transfer it through Git.",
+    "provenance_key_sealed.json": "Sealed provenance: never send to reviewer, commit, or transfer through Git; do not unblind before all scores are final."
+  },
+  "reviewer_requirements": {
+    "time_estimate": "1–2 hours",
+    "cases": 30,
+    "prior_scores_consulted": false,
+    "unblind_before_final": false,
+    "return_format": [
+      "completed original-format XLSX",
+      "CSV using response-template columns"
+    ],
+    "reviewer_label": "human_validated;<initials>;<YYYY-MM-DD>"
+  }
+}
