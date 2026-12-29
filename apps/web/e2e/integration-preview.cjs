@@ -105,14 +105,14 @@ async function until(fn, timeout=15000) {
     await until(() => evaluate("Boolean(document.querySelector('.status.streaming') && document.querySelector('.stream-text')?.textContent.includes('deterministic fixture') && !document.querySelector('.tool-status'))"));
     await capture('model-one-streaming');
     await until(ready);
-    await until(() => evaluate("document.querySelectorAll('.citation').length === 2"));
+    await until(() => evaluate("document.querySelectorAll('.citation').length === 1"));
     const details = await evaluate("({links:[...document.querySelectorAll('.citation')].map(a=>({href:a.getAttribute('href'),name:a.getAttribute('aria-label')})),usage:document.querySelector('.usage')?.textContent})");
     assert.equal(details.links[0].href, 'https://docs.python.org/3/tutorial/datastructures.html');
-    assert.equal(details.links[1].href, 'https://example.com/reference');
+    assert.equal(details.links.length, 1);
     assert.equal(details.usage, '12 input · 34 output');
     await capture('model-one-sources');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    const mobile = await evaluate("({document:document.documentElement.scrollWidth,viewport:innerWidth,source:document.querySelector('.source-list').clientWidth, parent:document.querySelector('.message.assistant').clientWidth})");
+    const mobile = await evaluate("({document:document.documentElement.scrollWidth,viewport:innerWidth,source:document.querySelector('.citation').clientWidth, parent:document.querySelector('.message.assistant').clientWidth})");
     assert.ok(mobile.document <= mobile.viewport); assert.ok(mobile.source <= mobile.parent);
     await capture('model-one-mobile');
     await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -126,7 +126,7 @@ async function until(fn, timeout=15000) {
     await until(() => evaluate("document.querySelector('.action-row')?.textContent.includes('Runtime · local endpoint')"));
     await prompt('Search the web for current Python set documentation and cite URLs. Preview ' + stamp);
     await until(ready);
-    await until(() => evaluate("document.querySelectorAll('.source-list .citation').length > 0"));
+    await until(() => evaluate("document.querySelector('.status.complete') && !document.querySelector('.source-list')"));
     const runtime = await evaluate("({model:'Runtime model identifier: '+document.querySelector('.message.assistant').dataset.model,urls:[...document.querySelectorAll('.source-list .citation')].map(a=>a.getAttribute('href')),usage:document.querySelector('.usage').textContent})");
     assert.equal(runtime.model, 'Runtime model identifier: model-one');
     await capture('model-one-offline-runtime');

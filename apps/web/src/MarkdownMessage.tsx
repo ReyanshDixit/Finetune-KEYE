@@ -50,7 +50,7 @@ function SourceChip({ source }: { source: Source }) {
   </a>;
 }
 
-export default function MarkdownMessage({ text, allowSources = true, onChoice }: { text: string; allowSources?: boolean; onChoice?: (answer: string) => void }) {
+export default function MarkdownMessage({ text, allowSources = true, showSourcePanel = true, onChoice }: { text: string; allowSources?: boolean; showSourcePanel?: boolean; onChoice?: (answer: string) => void }) {
   const { body, sources } = allowSources ? extractRuntimeSources(text) : { body: text, sources: [] };
   const rendered = useRef<HTMLDivElement>(null);
   const [emptyBody, setEmptyBody] = useState<string>();
@@ -72,5 +72,5 @@ export default function MarkdownMessage({ text, allowSources = true, onChoice }:
       return source ? <SourceChip source={source} /> : <a href={cited ? undefined : href || undefined}>{children}</a>;
     },
     img: ({ alt }) => <span>[Image: {alt || 'unavailable'}]</span>,
-  }}>{body}</Markdown></div>}{sources.length > 0 && <section className="sources" aria-label="Response sources"><h3>Sources</h3><div className="source-list">{sources.map(source => <SourceChip key={source.url} source={source} />)}</div></section>}</>;
+  }}>{body}</Markdown></div>}{showSourcePanel && sources.length > 0 && <section className="sources" aria-label="Response sources"><h3>Sources</h3><div className="source-list">{sources.map(source => <SourceChip key={source.url} source={source} />)}</div></section>}</>;
 }

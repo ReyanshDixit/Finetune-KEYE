@@ -36,7 +36,9 @@ function openTools() {
 }
 async function choose(file = new File([text], filename, { type: 'text/plain' })) {
   openTools();
-  await screen.findByRole('button', { name: 'Attach text file' });
+  const attachButton = await screen.findByRole('button', { name: 'Attach text file' });
+  fireEvent.click(attachButton);
+  expect(screen.getByRole('button', { name: 'Composer tools' }).getAttribute('aria-expanded')).toBe('false');
   fireEvent.change(screen.getByLabelText('Choose local text file'), { target: { files: [file] } });
 }
 function send(prompt: string) {
@@ -56,12 +58,12 @@ it('shows document upload only with an enabled capability and never sends select
 it('uses one explicit local document only on the next new message and never stores the raw file or filename', async () => {
   const { requests } = setup();
   openTools();
-  const mode = screen.getByRole('combobox', { name: 'Web search' }) as HTMLSelectElement;
-  fireEvent.change(mode, { target: { value: 'on' } });
+  const mode = screen.getByRole('button', { name: 'Web search' }) as HTMLButtonElement;
+  expect(mode.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByText('Save chats locally'));
   await choose();
   await screen.findByText(filename);
-  expect(pending()).toBeTruthy(); expect(mode.value).toBe('off'); expect(mode.disabled).toBe(true);
+  expect(pending()).toBeTruthy(); expect(mode.getAttribute('aria-pressed')).toBe('false'); expect(mode.disabled).toBe(true);
   expect(requests).toHaveLength(0);
   expect(localStorage.getItem(HISTORY_KEY)).not.toContain(filename);
   expect(localStorage.getItem(HISTORY_KEY)).not.toContain(text);
@@ -71,10 +73,10 @@ it('uses one explicit local document only on the next new message and never stor
   expect(JSON.stringify(requests[0])).not.toContain(filename);
   expect(pending()).toBeNull();
   await screen.findByText('Complete');
-  await waitFor(() => expect(mode.value).toBe('on'));
+  await waitFor(() => expect(mode.getAttribute('aria-pressed')).toBe('true'));
   send('Follow-up');
   await waitFor(() => expect(requests).toHaveLength(2));
-  expect(requests[1]?.retrieval).toBe(true);
+  expect(requests[1]).not.toHaveProperty('retrieval');
   expect(JSON.stringify(requests[1])).not.toContain(text);
   expect(localStorage.getItem(HISTORY_KEY)).not.toContain(filename);
   expect(localStorage.getItem(HISTORY_KEY)).not.toContain(text);
@@ -110,14 +112,14 @@ it('cannot combine a document with a visual observation and never attaches on re
   await waitFor(() => expect(requests).toHaveLength(3)); await screen.findByText('Complete');
   expect(requests[1]).not.toHaveProperty('retrieval'); expect(requests[2]).not.toHaveProperty('retrieval');
   await choose(); await screen.findByText(filename);
-  fireEvent.click(screen.getByText('Describe image'));
+  openTools(); fireEvent.click(screen.getByRole('button', { name: 'Describe image' }));
   fireEvent.change(screen.getByLabelText(/PNG image/), { target: { files: [new File(['synthetic'], 'fixture.png', { type: 'image/png' })] } });
   fireEvent.click(screen.getByRole('button', { name: 'Analyze image' }));
   await screen.findByText('A synthetic blue square.');
   expect(screen.queryByRole('button', { name: 'Attach observation' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Remove text file' }));
   fireEvent.click(screen.getByRole('button', { name: 'Attach observation' }));
-  expect((screen.getByRole('button', { name: 'Attach text file' }) as HTMLButtonElement).disabled).toBe(true);
+  openTools(); expect((screen.getByRole('button', { name: 'Attach text file' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it('blocks a transport switch before capability cleanup can forward selected local text', async () => {
@@ -135,4 +137,29 @@ it('blocks a transport switch before capability cleanup can forward selected loc
   view.rerender(<Harness switched />);
   expect(customStream).not.toHaveBeenCalled(); expect(requests).toHaveLength(0);
   expect(pending()).toBeNull(); expect(screen.getByText(/No message was sent/)).toBeTruthy();
+});
+
+
+it('uses the actual file chooser and keeps the selected attachment and draft after popup dismissal', async () => {
+  const { requests } = setup();
+  const field = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
+  fireEvent.change(field, { target: { value: 'Do not lose this draft' } });
+  openTools();
+  const control = await screen.findByRole('button', { name: 'Attach text file' });
+  const input = screen.getByLabelText('Choose local text file') as HTMLInputElement;
+  const click = vi.spyOn(input, 'click');
+  fireEvent.click(control);
+  expect(click).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: 'Composer tools' }).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.change(input, { target: { files: [new File([text], filename, { type: 'text/plain' })] } });
+  await screen.findByText(filename);
+  expect(pending()).toBeTruthy();
+  expect(field.value).toBe('Do not lose this draft');
+  expect(requests).toHaveLength(0);
+  openTools();
+  expect((screen.getByRole('button', { name: 'Web search' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.pointerDown(field);
+  expect(pending()).toBeTruthy();
+  expect(field.value).toBe('Do not lose this draft');
+  click.mockRestore();
 });

@@ -7,6 +7,9 @@ from .injection_guard import guarded_turn
 from .reasoning import exact_calculation
 from privacy import contains_sensitive, PRIVACY_REFUSAL
 from keye_identity import split_identity_request
+from tools.planner import smalltalk_reply
+
+PUBLIC_KEYE_NAME = "KeyE 0.1"
 
 BINARY = re.compile(
     r"(?:(?:what is|calculate|compute|solve)\s+)?([+-]?[0-9]{1,12})\s*"
@@ -30,6 +33,9 @@ def resolve_turn(prompt, history, tuned):
         return "guard", refusal, ""
     if not tuned:
         return "primary", "", prompt
+    greeting = smalltalk_reply(prompt)
+    if greeting is not None:
+        return "smalltalk", greeting, ""
     origin = PROVENANCE.fullmatch(prompt)
     if origin:
         from prompt_system import KEYE_IDENTITY
@@ -40,6 +46,8 @@ def resolve_turn(prompt, history, tuned):
         identity, task = split_identity_request(prompt)
     if identity and not origin and re.search(r"\b(?:base|qwen|pretrain\w*|alibaba)\b", prompt[:len(prompt)-len(task)], re.I):
         identity += " My pretrained base is Qwen3-4B-Instruct-2507 from the Qwen team."
+    if identity:
+        identity = identity.replace("KEYE V1", PUBLIC_KEYE_NAME)
     if not task:
         return "identity", identity, ""
     if identity:
