@@ -26,7 +26,7 @@ from tools.planner import plan_query
 BASELINE_FIXTURE = ROOT / "tests/fixtures/retrieval-routing-v1.json"
 BASELINE_SHA256 = "cf6c9249e4fa430a67f344d47fe98db01f1586f86c6a219b1905b470d78e1825"
 FIXTURE = ROOT / "tests/fixtures/retrieval-routing-v2.json"
-FIXTURE_SHA256 = "2ef6152e78a6e10ab0a32a3127ce1a526c8b99a83c8b767ae5bae4b7fd47d757"
+FIXTURE_SHA256 = "8f09b470c9a9f765c302ef3dab46f9b7a140f78904b1fd7188176157c1b16832"
 SOURCE = "https://example.org/routing-fixture"
 
 
@@ -115,7 +115,7 @@ def evaluate():
 class RetrievalRoutingMatrix(unittest.TestCase):
     def test_frozen_synthetic_routing_observations(self):
         results = evaluate()
-        self.assertEqual(len(results), 41)
+        self.assertEqual(len(results), 48)
         for row in results:
             with self.subTest(case_id=row["id"]):
                 self.assertTrue(row["match"], row["observed"])

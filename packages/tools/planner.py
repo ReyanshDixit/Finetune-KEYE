@@ -21,7 +21,8 @@ HINGLISH_PUBLIC_PRICE = re.compile(
     re.I,
 )
 SPANISH_CURRENT_WEATHER = re.compile(
-    r"^\s*¿?\s*(?:qué|que)\s+tiempo\s+hace\s+en\s+[^?;\r\n]{1,80}\??\s*$",
+    r"^\s*¿?\s*(?:qué|que)\s+tiempo\s+hace\s+en\s+"
+    r"(?:Madrid|Sevilla|Barcelona|Valencia|Bilbao|Málaga|Bogotá|Lima|Buenos Aires|Ciudad de México)\s*\??\s*$",
     re.I,
 )
 LOCAL_ALGORITHM_SEARCH = re.compile(

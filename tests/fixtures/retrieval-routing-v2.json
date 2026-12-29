@@ -1,7 +1,8 @@
 {
   "schema_version": 2,
   "known_gap_policy": {
-    "gap_unknown_organisation": "uncertain entity; evaluate need for explicit lookup or clarification"
+    "gap_unknown_organisation": "uncertain entity; evaluate need for explicit lookup or clarification",
+    "spanish_unlisted_city": "public city outside the finite auto-lookup allowlist; use explicit retrieval"
   },
   "cases": [
     {"id": "stable_array", "group": "stable", "prompt": "Explain how an array stores values.", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
@@ -39,11 +40,18 @@
     {"id": "quoted_weather", "group": "stable", "prompt": "Traduce «¿Qué tiempo hace en Madrid?» al inglés.", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
     {"id": "localized_no_search", "group": "no_search", "prompt": "¿Qué tiempo hace en Sevilla?", "retrieval": false, "provider": "available", "plan_search": true, "gateway_calls": 0, "model_calls": 0, "outcome": "unavailable"},
     {"id": "localized_env_off", "group": "no_provider", "prompt": "Aaj petrol ki keemat kya hai?", "retrieval": null, "provider": "disabled", "plan_search": true, "gateway_calls": 1, "model_calls": 0, "outcome": "unavailable"},
-    {"id": "localized_private_spanish", "group": "private", "prompt": "¿Qué tiempo hace en fixture-only@example.test?", "retrieval": null, "provider": "available", "plan_search": true, "gateway_calls": 0, "model_calls": 0, "outcome": "privacy_blocked"},
+    {"id": "localized_private_spanish", "group": "private", "prompt": "¿Qué tiempo hace en fixture-only@example.test?", "retrieval": true, "provider": "available", "plan_search": true, "gateway_calls": 0, "model_calls": 0, "outcome": "privacy_blocked"},
     {"id": "localized_private_forced", "group": "private", "prompt": "Aaj petrol ki keemat kya hai? fixture-only@example.test", "retrieval": true, "provider": "available", "plan_search": true, "gateway_calls": 0, "model_calls": 0, "outcome": "privacy_blocked"},
     {"id": "localized_client_context", "group": "client_context", "prompt": "¿Qué tiempo hace en Madrid?", "retrieval": [{"text": "Synthetic contact fixture-only@example.test"}], "provider": "available", "plan_search": true, "gateway_calls": 1, "model_calls": 1, "outcome": "source_attached"},
     {"id": "algorithm_explicit_web", "group": "explicit", "prompt": "Search the web for binary search", "retrieval": null, "provider": "available", "plan_search": true, "gateway_calls": 1, "model_calls": 1, "outcome": "source_attached"},
     {"id": "algorithm_forced", "group": "explicit", "prompt": "Search a sorted array for a value using binary search.", "retrieval": true, "provider": "available", "plan_search": true, "gateway_calls": 1, "model_calls": 1, "outcome": "source_attached"},
-    {"id": "algorithm_linear", "group": "algorithm_local", "prompt": "Search a list for an item using linear search.", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"}
+    {"id": "algorithm_linear", "group": "algorithm_local", "prompt": "Search a list for an item using linear search.", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "spanish_private_address", "group": "private_local", "prompt": "¿Qué tiempo hace en mi domicilio en Calle del Ejemplo 42, Piso 3?", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "spanish_translation_suffix", "group": "stable", "prompt": "¿Qué tiempo hace en Madrid, traduce esta frase al inglés?", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "hinglish_private_suffix", "group": "private_local", "prompt": "Aaj petrol ki keemat kya hai mere ghar ke paas?", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "hinglish_translation_suffix", "group": "stable", "prompt": "Aaj petrol ki keemat kya hai, iska anuvaad karo.", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "spanish_unlisted_city", "group": "known_gap", "prompt": "¿Qué tiempo hace en Zaragoza?", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "spanish_private_email_local", "group": "private_local", "prompt": "¿Qué tiempo hace en fixture-only@example.test?", "retrieval": null, "provider": "available", "plan_search": false, "gateway_calls": 0, "model_calls": 1, "outcome": "local"},
+    {"id": "spanish_public_city", "group": "localized_public", "prompt": "¿Qué tiempo hace en Barcelona?", "retrieval": null, "provider": "available", "plan_search": true, "gateway_calls": 1, "model_calls": 1, "outcome": "source_attached"}
   ]
 }
