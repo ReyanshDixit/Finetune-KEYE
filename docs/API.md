@@ -43,3 +43,47 @@ The HTTP integration tests use an explicitly injected fake generator only to ver
 I enable authenticated `POST /v1/search` only with `ASSISTANT_WEB_SEARCH=1` and a [configured provider](WEB_SEARCH.md). I use `{"query":"OpenTelemetry","language":"en"}` to request excerpts without generation. Language defaults to English. Omitting `provider` uses the server selection, which defaults to Wikipedia. Explicit `searxng` and `fake` require matching server configuration. The offline fixture rejects network overrides. Otherwise `wikipedia` and legacy `web` remain available. Clients cannot set the instance URL.
 
 I return `provider`, `language`, `status`, `text`, `sources`, `retrieval_only` and `cached`. Each source includes `title`, `url`, `source_name`, `snippet`, `retrieval_time` (UTC), `untrusted_evidence` and the compatible `excerpt` field. Cache hits preserve retrieval time. Empty results carry no citations. Invalid queries return 400. Disabled or unavailable search returns 503. In chat, `use_search: true` submits the current prompt for retrieval after validation and keeps evidence in the user role.
+
+## Response formats
+
+I accept an optional string `response_format` on authenticated `POST /v1/chat/completions`. I return HTTP 400 with `{"error":"invalid_response_format"}` for other values, including null. I keep the HTTP body JSON with `Content-Type: application/json; charset=utf-8`. The examples below assume the same generated Markdown and illustrate the envelope with a shortened ID.
+
+### Markdown
+
+I preserve the original response bytes when the field is absent or set to `markdown`, given identical generation and request ID.
+
+```json
+{"messages":[{"role":"user","content":"Emphasize Hello."}],"response_format":"markdown"}
+```
+
+```json
+{"id":"chatcmpl-example","object":"chat.completion","model":"candid-assistant","choices":[{"index":0,"message":{"role":"assistant","content":"**Hello**"},"finish_reason":"stop"}]}
+```
+
+### Text
+
+I remove simple heading, emphasis, inline code and fence markers. I preserve code contents, indentation and link destinations. I treat ambiguous constructs as literal text. I display this field as text, never as markup.
+
+```json
+{"messages":[{"role":"user","content":"Emphasize Hello."}],"response_format":"text"}
+```
+
+```json
+{"id":"chatcmpl-example","object":"chat.completion","model":"candid-assistant","choices":[{"index":0,"message":{"role":"assistant","content":"Hello"},"finish_reason":"stop"}]}
+```
+
+### HTML
+
+I render a small Markdown subset into a balanced fragment. I escape literal model markup, close unfinished fences and allow only formatting elements and validated HTTP, HTTPS or mailto link destinations. I never serve the fragment as an HTML document. I keep unsupported Markdown, including tables and lists, readable as literal lines. Links remain untrusted.
+
+```json
+{"messages":[{"role":"user","content":"Emphasize Hello."}],"response_format":"html"}
+```
+
+```json
+{"id":"chatcmpl-example","object":"chat.completion","model":"candid-assistant","choices":[{"index":0,"message":{"role":"assistant","content":"<p><strong>Hello</strong></p>"},"finish_reason":"stop"}]}
+```
+
+### Streaming
+
+I accept only `markdown` (default) and `text` on the separate `POST /v1/chat/stream` service. HTML produces a single `error` event with `unsupported_response_format`, `retryable=false` and no delta. Other invalid formats use `invalid_response_format`. Markdown keeps the original incremental stream. For text, I buffer generated pieces until usage arrives so formatting can span chunks. I then emit contiguous slices of the converted text before usage and completion. This delays the first text delta. Usage describes generation before conversion. I keep the event schema unchanged.
