@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
-from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+from snapshot_prompt import SYSTEM_PROMPT, PROMPT_VERSION
 from train_qwen3_4b import (DEFAULT_CONFIG, SPLITS, check_row, imported_family, normalize,
                            read_splits, require_current_system_snapshot, sha256,
                            load_training_config, configured_weights)

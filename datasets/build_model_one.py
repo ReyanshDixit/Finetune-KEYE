@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from prompt_system import SYSTEM_PROMPT
+from snapshot_prompt import SYSTEM_PROMPT
 OUTPUT = ROOT / "datasets" / "model-one-v1"
 MULTILINGUAL_V1 = ROOT / "datasets" / "multilingual-v1"
 RETRIEVAL_DATE = "2026-12-24"

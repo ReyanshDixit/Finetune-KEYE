@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 import migrate_system_prompt as m
+from snapshot_prompt import SYSTEM_PROMPT as SNAPSHOT_PROMPT
 from prompt_system import SYSTEM_PROMPT, CODING_PROMPT, build_messages
 from ollama_runtime import bounded_messages
 from rey_beta import SKILL_NAMES, messages as beta_messages
@@ -22,15 +23,18 @@ EXPECTED_HASH="5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a"
 
 class MigrationTests(unittest.TestCase):
     def test_exact_bytes_all_role_builders(self):
-        self.assertEqual(hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest(),EXPECTED_HASH)
-        self.assertEqual(len(SYSTEM_PROMPT.encode("utf-8")),1636)
-        for prompt in (CODING_PROMPT,EXPANSION_SYSTEM,QWEN_SYSTEM,EVAL_SYSTEM):
+        self.assertEqual(hashlib.sha256(SNAPSHOT_PROMPT.encode("utf-8")).hexdigest(),EXPECTED_HASH)
+        self.assertEqual(len(SNAPSHOT_PROMPT.encode("utf-8")),1636)
+        self.assertEqual(EXPANSION_SYSTEM, SNAPSHOT_PROMPT)
+        self.assertEqual(m.ROLE, {"role": "system", "content": SNAPSHOT_PROMPT})
+        runtime_role = {"role": "system", "content": SYSTEM_PROMPT}
+        for prompt in (CODING_PROMPT,QWEN_SYSTEM,EVAL_SYSTEM):
             self.assertEqual(prompt,SYSTEM_PROMPT)
         for coding in (False,True):
-            self.assertEqual(build_messages("hi",coding=coding)[0],m.ROLE)
+            self.assertEqual(build_messages("hi",coding=coding)[0],runtime_role)
         for skill in SKILL_NAMES:
-            self.assertEqual(beta_messages("hi",skill=skill)[0],m.ROLE)
-            self.assertEqual(bounded_messages("hi",[],beta=True,skill=skill)[0][0],m.ROLE)
+            self.assertEqual(beta_messages("hi",skill=skill)[0],runtime_role)
+            self.assertEqual(bounded_messages("hi",[],beta=True,skill=skill)[0][0],runtime_role)
         with self.assertRaises(ValueError):
             api("/api/chat",{"messages":[{"role":"system","content":"wrong"}]})
 

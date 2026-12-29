@@ -22,7 +22,7 @@ def write(path,rows):
     prepared=[]
     for row in rows:
         item=dict(row)
-        item["messages"]=classical_messages(item["user"], item["assistant"])
+        item["messages"]=classical_messages(item["user"], item["assistant"], snapshot=True)
         prepared.append(item)
     path.write_text("".join(json.dumps(r,sort_keys=True,ensure_ascii=False)+"\n" for r in prepared))
 

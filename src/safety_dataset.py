@@ -11,7 +11,7 @@ from pathlib import Path
 from prepare import clean, norm
 from privacy import contains_sensitive, findings
 from prompt_guard import reserved_markers
-from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+from snapshot_prompt import SYSTEM_PROMPT, PROMPT_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "data" / "safety-v3"

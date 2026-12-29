@@ -76,7 +76,7 @@ def verify_frozen_comparison(evaluation, identity):
 
 def verified_candidate(data: Path, run: Path):
     """Require a finite, complete pilot, matching held-out run and intact adapter."""
-    from prompt_system import SYSTEM_PROMPT
+    from snapshot_prompt import SYSTEM_PROMPT
     from train_qwen3_4b import V3_VERSION, v3_prompt
 
     rows, hashes = read_splits(data)

@@ -65,14 +65,14 @@ def v3_prompt():
 
 
 def dataset_prompt(data):
-    from prompt_system import SYSTEM_PROMPT
+    from snapshot_prompt import SYSTEM_PROMPT
 
     manifest = json.loads((data / "manifest.json").read_bytes())
     return v3_prompt() if manifest.get("dataset") in V3_DATASETS else SYSTEM_PROMPT
 
 
 def load_training_config(path):
-    from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+    from snapshot_prompt import SYSTEM_PROMPT, PROMPT_VERSION
     cfg = json.loads(path.read_text(encoding="utf-8"))
     if (cfg.get("schema_version") != 1 or cfg.get("system_prompt_version") != PROMPT_VERSION
             or cfg.get("system_prompt_sha256") != hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()
@@ -173,7 +173,7 @@ def check_row(row):
         raise ValueError("Missing row metadata")
     messages = row.get("messages")
     if isinstance(messages,list) and messages and isinstance(messages[0],dict) and messages[0].get("role")=="system":
-        from prompt_system import SYSTEM_PROMPT
+        from snapshot_prompt import SYSTEM_PROMPT
         expected = v3_prompt() if row.get("prompt_version") == V3_VERSION else SYSTEM_PROMPT
         if messages[0] != {"role":"system","content":expected}:
             raise ValueError("Noncanonical system role")
@@ -222,7 +222,7 @@ def read_splits(directory):
 
 def require_current_system_snapshot(data, rows):
     """Block stale prompt/data bundles before tokenization or GPU work."""
-    from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+    from snapshot_prompt import SYSTEM_PROMPT, PROMPT_VERSION
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("dataset") in V3_DATASETS:
         configured_weights(data, DEFAULT_CONFIG)

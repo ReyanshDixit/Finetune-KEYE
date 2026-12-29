@@ -1,21 +1,12 @@
-# Critical analyst canonical system role
+# KEYE prompt versions
 
-## Change and motivation
+I use [KEYE V1](../src/prompts/keye_system_v1.md) for the default runtime identity and display name. I load `keye-system-v1` once from UTF-8 text with surrounding whitespace stripped. Its 1,654 bytes have SHA-256 `7494187126f0c62f5f5394afddc26a48af6274f9059b23f446bed38ae76b0022`. I kept the [verified local export](../api/keye_chat.py) on its separate [v3 role](../services/orchestrator/prompts/keye_v3.md).
 
-The application-owned `SYSTEM_PROMPT` in `src/prompt_system.py` is the
-canonical KEYE V1 mentor role. Version `keye-mentor-v1`, 1636 UTF-8 bytes,
-SHA-256 `5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a`.
-The prompt defines KEYE V1 as an assistant built and fine-tuned by Reyansh
-Dixit, uses a neutral professional Hinglish-capable tone, and contains no
-vendor identity. All active general, coding, multilingual, KEYE, local
-Ollama and private Space inference paths use this same constant. Existing
-authorization, prompt guard, role validation and output checks remain
-application controls. Selected skills alter ordinary user-level response
-guidance, not the system role.
-Historical alternate-system ablation entry points are explicitly retired
-rather than producing misleading comparisons under identical prompts.
+I preserve [the original role](../src/prompts/legacy_snapshot_v1.md) solely for frozen dataset reproduction and provenance checks. I do not load it as a demonstration or a fallback in the default chat. I retain the following historical measurements under their original prompt.
 
-The new datasets are immutable versioned materializations, not rewrites of
+## History
+
+The original migration used version `keye-mentor-v1`, 1,636 bytes, SHA-256 `5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a`. The migrated datasets are immutable versioned materializations, not rewrites of
 frozen source or historical evaluation evidence. Existing flat SFT examples
 gain explicit system/user/assistant messages, DPO rows get independent
 chosen/rejected messages with the exact role, and prompt-only evaluation

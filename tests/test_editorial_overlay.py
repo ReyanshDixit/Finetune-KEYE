@@ -13,7 +13,7 @@ from editorial_overlay import (build, overlay_rows, read_verified,
 from oasst_multiturn import (PINNED_REVISION, PINNED_SHA256, SOURCE, SPLITS,
                             digest, summarize)
 from production_data import ORIGINAL_SOURCE, OASST_REVISION
-from prompt_system import SYSTEM_PROMPT
+from snapshot_prompt import SYSTEM_PROMPT
 
 
 def original(group, user):

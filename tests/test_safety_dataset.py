@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from prompt_system import SYSTEM_PROMPT
+from snapshot_prompt import SYSTEM_PROMPT
 from safety_dataset import DIR, REQUIRED_CATEGORIES, prepare_safety, verify_materialized, read_jsonl
 
 

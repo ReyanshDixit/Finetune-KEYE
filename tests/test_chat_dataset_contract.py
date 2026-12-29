@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from snapshot_prompt import SYSTEM_PROMPT as SNAPSHOT_PROMPT
 from prompt_system import SYSTEM_PROMPT, IDENTITY_PATTERN
 
 EMOJI = re.compile(r"[\U0001F300-\U0001FAFF]")
@@ -66,7 +67,7 @@ class ChatDatasetContractTests(unittest.TestCase):
                 messages = row.get("messages")
                 self.assertIsInstance(messages, list, f"{path}:{index}")
                 self.assertGreaterEqual(len(messages), 3, f"{path}:{index}")
-                self.assertEqual(messages[0], {"role": "system", "content": SYSTEM_PROMPT}, f"{path}:{index}")
+                self.assertEqual(messages[0], {"role": "system", "content": SNAPSHOT_PROMPT}, f"{path}:{index}")
                 roles = [message.get("role") for message in messages]
                 self.assertTrue(set(roles) <= ALLOWED_ROLES, f"{path}:{index}")
                 self.assertEqual(roles[1], "user", f"{path}:{index}")

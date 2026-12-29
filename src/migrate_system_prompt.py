@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from prompt_system import SYSTEM_PROMPT, PROMPT_VERSION
+from snapshot_prompt import SYSTEM_PROMPT, PROMPT_VERSION
 
 PROMPT_HASH = hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()
 ROLE = {"role": "system", "content": SYSTEM_PROMPT}
