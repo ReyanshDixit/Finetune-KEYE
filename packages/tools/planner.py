@@ -15,6 +15,25 @@ FACTUAL = re.compile(
 )
 
 
+HINGLISH_PUBLIC_PRICE = re.compile(
+    r"^\s*aaj\s+(?:petrol|diesel|gold|silver|sona|chandi)\s+(?:ki|ka|ke)\s+"
+    r"(?:keemat|kimat|daam|bhaav)\s+(?:kya|kitni|kitna)\s+(?:hai|he)\s*[?!.]?\s*$",
+    re.I,
+)
+SPANISH_CURRENT_WEATHER = re.compile(
+    r"^\s*¿?\s*(?:qué|que)\s+tiempo\s+hace\s+en\s+"
+    r"(?:Madrid|Sevilla|Barcelona|Valencia|Bilbao|Málaga|Bogotá|Lima|Buenos Aires|Ciudad de México)\s*\??\s*$",
+    re.I,
+)
+LOCAL_ALGORITHM_SEARCH = re.compile(
+    r"^\s*(?:please\s+)?search\s+(?:an?|the)\s+(?:sorted\s+)?"
+    r"(?:array|list|tree|graph|string)\b[^?\r\n]{0,180}"
+    r"\b(?:binary|linear|depth[- ]first|breadth[- ]first)\s+search\b",
+    re.I,
+)
+EXPLICIT_WEB_CUE = re.compile(r"\b(?:web|online|internet|sources?|citations?|references?)\b", re.I)
+
+
 def independent_task(text):
     parts = re.split(r"(?<=[?!.])\s+(?:also\s+|then\s+)?|;\s*(?:also\s+)?", text, flags=re.I)
     if len(parts) < 2:
@@ -36,8 +55,11 @@ def plan_query(user_text, retrieval=None):
     """Return a plan describing whether search is required."""
     text = user_text if isinstance(user_text, str) else ""
     forced = _force_retrieval(retrieval)
-    freshness = bool(FRESHNESS.search(text))
+    freshness = bool(FRESHNESS.search(text) or HINGLISH_PUBLIC_PRICE.fullmatch(text)
+                     or SPANISH_CURRENT_WEATHER.fullmatch(text))
     explicit = re.match(r"^(?:please )?(?:search (?:the web )?(?:for )?|look up |verify online |find sources for )(.+)", text, re.I)
+    if explicit and LOCAL_ALGORITHM_SEARCH.search(text) and not EXPLICIT_WEB_CUE.search(text):
+        explicit = None
     factual = bool(explicit or FACTUAL.search(text))
     needed = forced or freshness or factual
     reasons = []
