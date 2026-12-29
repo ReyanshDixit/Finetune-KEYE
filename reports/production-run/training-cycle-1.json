@@ -1,0 +1,37 @@
+{
+  "classification": "EXPERIMENT_ONLY_NON_PROMOTABLE",
+  "source": "observed Kaggle notebook output transcribed; raw files not independently downloaded",
+  "source_commit": "2c68ff8c49f3f00fb680e6ece3dbf2b88e5d61f6",
+  "config_sha256": "ae33a46faa77937425ec49d8ed4fc99470aa5030c163aae26ed74e25016cf051",
+  "runner_sha256": "9dc2c76dfdb3d7d8d7a555f3efd2b3aeafb96b9b6026f09f655e8672cc704d33",
+  "preflight_sha256": "c6e93f39ea4972608ca8ea38cefd30bd2cd3d40f437c27b4e3a310d088d24bb1",
+  "base_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "preflight": {"passed": 15, "total": 15, "exit_code": 0, "snapshot_files_verified": 11, "focused_tests_passed": 56, "focused_tests_total": 56, "pip_check_exit": 0, "gpu": "NVIDIA T4", "capability": [7,5], "driver_version": "580.178.04", "cuda_build": "13.0", "total_bytes": 15636037632, "free_bytes": 15526068224, "other_compute_processes": 0},
+  "run_id": "production-cycle1-original-001",
+  "stage": "original_512_token_fp16_synthetic_pilot",
+  "status": "FAILED",
+  "exit_code": 1,
+  "wall_seconds": 142.891,
+  "runs_this_cycle": 1,
+  "planned_optimizer_updates": 3,
+  "completed_optimizer_updates": 2,
+  "stopped_before_update": 3,
+  "automatic_retry": false,
+  "failure": "missing or nonfinite unscaled gradient",
+  "final_eval": null,
+  "checkpoints": [
+    {"name":"checkpoint-1","updates":1,"cursor":16,"adapter_sha256":"0861706cd17734d7804f65c1c71d5e182f77f28905dde54dc1b859cb582027ef","all_file_hashes_match":true,"files_verified":5,"metrics":{"elapsed_seconds":23.476089876999993,"input_tokens":8192,"loss":2.127790136867904,"memory":{"free_bytes":9565962240,"other_or_context_bytes":200146944,"peak_allocated_bytes":5524574720,"peak_reserved_bytes":5869928448,"total_bytes":15636037632},"optimizer_updates":1,"scale_after":65536.0,"scale_before":65536.0,"tokens_per_second":348.9507853701766}},
+    {"name":"checkpoint-2","updates":2,"cursor":32,"adapter_sha256":"cf93f64706d54325cae63b64f090c47dadf9d12deed3ce4af33d854f711c3be3","all_file_hashes_match":true,"files_verified":5,"metrics":{"elapsed_seconds":23.80242644399999,"input_tokens":8192,"loss":2.3413137476453323,"memory":{"free_bytes":9540796416,"other_or_context_bytes":200146944,"peak_allocated_bytes":5619470848,"peak_reserved_bytes":5895094272,"total_bytes":15636037632},"optimizer_updates":1,"scale_after":65536.0,"scale_before":65536.0,"tokens_per_second":344.16659239650767}}
+  ],
+  "gradient_windows": [
+    {"window":1,"raw_sha256":"f778955167094776029c15878a6b5509f9f0b8f217a606e25f2270a8b2256cae","classification_both":"FINITE","gradient_guard_failed":false,"weighted_loss":2.127790136867904,"fixture_indices":[29,23,24,10,21,9,30,39,12,3,35,4,43,26,11,33],"totals_both":{"elements":11796480,"finite_elements":11796480,"nan_elements":0,"inf_elements":0,"missing_elements":0,"missing_parameters":0,"zero_elements":6782977},"memory":{"free_bytes":9635168256,"other_or_context_bytes":200146944,"peak_allocated_bytes":5524574720,"peak_reserved_bytes":5800722432,"total_bytes":15636037632}},
+    {"window":2,"raw_sha256":"6a84929b128a63f7823ea50457aa3ccff5f8d8374c214fe04916c147694c6871","classification_both":"FINITE","gradient_guard_failed":false,"weighted_loss":2.3413137476453323,"fixture_indices":[28,41,18,31,46,32,36,25,20,22,47,44,0,19,16,42],"totals_both":{"elements":11796480,"finite_elements":11796480,"nan_elements":0,"inf_elements":0,"missing_elements":0,"missing_parameters":0,"zero_elements":0},"memory":{"free_bytes":9540796416,"other_or_context_bytes":200146944,"peak_allocated_bytes":5619470848,"peak_reserved_bytes":5895094272,"total_bytes":15636037632}},
+    {"window":3,"raw_sha256":"6ccd02694518cb0b4c57e1c4f1ad762f75cb14b127d4868bf407e805e4558119","classification_both":"NONFINITE","gradient_guard_failed":true,"weighted_loss":1.4126242253908046,"fixture_indices":[13,38,45,2,27,37,5,34,6,8,14,15,17,1,7,40],"totals_both":{"elements":11796480,"finite_elements":10117088,"nan_elements":1645284,"inf_elements":34108,"missing_elements":0,"missing_parameters":0,"zero_elements":0},"memory":{"free_bytes":9540796416,"other_or_context_bytes":200146944,"peak_allocated_bytes":5619470848,"peak_reserved_bytes":5895094272,"total_bytes":15636037632}}
+  ],
+  "raw_failure_record_sha256": "ed9dc1713584c7aec2781e4a4a01a46bb5453b5cee9f11477fb5db67f0b30cd1",
+  "raw_run_record_sha256": "618b4404ecab1487b1a5fb235e41797dd109117789dcf5925cf422224e9a6f62",
+  "stage2": "NOT_RUN_ORIGINAL_PILOT_FAILED",
+  "private_refinement": "BLOCKED_NOT_AUTHORIZED_FOR_TRANSFER",
+  "kaggle_session": {"free_quota_display_before":"00:39 / 30 hrs","free_quota_display_immediately_after_stop":"00:39 / 30 hrs","updated_meter_unverified":true,"draft_session_off_confirmed":true,"paid_compute":false,"private_input_attached":false},
+  "adapter_promoted": false
+}
