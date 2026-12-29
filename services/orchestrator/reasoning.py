@@ -1,13 +1,14 @@
 """Bounded exact arithmetic and source-membership verification."""
 from fractions import Fraction
+from html import unescape
 import re
 
-PREFIX = re.compile(r"(?:what is|calculate|compute|solve|evaluate)\s+(.+?)\s*[?!=.]?\s*\Z", re.I)
+PREFIX = re.compile(r"(?:what is|calculate|compute|solve|evaluate)\s+(.+?)\s*[?=.]?\s*\Z", re.I)
 NUMBER = r"(?:[0-9]{1,12}(?:\.[0-9]{1,12})?|\.[0-9]{1,12})"
 PERCENT_CANDIDATE = re.compile(r"[+\-]?[0-9.]+\s*%\s+of\s+[+\-]?[0-9.]+\Z", re.I)
 PERCENT = re.compile(rf"([+-]?{NUMBER})\s*%\s+of\s+([+-]?{NUMBER})\s*\Z", re.I)
 TOKEN = re.compile(rf"\s*({NUMBER}|\*\*|[+\-*/×÷^()])")
-CANDIDATE = re.compile(r"[0-9.\s+\-*/×÷^()%]+\Z")
+CANDIDATE = re.compile(r"[0-9.\s+\-*/×÷^()%!]+\Z")
 MAX_EXPRESSION = 160
 MAX_TOKENS = 64
 MAX_BITS = 256
@@ -119,7 +120,7 @@ def exact_calculation(text):
         return None
     expression = prefix[1].strip()
     percent = PERCENT.fullmatch(expression)
-    if not percent and not PERCENT_CANDIDATE.fullmatch(expression) and (not CANDIDATE.fullmatch(expression) or not re.search(r"[+*/×÷^%()-]", expression)):
+    if not percent and not PERCENT_CANDIDATE.fullmatch(expression) and (not CANDIDATE.fullmatch(expression) or not re.search(r"[+*/×÷^%()!-]", expression)):
         return None
     if len(expression) > MAX_EXPRESSION or (PERCENT_CANDIDATE.fullmatch(expression) and not percent):
         return CALCULATION_LIMIT
@@ -137,21 +138,60 @@ def exact_calculation(text):
         return CALCULATION_LIMIT
 
 
+def timestamp_verified(text, end, url, allowed):
+    tail = text[end:]
+    if not re.match(r"[\s.,;:!?]*\(\s*retrieved", tail, re.I):
+        return True
+    stamp = re.match(r"[\s.,;:!?]*\(\s*retrieved(?:\s*:\s*|\s+)([^)]{1,64})\)", tail, re.I)
+    return stamp is not None and stamp[1].strip() in allowed[url]
+
+
 def retrieved_urls_only(text, sources):
-    """Check URL membership, not whether a cited source entails any claim."""
+    """Check literal URL membership, not whether sources entail any claim."""
     from .retrieval import valid_source
 
     allowed = {}
     for item in sources:
         if valid_source(item):
             allowed.setdefault(item["url"], set()).add(item["retrieved_at"])
+
+    def explicit_ok(url, end):
+        return (url in allowed and unescape(url) == url and "\\" not in url
+                and timestamp_verified(text, end, url, allowed))
+
+    spans = []
+    # Reject reference definitions and complex Markdown destinations, which
+    # cannot be safely interpreted by this deliberately small verifier.
+    if re.search(r"\[[^\]\r\n]*\]\s*:", text):
+        return False
+    for link in re.finditer(r"\]\s*\(", text):
+        destination = re.match(r"\s*(?:<([^<>\s]+)>|([^()<>\s]+))\s*\)", text[link.end():])
+        if not destination:
+            return False
+        url = destination[1] or destination[2]
+        end = link.end() + destination.end()
+        if not explicit_ok(url, end):
+            return False
+        spans.append((link.end(), end))
+
+    for angle in re.finditer(r"<([^<>\r\n]+)>", text):
+        if any(a <= angle.start() < b for a, b in spans):
+            continue
+        url = angle[1]
+        decoded = unescape(url)
+        if not (re.match(r"\s*(?:[A-Za-z][A-Za-z0-9+.-]*:|//)", decoded)
+                or "@" in decoded or "://" in decoded):
+            continue
+        if not explicit_ok(url, angle.end()):
+            return False
+        spans.append(angle.span())
+
     for match in URL.finditer(text):
+        if any(a <= match.start() < b for a, b in spans):
+            continue
         url = match[0]
         if url not in allowed:
             url = url.rstrip(".,)]}`")
-        if url not in allowed:
-            return False
-        stamp = re.match(r"\s*\(retrieved\s+([^)]{1,64})\)", text[match.end():], re.I)
-        if stamp and stamp[1] not in allowed[url]:
+        if url not in allowed or not timestamp_verified(text, match.end(), url, allowed):
             return False
     return True
