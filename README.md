@@ -31,7 +31,11 @@ Local fine-tuning, held-out evaluation, and loopback inference for a small multi
 
 </div>
 
-**KEYE V1** is Reyansh Dixit's experimental adaptation of [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507). The [verified pilot](reports/runtime/keye-v1-baseline.md) used 2,048 examples and 128 optimizer steps. The mentor persona is applied at runtime. The [v3 snapshot](datasets/keye-conversations-v3/README.md) is the current experimental training candidate and has no trained adapter yet. See [v3 stabilization evidence](reports/runtime/keye-v3-stabilization.md). Model promotion is blocked.
+**KEYE V1** is Reyansh Dixit's experimental adaptation of [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507). The [verified pilot](reports/runtime/keye-v1-baseline.md) used 2,048 examples and 128 optimizer steps. The mentor persona is applied at runtime.
+
+### KEYE release status
+
+I verified the private pilot. I track [v3](datasets/keye-conversations-v3/README.md) as the current candidate and v2 as historical. Neither has a trained candidate adapter. Training, promotion and production deployment remain blocked. See the [release evidence](reports/runtime/keye-v3-stabilization.md) and [baseline audit](reports/audit/step-01-baseline.md).
 
 ## Overview
 
@@ -65,7 +69,7 @@ CPU and CUDA environments are pinned separately in the [Dockerfile](Dockerfile) 
 | --- | --- | --- |
 | [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) | General assistant LoRA | CPU experiment completed |
 | [Qwen2.5-Coder-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct) | Coding, critique, and repair | CPU experiment completed |
-| [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) | Multilingual, multi-turn assistant | Private pilot verified; v2 training pending |
+| [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) | Multilingual, multi-turn assistant | [KEYE release status](#keye-release-status) |
 
 The CNN and GRU/RNN experiments are independent intent classifiers used for comparison. They are not components of the Transformer assistant. See [deep learning experiments](docs/DEEP_LEARNING.md).
 
@@ -281,9 +285,11 @@ See [DPO notes](docs/DPO.md), [DPO results](docs/DPO_RESULTS.md), and [DPO v2 re
 
 ### Qwen3-4B QLoRA
 
-The CUDA experiment requires a compatible NVIDIA GPU with at least 14 GiB visible VRAM. `src/train_qwen3_4b.py` and `src/keye_gpu.py` both refuse to start below that threshold. Use the [verified data build](datasets/keye-conversations-v2/README.md) and [training and comparison commands](reports/runtime/keye-v1-release.md#resume-on-cuda). The historical merged archive uses an earlier system role.
+The CUDA experiment requires a compatible NVIDIA GPU with at least 14 GiB visible VRAM. `src/train_qwen3_4b.py` and `src/keye_gpu.py` both refuse to start below that threshold. I keep the [current preparation and comparison commands](reports/runtime/keye-v3-stabilization.md#resume-on-authorized-cuda-hardware) with the release evidence. The historical merged archive uses an earlier system role.
 
-On an authorized CUDA host with the pinned environment and reviewed data already present:
+#### History
+
+I retain the [v2 build](datasets/keye-conversations-v2/README.md) and [earlier comparison procedure](reports/runtime/keye-v1-release.md#resume-on-cuda) for reproducibility. The following commands describe that earlier workflow on an authorized host with the pinned environment and reviewed data.
 
 ```bash
 ./run.sh keye-gpu
@@ -303,7 +309,7 @@ The current KEYE candidate procedure keeps NF4, rank 16, alpha 32, dropout 0.05,
 
 ### Training data
 
-The original pilot snapshot merged reviewed multilingual records and technical QA. The v2 candidate keeps the same 756-dialogue holdout in its source archive.
+The original pilot snapshot merged reviewed multilingual records and technical QA. The historical v2 snapshot keeps the same 756-dialogue holdout in its source archive.
 
 | Split | Records |
 | --- | ---: |
@@ -320,7 +326,7 @@ The original pilot snapshot merged reviewed multilingual records and technical Q
 
 The later v2 public seed contains 54 training, 8 validation, and 8 smoke-holdout dialogues. The optional private v2 build records 25,317 training and 772 validation rows after privacy quarantine.
 
-The current [v3 snapshot](datasets/keye-conversations-v3/README.md) records 31,487 private training rows, 777 validation rows, and 18 small-holdout rows. The public CPU preflight build records 6,782 training, 18 validation, and 18 small-holdout rows. Neither v2 nor v3 has a trained candidate in this repository. Training, promotion, and production deployment remain blocked.
+The current [v3 snapshot](datasets/keye-conversations-v3/README.md) records 31,487 private training rows, 777 validation rows, and 18 small-holdout rows. The public CPU preflight build records 6,782 training, 18 validation, and 18 small-holdout rows. See [KEYE release status](#keye-release-status).
 
 #### Sources and cleaning
 
