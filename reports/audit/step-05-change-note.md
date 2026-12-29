@@ -152,3 +152,9 @@ See [follow-up report](step-05-followup.md). Outstanding blockers:
 2,000–5,000 individually reviewed training additions with the required
 category mix; reliable pinned live judge with 30 genuine human ratings;
 live KEYE evaluation. Step 5 is incomplete; do not merge.
+
+Final independent pinned Phi control run scored 60/60 controls and 30
+actual public-base response samples (no abstentions). Human agreement
+remains unverified; no real ratings supplied. Quality triage removed
+178 repeated/weak items; 2,322 candidates remain for individual review,
+none admitted. Do not merge or start Step 6.

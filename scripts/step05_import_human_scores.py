@@ -14,8 +14,9 @@ from step05_metrics import human_agreement
 def review(ratings: Path, judge: Path) -> dict:
     report=json.loads(judge.read_text())
     revision=report["judge_model_revision"]
-    samples={r["id"]:r for r in report["rows"] if r["control_label"] is None}
-    if len(samples)!=30:
+    actual=[r for r in report["rows"] if r["control_label"] is None]
+    samples={r["id"]:r for r in actual}
+    if len(samples)!=30 or len(actual)!=30:
         raise ValueError("judge report must contain exactly 30 actual model response ratings")
     items=[]
     with ratings.open(newline="",encoding="utf-8-sig") as f:
@@ -31,12 +32,16 @@ def review(ratings: Path, judge: Path) -> dict:
             label=samples[ident]["judge_label"]
             if label not in {"PASS","FAIL"}:
                 raise ValueError(f"{ident}: judge abstained; calibration incomplete")
+            answer=samples[ident]["candidate"]
+            format_pass=bool(answer.strip()) and len(answer.strip().splitlines())==1
             items.append({"id":ident,"human_score":row["Human rating (0 or 1)"].strip()=="1",
-                          "judge_score":label=="PASS","human_reviewer":reviewer,"judge_revision":revision})
+                          "judge_score":label=="PASS" and format_pass,"raw_judge_score":label=="PASS",
+                          "deterministic_format_pass":format_pass,"human_reviewer":reviewer,"judge_revision":revision})
     if set(x["id"] for x in items)!=set(samples) or len(items)!=30:
         raise ValueError("all 30 unique cases must have human ratings")
     return {"judge_model_revision":revision,"response_model_revision":report["supplied_response_model_revision"],
-            "human_agreement":human_agreement(items,revision),"records":items,
+            "human_agreement":human_agreement(items,revision),
+            "raw_judge_human_agreement":human_agreement([{**r,"judge_score":r["raw_judge_score"]} for r in items],revision),"records":items,
             "note":"Agreement applies to the specified public-base diagnostic only, not to an unavailable KEYE adapter."}
 
 

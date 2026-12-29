@@ -50,7 +50,10 @@ def main() -> int:
     parser.add_argument("--judge", choices=sorted(JUDGES), default="smollm2-360m")
     parser.add_argument("--responses", type=Path)
     parser.add_argument("--structured", action="store_true")
+    parser.add_argument("--grammar", action="store_true")
     args = parser.parse_args()
+    if args.structured and args.grammar:
+        parser.error("select either structured or grammar decoding, not both")
     revision, expected_hash = JUDGES[args.judge]
     if not 1 <= args.cases <= 100 or sha(args.model) != expected_hash:
         raise ValueError("judge model checksum or case count invalid")
@@ -111,6 +114,8 @@ def main() -> int:
                         payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "verdict", "strict": True,
                             "schema": {"type": "object", "properties": {"label": {"type": "string", "enum": ["PASS", "FAIL", "ABSTAIN"]}},
                                        "required": ["label"], "additionalProperties": False}}}
+                    if args.grammar:
+                        payload["grammar"] = 'root ::= "PASS" | "FAIL" | "ABSTAIN"'
                     response = api(opener, base + "/v1/chat/completions", key, payload)
                     verdict = label(response)
                     if args.structured:
@@ -135,7 +140,7 @@ def main() -> int:
     summary = {"mode": "live-local-judge-with-controls-and-supplied-base-responses" if actual else "live-local-judge-on-synthetic-positive-and-negative-controls",
                "judge_model_revision": revision, "model_sha256": expected_hash,
                "runtime": "llama.cpp b13793 CPU", "temperature": 0, "seed": 42, "cases": len(selected),
-               "structured_decoding": args.structured, "responses_scored": len(rows), "controls_scored": len(controls), "control_agreement": matching / len(controls),
+               "structured_decoding": args.structured, "grammar_decoding": args.grammar, "responses_scored": len(rows), "controls_scored": len(controls), "control_agreement": matching / len(controls),
                "supplied_response_model_revision": response_revision,
                "abstentions": sum(row["judge_label"] == "ABSTAIN" for row in rows),
                "human_ratings": 0, "human_judge_agreement": None,

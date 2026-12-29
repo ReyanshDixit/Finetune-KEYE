@@ -213,3 +213,18 @@ defect was also identified: legacy full mode would label reference
 answers as live merely if prerequisites happened to be present.
 It now explicitly fails closed until a real generation/judge adapter
 exists. No promotion decision or threshold was weakened.
+
+The independently pinned Phi-3.5-mini GGUF revision
+`6d70da17e749a471ccb62ade694486011a75cda3` (weight SHA-256
+`e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5`)
+was run locally with a constrained PASS/FAIL/ABSTAIN grammar, temperature
+0, seed 42. 60/60 synthetic controls and 30 actual public Qwen-base
+responses were scored with zero abstentions. The combined judge and
+one-line format labels agreed with the strict fixture oracle on the
+30 selected cases; raw labels are preserved separately. This is a
+small, balanced fixture-based control, not evidence of generalization
+or live KEYE adapter judgment. The 30-item blinded human packet remains
+unrated. Export its reviewed rows to CSV and run
+`python3 scripts/step05_import_human_scores.py --ratings <review.csv> --judge-report reports/eval/step-05-phi-judge-calibration.json --output <agreement.json>`.
+The script requires all 30 unique ratings, anonymous reviewer aliases,
+and valid judge labels. No human reliability claim or threshold change.

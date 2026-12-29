@@ -85,3 +85,31 @@ nor the SmolLM2 pilot is accepted for calibrated release judgment.
 Thirty blind base-response review items were prepared; no human scores
 have been supplied or fabricated. A usable independent pinned judge,
 30 human ratings and the live KEYE evaluation remain blocked.
+
+## Final independent judge control and content triage
+
+The prior failed Phi decoding attempts were corrected using an explicit
+three-label output grammar (not a threshold change). The same pinned
+Phi-3.5-mini weight revision and CPU runtime completed 90 calls: 60/60
+positive/negative controls correct and 30 actual public base responses
+rated; zero abstentions. The raw judge passed ten answers; nine passed
+when joined with the one-line format requirement used on the human
+review sheet. The combined labels agreed with the deterministic fixture
+oracle on 30/30 selected cases. These simple controls are not a proof
+of judge generalization. See [calibration data](../eval/step-05-phi-judge-calibration.json).
+Human agreement remains unverified: zero real ratings, no KEYE adapter
+scored. The import script rejects missing, duplicate, invalid or abstained
+ratings and separately reports raw and combined label agreement.
+
+I also inspected candidate examples and identified repeated instrument
+classification templates (134 in the pool), a geometrically incorrect
+answer, low-information prose, and unverified or time-sensitive claims.
+A conservative quality triage caps identical colon-prefix task families
+at five. It excludes 174 excess template items and four specific spot
+exclusions (source offsets only), leaving 2,322 review candidates from
+2,500. [Triage report](../eval/step-05-quality-triage.json) records exact
+source and index hashes and exclusions; the initial private-leakage
+screen remains untouched. This is not individual semantic review; the
+remaining pool still lacks full requested multilingual, multi-turn,
+web-grounded, tool-use and adversarial task coverage. No examples are
+admitted until those requirements and quality review are satisfied.

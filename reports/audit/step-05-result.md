@@ -37,3 +37,11 @@ it to assert the verified reference count and accounting, then 12/12
 passed, exit 0. Compileall, README dry-run, authenticated portfolio
 dry-run, shell syntax and git diff --check all exit 0. Production
 release gate exits 1 (NOT READY FOR PRODUCTION); thresholds unchanged.
+
+Independent pinned Phi judge grammar run: 90 actual inference calls, 60/60
+controls pass, all 30 base responses rated, zero abstentions. Human
+agreement is still unverified; no live KEYE adapter score. Candidate
+quality triage removes 178 weak/repeated candidates from the verified
+2,500 source index, leaving 2,322 for individual review. Dataset tests
+14/14; human-import test verifies blank ratings fail and a synthetic
+unit-test fixture is not mixed with evaluation evidence. No train admission.

@@ -80,3 +80,9 @@ the public-only run. No private content is published. Individual
 semantic review and full task mix are still required; no rows admitted.
 See the updated [pool report](../../reports/eval/step-05-public-pool.json)
 and [follow-up](../../reports/audit/step-05-followup.md).
+
+The second-stage [quality triage](../../reports/eval/step-05-quality-triage.json)
+excludes 178 repeated/weak candidates after spot inspection and a
+five-item cap per identical colon-prefix family. The 2,322 survivors
+remain quarantined and are not independently semantic-reviewed. Run
+`python3 datasets/step05_quality_triage.py --source <pinned-source> --index datasets/keye-step-05/dolly-candidate-index.jsonl --index-sha256 a63c9517f3d68f842f73eb1a134d255ede40b4e4190a8cdaf2427865bf44dfc2 --output <triage.json>`.
