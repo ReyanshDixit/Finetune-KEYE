@@ -528,15 +528,15 @@ def load_local_base(model_class, weights, quant, dtype):
     return base
 
 
-def _worker(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False):
+def _worker(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False, probe_scales=False):
     try:
-        _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients)
+        _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients, probe_scales)
     except BaseException as exc:
         atomic_json(run / "failure.json", {**MARKER, "status": "FAILED", "error": str(exc)[:1000]})
         raise
 
 
-def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False):
+def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gradients=False, probe_scales=False):
     beginning = time.monotonic()
     def deadline():
         if time.monotonic() - beginning >= remaining:
@@ -591,6 +591,10 @@ def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gr
                 "order_sha256": digest(order)}
     if diagnose_gradients:
         identity["diagnose_gradients"] = True
+    if probe_scales:
+        from training import t4_fp16_scale_probe as scale_probe
+        identity["scale_probe_config_sha256"] = scale_probe.validate_config()
+        identity["scale_probe_runner_sha256"] = file_hash(scale_probe.__file__)
     cursor = checkpoint_metadata(resume_path, identity) if resume_path else None
     if cursor:
         for step in range(1, cursor["updates"]):
@@ -699,6 +703,10 @@ def _run(run, weights, started, remaining, pause_after, resume_path, diagnose_gr
         metrics.append(metric)
         save_checkpoint(run, model, optimizer, scaler, torch, np, identity, metrics, baseline)
         deadline()
+    if probe_scales:
+        scale_probe.execute_probe(run, torch, np, optimizer, params, model, identity, encoded, order,
+                                  loss_fn, deadline, lambda: memory(torch), lambda: sdpa_kernel(SDPBackend.MATH))
+        return
     completed = len(metrics) == PROFILE["max_updates"]
     result = evaluate() if completed else None
     deadline()
@@ -722,7 +730,11 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--diagnose-gradients", action="store_true",
                         help="record bounded synthetic gradient aggregates before each optimizer step; fresh three-window run only")
+    parser.add_argument("--probe-scales", action="store_true", help="fresh separately pinned synthetic scale probe; no third optimizer step")
     args = parser.parse_args(argv)
+    if args.probe_scales and (not args.execute or args.resume or args.diagnose_gradients
+                              or args.pause_after != PROFILE["max_updates"]):
+        parser.error("scale probe requires explicit fresh execution with no resume, pause or diagnostic options")
     if args.diagnose_gradients and (not args.execute or args.resume or args.pause_after != PROFILE["max_updates"]):
         parser.error("gradient diagnostics require an explicitly authorized fresh three-window execution")
     if not args.execute:
@@ -734,7 +746,13 @@ def main(argv=None):
             or not re.fullmatch(r"\d+", os.environ.get("CUDA_VISIBLE_DEVICES", ""))):
         parser.error("execute requires explicit free-host synthetic acknowledgement, a local snapshot, run ID and exactly one CUDA_VISIBLE_DEVICES index")
     validate_config()
-    run = RUN_ROOT / args.run_id
+    if args.probe_scales:
+        from training import t4_fp16_scale_probe as scale_probe
+        scale_probe.validate_config()
+        args.pause_after = scale_probe.CHECKPOINT_UPDATES
+        run = scale_probe.RUN_ROOT / args.run_id
+    else:
+        run = RUN_ROOT / args.run_id
     if run.resolve() != run:
         parser.error("symlinked run path refused")
     old_umask = os.umask(0o077)
@@ -761,11 +779,12 @@ def execute(args, run, parser):
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     process = None
-    run_marker = {**MARKER, **({"diagnose_gradients": True} if args.diagnose_gradients else {})}
+    run_marker = {**MARKER, **({"diagnose_gradients": True} if args.diagnose_gradients else {}),
+                  **({"probe_scales": True} if args.probe_scales else {})}
     try:
         if args.resume:
             state = json.loads((run/"run.json").read_bytes())
-            if state.get("diagnose_gradients"):
+            if state.get("diagnose_gradients") or state.get("probe_scales"):
                 raise ValueError("diagnostic runs are never resumable")
             if state["status"] not in {"PAUSED", "INTERRUPTED"}:
                 raise ValueError("run not paused or safely interrupted")
@@ -779,15 +798,21 @@ def execute(args, run, parser):
             started = state["started_at"]
         else:
             resume_path, started = None, time.time()
-        remaining = PROFILE["wall_seconds"] - (time.time() - started)
-        if not 0 < remaining <= PROFILE["wall_seconds"]:
+        if args.probe_scales:
+            from training import t4_fp16_scale_probe as scale_probe
+            wall_seconds = scale_probe.WALL_SECONDS
+        else:
+            wall_seconds = PROFILE["wall_seconds"]
+        remaining = wall_seconds - (time.time() - started)
+        if not 0 < remaining <= wall_seconds:
             raise RuntimeError("pilot wall-time budget exhausted or clock invalid")
         os.environ.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1",
                            "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
                            "CUBLAS_WORKSPACE_CONFIG": ":4096:8", "PYTHONHASHSEED": str(PROFILE["seed"])})
         atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": "RUNNING"})
         process = multiprocessing.get_context("spawn").Process(target=_worker,
-                  args=(run, args.weights_dir, started, remaining, args.pause_after, resume_path, args.diagnose_gradients))
+                  args=(run, args.weights_dir, started, remaining, args.pause_after, resume_path,
+                        args.diagnose_gradients, args.probe_scales))
         watchdog_started = time.monotonic()
         try:
             process.start()
@@ -798,7 +823,12 @@ def execute(args, run, parser):
             if process.exitcode != 0:
                 raise RuntimeError("pilot worker failed; inspect local failure record")
             result = json.loads((run/"result.json").read_bytes())
-            if result["updates"] != args.pause_after or result["status"] not in {"COMPLETE", "PAUSED"}:
+            valid_status = {"PROBE_RECORDED"} if args.probe_scales else {"COMPLETE", "PAUSED"}
+            if (result["updates"] != args.pause_after or result["status"] not in valid_status
+                    or (args.probe_scales and (result.get("probe_optimizer_updates") != 0
+                        or result.get("scale_probe_config_sha256") != scale_probe.CONFIG_SHA256
+                        or result.get("probe_order") != list(scale_probe.ORDER)
+                        or any(result.get(key) != value for key, value in MARKER.items())))):
                 raise RuntimeError("worker did not produce current completion record")
             atomic_json(run/"run.json", {**run_marker, "started_at": started, "status": result["status"]})
             print(json.dumps({**MARKER, "status": result["status"], "updates": result["updates"], "run": str(run)}))
