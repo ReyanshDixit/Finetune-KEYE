@@ -2,7 +2,7 @@
 
 This separate preflight checks the immutable synthetic-only experiment configuration in `training/experiments/t4_fp16_config.json` (SHA-256 `ae33a46faa77937425ec49d8ed4fc99470aa5030c163aae26ed74e25016cf051`). It does not authorize a GPU allocation, training, promotion, paid resource, private upload, or a release gate change. The reviewed BF16 trainer and its original preflight remain untouched.
 
-On an already authorized, zero-cost host, use exactly one visible T4. If two physical GPUs are present, select one before Python imports CUDA, preferably by its UUID rather than summing VRAM. Supply the verified local model snapshot; no network access or download is attempted.
+On an already authorized, zero-cost host, use exactly one visible T4. Set a single numeric CUDA_VISIBLE_DEVICES index before Python imports CUDA (for example, CUDA_VISIBLE_DEVICES=0 even on a single-GPU host); do not use a UUID in this runner's environment or combine VRAM. The preflight maps the selected device to its UUID internally. Supply the verified local model snapshot; no network access or download is attempted.
 
 ```sh
 python3 -B scripts/t4_fp16_preflight.py --help
