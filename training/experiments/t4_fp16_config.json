@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "profile": "t4-fp16-synthetic-pilot",
+  "classification": "EXPERIMENT_ONLY",
+  "promotion": "NON_PROMOTABLE",
+  "base_model": "Qwen/Qwen3-4B-Instruct-2507",
+  "base_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "quantization": {
+    "load_in_4bit": true,
+    "quant_type": "nf4",
+    "compute_dtype": "fp16",
+    "double_quant": true
+  },
+  "lora": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05,
+    "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"]
+  },
+  "seed": 42,
+  "max_length": 512,
+  "micro_batch_size": 1,
+  "gradient_accumulation_steps": 16,
+  "max_optimizer_updates": 3,
+  "max_wall_seconds": 1800,
+  "headroom_floor_bytes": 1073741824,
+  "learning_rate": 0.00008,
+  "weight_decay": 0.01,
+  "clip_grad_norm": 1.0,
+  "deterministic": true,
+  "checkpoint_every_steps": 1,
+  "assistant_only_loss": true,
+  "include_closing_tokens": true,
+  "attention_implementation": "sdpa",
+  "output_root": "runs/keye-t4-fp16-pilot",
+  "input_mode": "synthetic-only"
+}
