@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -58,7 +59,10 @@ class CaptureTests(unittest.TestCase):
                 capture.collect(rows, path, 100, fake_replay)
 
     def test_fake_loopback_response_capture(self):
-        from api.server import build_runtime, make_server
+        spec = importlib.util.spec_from_file_location("capture_runtime_server", ROOT / "api/server.py")
+        server_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(server_module)
+        build_runtime, make_server = server_module.build_runtime, server_module.make_server
         from keye_benchmark import api_turn
         rows = capture.load_corpus()[:1]
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ):
