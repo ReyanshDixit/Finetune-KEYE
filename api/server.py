@@ -5,6 +5,8 @@ import errno
 import json
 import socket
 import sys
+import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +16,7 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
 
+from orchestrator.vision import LocalVision, VisionError, MAX_BODY_BYTES as MAX_VISION_BODY_BYTES, local_request
 from orchestrator.adapters import AdapterRegistry
 from orchestrator.backend import BackendConfigError, resolve_backend
 from orchestrator.models import (
@@ -33,6 +36,7 @@ from context.budget import BudgetError
 from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY_BYTES = 32 * 1024
+VISION_BODY_SECONDS = 10.0
 ALLOWED_FIELDS = frozenset(
     {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format"}
 )
@@ -75,7 +79,7 @@ def reject_constant(_value):
     raise RequestError("invalid_json", "non-finite JSON constant")
 
 
-def parse_json_body(raw):
+def parse_json_body(raw, allowed_fields=ALLOWED_FIELDS):
     try:
         payload = json.loads(
             raw.decode("utf-8"),
@@ -88,7 +92,7 @@ def parse_json_body(raw):
         raise RequestError("invalid_json", "invalid JSON") from exc
     if not isinstance(payload, dict):
         raise RequestError("invalid_request", "JSON body must be an object")
-    extra = sorted(set(payload) - ALLOWED_FIELDS)
+    extra = sorted(set(payload) - allowed_fields)
     if extra:
         raise RequestError("invalid_request", "unexpected fields")
     return payload
@@ -195,8 +199,10 @@ def build_runtime(adapters=None, *, cli=False, **kwargs):
 
 
 class RuntimeAPI:
-    def __init__(self, runtime=None):
+    def __init__(self, runtime=None, vision=None):
         self.runtime = runtime or build_runtime()
+        self.vision = vision if vision is not None else LocalVision.from_environment()
+        self.vision_admission = threading.Lock()
 
     def health(self):
         mode = getattr(self.runtime, "backend", None) or (
@@ -206,6 +212,8 @@ class RuntimeAPI:
         provider = getattr(self.runtime, "primary_model", None)
         if mode == "ollama" and getattr(provider, "expected_digest", None):
             health["model_digest"] = provider.expected_digest
+        if self.vision is not None:
+            health["vision_enabled"] = True
         return health
 
     def adapters(self):
@@ -382,7 +390,67 @@ def make_handler(api):
                 return
             self._send_json(404, {"error": "not_found"})
 
+        def _vision(self):
+            self.close_connection = True
+            if api.vision is None:
+                self._send_json(404, {"error": "vision_disabled"})
+                return
+            if not local_request(self):
+                self._send_json(403, {"error": "Local same-origin requests only"})
+                return
+            if (self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json"
+                    or self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1):
+                self._send_json(400, {"error": "Expected bounded JSON body"})
+                return
+            try:
+                length_header = self.headers["Content-Length"]
+                if not length_header.isascii() or not length_header.isdecimal():
+                    raise ValueError("invalid length")
+                length = int(length_header)
+            except ValueError:
+                self._send_json(400, {"error": "Invalid image request length"})
+                return
+            if not 1 <= length <= MAX_VISION_BODY_BYTES:
+                self._send_json(413, {"error": "Image request body is too large or empty"})
+                return
+            if not api.vision_admission.acquire(blocking=False):
+                self._send_json(429, {"error": "Local vision is busy; try again later"})
+                return
+            try:
+                try:
+                    deadline = time.monotonic() + VISION_BODY_SECONDS
+                    raw = bytearray()
+                    while len(raw) < length:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise VisionError("Image request body deadline exceeded", 408)
+                        self.connection.settimeout(remaining)
+                        part = self.rfile.read1(min(64 * 1024, length - len(raw)))
+                        if not part:
+                            raise VisionError("Incomplete request")
+                        raw.extend(part)
+                    if time.monotonic() >= deadline:
+                        raise VisionError("Image request body deadline exceeded", 408)
+                    payload = parse_json_body(raw, {"image", "question"})
+                    body = api.vision.analyze(payload)
+                    status = 200
+                except TimeoutError:
+                    status, body = 408, {"error": "Image request body deadline exceeded"}
+                except VisionError as exc:
+                    status, body = exc.status, {"error": str(exc)}
+                except (RequestError, ValueError, OSError):
+                    status, body = 400, {"error": "Invalid image request"}
+                except Exception:
+                    status, body = 503, {"error": "Local vision unavailable"}
+                self.connection.settimeout(2)
+                self._send_json(status, body)
+            finally:
+                api.vision_admission.release()
+
         def do_POST(self):
+            if urlsplit(self.path).path == "/v1/vision/analyze":
+                self._vision()
+                return
             if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
                 return
@@ -407,8 +475,8 @@ def make_handler(api):
     return Handler
 
 
-def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False):
-    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli))
+def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None):
+    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision)
     server = ThreadingHTTPServer((host, port), make_handler(api))
     server.api = api
     return server
