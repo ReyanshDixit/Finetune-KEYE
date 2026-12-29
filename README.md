@@ -218,7 +218,7 @@ Additional verified entry points:
 
 ```sh
 python3 src/release_gate.py
-python3 src/web_search.py "OpenTelemetry"
+ASSISTANT_WEB_SEARCH=1 WEB_SEARCH_PROVIDER=fake python3 src/web_search.py "OpenTelemetry"
 python3 src/export_deployment.py runs/private-space-bundle
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q src tests deploy scripts
@@ -254,7 +254,9 @@ Environment variables used by documented local servers:
 | Variable | Purpose |
 | --- | --- |
 | `ASSISTANT_API_KEY` | Required bearer key for `./run.sh serve` |
-| `ASSISTANT_WEB_SEARCH` | Set to `1` only when opt-in public retrieval is intended |
+| `ASSISTANT_WEB_SEARCH` | Disabled unless set to `1` with a configured provider. Use public queries only. |
+| `WEB_SEARCH_PROVIDER` | `wikipedia` by default (36 editions), `searxng` for general search, or `fake` for offline tests |
+| `SEARXNG_BASE_URL` | Public HTTP(S) instance root with JSON enabled. I recommend HTTPS. Required for `searxng` only. |
 | `OLLAMA_MODELS` | Optional override for the local Ollama blob directory used by the KEYE launcher |
 
 </details>
@@ -403,7 +405,7 @@ curl -fsS http://127.0.0.1:8089/v1/chat/completions \
   -d '{"model":"candid-assistant","messages":[{"role":"user","content":"Explain a Git commit."}],"max_tokens":64}'
 ```
 
-This API implements a bounded, non-streaming subset of the OpenAI-style chat interface. Optional retrieval supports source-attributed excerpts from public search and 36 selectable Wikipedia editions. Search stays disabled unless explicitly enabled. See [API documentation](docs/API.md) and [web retrieval](docs/WEB_SEARCH.md).
+This API implements a bounded, non-streaming subset of the OpenAI-style chat interface. I use Wikipedia by default for enabled retrieval. SearXNG returns attributed snippets without fetching result pages. Both providers return up to three sources with fixed socket timeouts of eight and five seconds respectively. Search stays disabled unless explicitly enabled. See [API documentation](docs/API.md) and [web retrieval](docs/WEB_SEARCH.md).
 
 ### KEYE streaming API
 

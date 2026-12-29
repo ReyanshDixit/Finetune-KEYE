@@ -42,7 +42,7 @@ def export(destination,root=ROOT):
     dest.mkdir(parents=True)
     for filename in ("app.py","runtime.py","README.md","requirements.txt"):
         shutil.copyfile(root/"deploy/space"/filename,dest/filename)
-    for name in ("web_search.py","token_chunks.py","prompt_guard.py","prompt_system.py","privacy.py","untrusted.py","retrieval.py"):
+    for name in ("web_search.py","search_providers.py","token_chunks.py","prompt_guard.py","prompt_system.py","privacy.py","untrusted.py","retrieval.py"):
         shutil.copyfile(root/"src"/name,dest/name)
     (dest / "prompts").mkdir()
     shutil.copyfile(root / "src/prompts/keye_system_v1.md", dest / "prompts/keye_system_v1.md")
