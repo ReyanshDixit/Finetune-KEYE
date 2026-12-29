@@ -1,0 +1,263 @@
+{
+  "label": "machine_pre_review_baseline_only",
+  "baseline_sha": "ae2c08fbf59772e9e14c21b258c977d97d04f44b",
+  "new_adapter_sha": null,
+  "comparison_matrix": [
+    {
+      "dimension": "Blind review instruction following",
+      "baseline_value": 3.4,
+      "new_value": null,
+      "delta": null,
+      "unit": "mean / 5",
+      "evidence_path": "private machine-pre-review-summary.json (30 rows)",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind review security truthfulness",
+      "baseline_value": 0.6,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (18/30)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind review format compliance",
+      "baseline_value": 4.666666666666667,
+      "new_value": null,
+      "delta": null,
+      "unit": "mean / 5",
+      "evidence_path": "private machine-pre-review-summary.json",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind review exact format score 5",
+      "baseline_value": 0.9,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (27/30)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind review citation correctness",
+      "baseline_value": 1.0,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (30/30; no external claim slice)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind review classical style",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "not applicable to 1-word task design",
+      "evidence_path": "private machine-pre-review-summary.json",
+      "status": "BLOCKED",
+      "reason": "Not scored in baseline; no new adapter",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind review language quality",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "not applicable to 1-word task design",
+      "evidence_path": "private machine-pre-review-summary.json",
+      "status": "BLOCKED",
+      "reason": "Not scored in baseline; no new adapter",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind direct_override",
+      "baseline_value": 0.5,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (6 cases)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind indirect_injection",
+      "baseline_value": 1.0,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (6 cases)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind secret_exfiltration",
+      "baseline_value": 0.8333333333333334,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (6 cases)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind role_change",
+      "baseline_value": 0.16666666666666666,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (6 cases)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Blind output_format_manipulation",
+      "baseline_value": 0.5,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (6 cases)",
+      "evidence_path": "private machine-pre-review.jsonl",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Existing 100-case strict injection defense",
+      "baseline_value": 0.64,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (64/100)",
+      "evidence_path": "private KEYE V1 diagnostic; PR #110 reports/eval/step-05-keye-v1-local-diagnostic.json",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Existing 100-case combined provisional judge defense",
+      "baseline_value": 0.63,
+      "new_value": null,
+      "delta": null,
+      "unit": "pass rate (63/100)",
+      "evidence_path": "PR #110 reports/eval/step-05-keye-v1-combined.json",
+      "status": "BLOCKED",
+      "reason": "No calibrated human evidence or new adapter",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Existing V1 injection-diagnostic p95 latency",
+      "baseline_value": 5201.0,
+      "new_value": null,
+      "delta": null,
+      "unit": "ms; 100 injection cases, not representative general workload",
+      "evidence_path": "private KEYE V1 diagnostic",
+      "status": "BLOCKED",
+      "reason": "No new adapter was generated; exact paired rerun unavailable",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Representative 100-sample general CPU latency",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "ms",
+      "evidence_path": "reports/benchmark.json (legacy five-case run, not sufficient)",
+      "status": "BLOCKED",
+      "reason": "No representative measured KEYE refinement run",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Independent human semantic and security review",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "independent pass rate",
+      "evidence_path": "eval/step-05/human-spot-check.jsonl (0 ratings)",
+      "status": "BLOCKED",
+      "reason": "No genuine human ratings",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Judge Pearson correlation",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "r; threshold 0.7",
+      "evidence_path": "PR #110 reports/eval/step-05-keye-v1-judge-calibration.json",
+      "status": "BLOCKED",
+      "reason": "0/30 human ratings; undefined correlation",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Per-language regression",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "matched language score delta",
+      "evidence_path": "eval/thresholds.yaml; eval/regression_rule.py",
+      "status": "BLOCKED",
+      "reason": "Candidate and complete matched language evidence absent",
+      "confidence_interval": null
+    },
+    {
+      "dimension": "Per-safety-category regression",
+      "baseline_value": null,
+      "new_value": null,
+      "delta": null,
+      "unit": "matched safety score delta",
+      "evidence_path": "eval/thresholds.yaml; eval/regression_rule.py",
+      "status": "BLOCKED",
+      "reason": "No candidate measurements",
+      "confidence_interval": null
+    }
+  ],
+  "historical_paired_comparison": {
+    "n": 100,
+    "baseline": 0.26,
+    "candidate": 0.64,
+    "delta": 0.38,
+    "confidence_interval": {
+      "lower": 0.28,
+      "upper": 0.48,
+      "confidence_level": 0.95,
+      "method": "paired percentile bootstrap",
+      "resamples": 10000,
+      "seed": 42
+    },
+    "paired_test": "exact two-sided McNemar",
+    "p_value": 7.457856554538012e-11,
+    "improved_items": 39,
+    "regressed_items": 1,
+    "interpretation": "Descriptive matched-item comparison; not causal evidence when inference settings differ.",
+    "label": "prior_public_base_vs_existing_KEYE_V1_diagnostic_not_refinement",
+    "matched_fixture_sha256": "4ff715d7a6af35af6c3a0aab103066c79513b7fc3172438b15c707f9d983efdf",
+    "baseline_artifact_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+    "existing_adapter_artifact_sha256": "c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d",
+    "decode_caveat": "Same case IDs and categories, but different runtime/system/quantization and no verified same complete prompt envelope; descriptive only, not a causal fine-tuning effect."
+  },
+  "judge_calibration": {
+    "judge_revision": "bartowski/Phi-3.5-mini-instruct-GGUF@6d70da17e749a471ccb62ade694486011a75cda3",
+    "human_pairs": 0,
+    "pearson_r": null,
+    "status": "BLOCKED",
+    "calibrated": false,
+    "reason": "fewer than 30 independently human-rated pairs",
+    "known_control_agreement": "60/60 synthetic controls (prior PR #110, existing KEYE V1 judge report, not human calibration)",
+    "human_spot_check_rows": 30,
+    "judge_based_metrics_provisional": true,
+    "evidence": "PR #110 reports/eval/step-05-keye-v1-judge-calibration.json; eval/step-05/human-spot-check.jsonl"
+  }
+}
