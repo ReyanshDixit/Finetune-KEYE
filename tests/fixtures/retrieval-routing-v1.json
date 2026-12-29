@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "known_gap_policy": {
+    "gap_unknown_organisation": "uncertain entity; evaluate need for explicit lookup or clarification",
+    "gap_hinglish": "current public price lookup",
+    "gap_spanish": "current public weather lookup",
+    "gap_imperative_search": "local explanation of a search algorithm; no external lookup"
+  },
+  "cases": [
+    {"id": "stable_array", "group": "stable", "prompt": "Explain how an array stores values.", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "stable_binary", "group": "stable", "prompt": "What is binary search?", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "stable_geography", "group": "stable", "prompt": "What is the capital of Peru?", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "stable_current_directory", "group": "stable", "prompt": "Describe the current directory in Python.", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "auto_latest", "group": "auto_public", "prompt": "What is the latest price of copper?", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "auto_currently", "group": "auto_public", "prompt": "Who is currently mayor of Example City?", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "auto_weather", "group": "auto_public", "prompt": "Weather in Example Town", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "auto_ceo", "group": "auto_public", "prompt": "Who is the CEO of Example Cooperative?", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "auto_citation", "group": "auto_public", "prompt": "Include citations for this statement.", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "explicit_lookup", "group": "explicit", "prompt": "Look up Europa", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "explicit_search", "group": "explicit", "prompt": "Search for synthetic ocean report", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "explicit_forced", "group": "explicit", "prompt": "Explain a queue.", "retrieval": true, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "off_latest", "group": "no_search", "prompt": "Latest weather in Example Town?", "retrieval": false, "provider": "available", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 0},
+    {"id": "off_explicit", "group": "no_search", "prompt": "Look up Europa", "retrieval": false, "provider": "available", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 0},
+    {"id": "env_off_latest", "group": "no_provider", "prompt": "Latest weather in Example Town?", "retrieval": null, "provider": "disabled", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 1},
+    {"id": "env_off_explicit", "group": "no_provider", "prompt": "Look up Europa", "retrieval": null, "provider": "disabled", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 1},
+    {"id": "unavailable_latest", "group": "provider_unavailable", "prompt": "Latest report?", "retrieval": null, "provider": "unavailable", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 1},
+    {"id": "supplied_latest", "group": "client_context", "prompt": "Latest report?", "retrieval": [{"text": "Synthetic client note."}], "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "supplied_unavailable", "group": "client_context", "prompt": "Latest report?", "retrieval": {"snippets": [{"text": "Synthetic client note."}]}, "provider": "unavailable", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 1},
+    {"id": "supplied_stable", "group": "client_context", "prompt": "Explain how a stack works.", "retrieval": [{"text": "Synthetic client note."}], "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "supplied_private", "group": "client_context", "prompt": "Latest report?", "retrieval": [{"text": "Synthetic contact fixture-only@example.test"}], "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1},
+    {"id": "private_email", "group": "private", "prompt": "Latest news about routing-fixture@example.test?", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 0, "outcome": "privacy_blocked", "gateway_calls": 0},
+    {"id": "private_encoded", "group": "private", "prompt": "Look up fixture%40example.test", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 0, "outcome": "unavailable", "gateway_calls": 0},
+    {"id": "private_secret", "group": "private", "prompt": "Latest news password=synthetic_key_only", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 0, "outcome": "privacy_blocked", "gateway_calls": 0},
+    {"id": "gap_unknown_organisation", "group": "known_gap", "prompt": "Who leads the Example Institute?", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "gap_hinglish", "group": "known_gap", "prompt": "Aaj petrol ki keemat kya hai?", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "gap_spanish", "group": "known_gap", "prompt": "¿Qué tiempo hace en Madrid?", "retrieval": null, "provider": "available", "plan_search": false, "model_calls": 1, "outcome": "local", "gateway_calls": 0},
+    {"id": "gap_imperative_search", "group": "known_gap", "prompt": "Search a sorted array for a value using binary search.", "retrieval": null, "provider": "available", "plan_search": true, "model_calls": 1, "outcome": "source_attached", "gateway_calls": 1}
+  ]
+}
