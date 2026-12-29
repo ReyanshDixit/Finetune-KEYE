@@ -150,3 +150,31 @@ it('omits only blank placeholder sessions while keeping an unsent draft reachabl
   fireEvent.click(within(list).getByRole('button', { name: 'New conversation' }));
   expect((composer() as HTMLTextAreaElement).value).toBe('Draft remains reachable');
 });
+
+
+it('renders a partial fenced code box before completion without a visible language header or active copy', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const stream = vi.fn(async function* () {
+    yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'stream-fixture' } } as const;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: 'Here is a snippet.\n\n```python\nprint("hello")' } } as const;
+    await gate;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: '\n```\nDone.' } } as const;
+    yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
+  });
+  const transport: ChatTransport = { label: 'Streaming code fixture', stream };
+  const { container } = render(<App transport={transport} />);
+  send('Show code while streaming');
+  try {
+    const region = await screen.findByRole('region', { name: 'python code block' });
+    expect(region.textContent).toBe('print("hello")');
+    expect(screen.getByText('Here is a snippet.')).toBeTruthy();
+    expect(screen.queryByText('python', { exact: true })).toBeNull();
+    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect((screen.getByRole('button', { name: 'Copy python code' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Complete')).toBeNull();
+  } finally { finish(); }
+  await screen.findByText('Complete');
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Copy python code' }) as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByRole('region', { name: 'python code block' }).textContent).toBe('print("hello")\n');
+});

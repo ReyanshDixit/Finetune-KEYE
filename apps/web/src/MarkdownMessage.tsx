@@ -1,45 +1,9 @@
-import { Children, cloneElement, isValidElement, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { CodeBlock } from './CodeBlock';
 import Markdown from 'react-markdown';
 import { ChoiceCard, parseChoice } from './ChoiceCard';
 import { pipeTables } from './pipeTables';
 import { extractRuntimeSources, webSource, type Source } from './sources';
-
-function highlighted(text: string, language?: string) {
-  if (!language || text.length > 32000 || !/^(?:py|python|js|javascript|ts|typescript|jsx|tsx|json|java|go|rust|rs|c|cpp|c\+\+|sql|sh|bash|shell|ruby|rb|yaml|yml)$/i.test(language)) return text;
-  const tokens = /("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|`(?:\\[^\r\n]|[^`\\\r\n])*`)|(\/\/[^\r\n]*|#[^\r\n]*)|\b(import|from|export|const|let|var|def|class|function|async|await|return|if|else|elif|then|for|while|in|try|except|catch|finally|throw|new|true|false|null|None|True|False|pass|break|continue|fn|pub|use|struct|enum|impl|select|where|join|as)\b|\b(\d+(?:\.\d+)?)\b/gi;
-  const parts: ReactNode[] = [];
-  let previous = 0;
-  for (const match of text.matchAll(tokens)) {
-    const index = match.index;
-    if (index > previous) parts.push(text.slice(previous, index));
-    const kind = match[1] ? 'string' : match[2] ? 'comment' : match[3] ? 'keyword' : 'number';
-    parts.push(<span className={`code-${kind}`} key={index}>{match[0]}</span>);
-    previous = index + match[0].length;
-  }
-  if (previous < text.length) parts.push(text.slice(previous));
-  return parts;
-}
-
-function CodeBlock({ children }: { children?: ReactNode }) {
-  const pre = useRef<HTMLPreElement>(null);
-  const [result, setResult] = useState('');
-  const code = Children.toArray(children).find(isValidElement<{ className?: string; lang?: string }>);
-  const language = code?.props.className?.match(/(?:^|\s)language-([a-z0-9_+.-]{1,32})(?:\s|$)/i)?.[1];
-  async function copy() {
-    try { await navigator.clipboard.writeText(pre.current?.textContent ?? ''); setResult('Copied'); }
-    catch { setResult('Copy unavailable'); }
-  }
-  const blockLabel = language ? language + ' code block' : 'Code block';
-  return <div className="code-block">
-    <div className="code-head"><span>{language || 'Code'}</span>
-      <button onClick={copy} type="button" aria-label={language ? 'Copy ' + language + ' code' : 'Copy code'}>{result || <><svg className="code-copy-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy</span></>}</button>
-    </div>
-    <pre ref={pre} role="region" aria-label={blockLabel} tabIndex={0} data-language={language}>
-      {Children.map(children, child => isValidElement<{ lang?: string; children?: ReactNode }>(child) ? cloneElement(child, { lang: 'zxx' }, typeof child.props.children === 'string' ? highlighted(child.props.children, language) : child.props.children) : child)}
-    </pre>
-    <span className="sr-only" aria-live="polite" aria-atomic="true">{result}</span>
-  </div>;
-}
 
 function SourceChip({ source }: { source: Source }) {
   return <a className="citation" href={source.url} target="_blank" rel="noopener noreferrer"

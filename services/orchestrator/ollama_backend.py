@@ -33,11 +33,77 @@ def final_answer_delta(text, done):
     return text, ""
 
 
-def unwrap_response(text):
-    for tag in ENVELOPES:
-        if text.startswith(f"<{tag}>"):
-            return text.removeprefix(f"<{tag}>").rstrip().removesuffix(f"</{tag}>").strip()
-    return text
+_OPEN_MARKERS = tuple(f"<{tag}>" for tag in ENVELOPES)
+_CLOSE_MARKERS = tuple(f"</{tag}>" for tag in ENVELOPES)
+_ENVELOPE_MARKERS = _OPEN_MARKERS + _CLOSE_MARKERS
+_ENVELOPE_PREFIX = re.compile(r"</?(?:assistant_content|assistant_response|response_content)(?=$|[\s/>])", re.IGNORECASE | re.ASCII)
+
+
+class ResponseEnvelope:
+    def __init__(self, detect):
+        self.mode = "detect" if detect else "plain"
+        self.pending = ""
+        self.closer = None
+        self.started = False
+
+    def feed(self, delta, done):
+        if self.mode == "plain":
+            return delta
+        if self.mode == "closed":
+            if delta.strip():
+                raise ModelUnavailableError("unexpected content after local response envelope")
+            return ""
+        text, self.pending = self.pending + delta, ""
+        if self.mode == "detect":
+            head = text.lstrip()
+            lowered = head.lower()
+            opener = next((marker for marker in _OPEN_MARKERS if lowered.startswith(marker)), None)
+            if opener:
+                self.mode = "wrapped"
+                self.closer = "</" + opener[1:]
+                text = head[len(opener):]
+            elif any(marker.startswith(lowered) for marker in _ENVELOPE_MARKERS):
+                if not done:
+                    self.pending = text
+                    return ""
+                if len(lowered) > 1:
+                    raise ModelUnavailableError("incomplete local response envelope")
+                self.mode = "plain"
+                return text
+            elif _ENVELOPE_PREFIX.match(head):
+                raise ModelUnavailableError("invalid local response envelope opener")
+            else:
+                self.mode = "plain"
+                return text
+        if not self.started:
+            text = text.lstrip()
+        marker = _ENVELOPE_PREFIX.search(text)
+        if marker:
+            rest = text[marker.start():]
+            lowered = rest.lower()
+            full = next((token for token in _ENVELOPE_MARKERS if lowered.startswith(token)), None)
+            if full:
+                if full != self.closer or rest[len(full):].strip():
+                    raise ModelUnavailableError("invalid local response envelope closure")
+                self.mode = "closed"
+                return text[:marker.start()].rstrip()
+            if not any(token.startswith(lowered) for token in _ENVELOPE_MARKERS):
+                raise ModelUnavailableError("invalid local response envelope marker")
+            safe, tail = text[:marker.start()], rest
+        else:
+            held = 0
+            for size in range(min(len(text), max(map(len, _ENVELOPE_MARKERS)) - 1), 0, -1):
+                if any(token.startswith(text[-size:].lower()) for token in _ENVELOPE_MARKERS):
+                    held = size
+                    break
+            safe = text[:-held] if held else text
+            tail = text[-held:] if held else ""
+        if done:
+            raise ModelUnavailableError("local response envelope did not close")
+        emitted = safe.rstrip()
+        self.pending = safe[len(emitted):] + tail
+        self.started = self.started or bool(emitted)
+        return emitted
 
 
 class ModelUnavailableError(RuntimeError):
@@ -181,11 +247,10 @@ class OllamaBackend:
             payload["options"].update(num_ctx=2048, temperature=0, seed=42)
         final = None
         parts = []
-        pending = ""
         reasoning_pending = ""
-        detect = tuned and not re.search(
-            r"</?(?:assistant_content|assistant_response|response_content)>", chat_messages[-1]["content"]
-        )
+        envelope = ResponseEnvelope(tuned and not re.search(
+            r"</?(?:assistant_content|assistant_response|response_content)>", chat_messages[-1]["content"], re.I
+        ))
         for chunk in self._stream_chat(payload):
             if final is not None or not isinstance(chunk, dict):
                 raise ModelUnavailableError("unexpected local stream frame")
@@ -204,12 +269,7 @@ class OllamaBackend:
             if chunk["done"]:
                 final = chunk
             delta, reasoning_pending = final_answer_delta(reasoning_pending + delta, chunk["done"])
-            if detect:
-                pending += delta
-                head = pending.lstrip()
-                if any(f"<{tag}>".startswith(head) or head.startswith(f"<{tag}>") for tag in ENVELOPES):
-                    continue
-                delta, pending, detect = pending, "", False
+            delta = envelope.feed(delta, chunk["done"])
             if delta:
                 parts.append(delta)
                 yield {"kind": "delta", "text": delta}
@@ -221,11 +281,6 @@ class OllamaBackend:
             for field in ("prompt_eval_count", "eval_count")
         ):
             raise ModelUnavailableError("invalid local completion metadata")
-        if pending:
-            cleaned = unwrap_response(pending.lstrip())
-            if cleaned:
-                parts.append(cleaned)
-                yield {"kind": "delta", "text": cleaned}
         text = "".join(parts)
         if not text.strip():
             raise ModelUnavailableError("local model returned no readable answer")
