@@ -133,3 +133,14 @@ net-new independently reviewed training examples, live pinned judge
 and 30 human labels, and authenticated full portfolio dry run are not
 established. The existing release gate remains blocked. Do not merge
 with the unresolved required checks or start Step 6.
+
+## Additional evidence
+
+See [follow-up verification](step-05-followup.md). The authenticated
+complete portfolio source-tree dry run is now resolved (exit 0).
+The no-argument CLI clone path remains unavailable locally, but the
+verified snapshot covers all tracked files. The candidate review pool
+now contains 2,500 source-indexed human-written examples pending
+private leakage and semantic review; no training row was admitted.
+The explicitly dispatched full hosted evaluation failed and the
+original release gate remains blocked, so this PR is not ready to merge.

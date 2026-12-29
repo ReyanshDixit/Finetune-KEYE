@@ -12,3 +12,11 @@ fixtures 10/10 are not live model results. No actual human agreement
 score is available. README dry run exits 0; complete portfolio dry run
 exits 1, partial verified snapshot exits 0. Release gate exits 1
 (report only). No promotion, runtime default or release threshold change.
+
+Follow-up: [additional evidence](step-05-followup.md). Authenticated
+complete portfolio dry run now passes with a matching Git tree.
+The 2,500 human-authored candidate index is quarantined; the private
+snapshot and individual semantic review remain missing. The full
+workflow failed at the real-model/judge prerequisites; the local
+judge control pilot scored 50% and was rejected. No human ratings
+or live KEYE adapter evaluation were established.

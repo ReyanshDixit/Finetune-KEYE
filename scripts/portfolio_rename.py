@@ -115,6 +115,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.dry_run and args.apply:
         parser.error("choose dry-run or apply")
+    if args.checkout is None and not args.apply and os.environ.get("PORTFOLIO_CHECKOUT"):
+        args.checkout = Path(os.environ["PORTFOLIO_CHECKOUT"])
     try:
         if args.checkout is not None:
             result = inspect(args.checkout.resolve(), args.apply)

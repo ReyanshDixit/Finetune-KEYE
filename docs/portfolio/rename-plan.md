@@ -34,3 +34,26 @@ asset renames and three redirect mappings. The script marked
 `full_git_checkout: false`; that is not proof that the remaining
 portfolio routes, generated files or links are correct. The full
 dry run still returns exit 1 without local authentication.
+
+## Authenticated full-tree dry run
+
+The authenticated repository UI downloaded the ZIP for exact source
+revision `d9706319ad3173e54e4935066272f95b4ef66b09`. I verified all
+310 file byte lengths and Git blob SHAs against the complete
+non-truncated tree, with no extra or missing file, and recreated an
+isolated local Git index. Its `git write-tree` exactly matched
+`4312adf5511cff45ef6af528127b2160b2f180cf`.
+
+Running `python scripts/portfolio_rename.py --dry-run --checkout <verified-tree>`
+returned exit 0 with `full_git_checkout: true`: five edited paths
+(including the two SVGs and two additional build/SEO references),
+two asset moves and three redirect proposals. This was an authenticated
+complete source snapshot, not a clone of Git history. The dry run made
+no writes to the portfolio repository; the original CLI authentication
+limitation remains only for the separate no-argument clone path.
+
+The same full snapshot is supported by setting
+`PORTFOLIO_CHECKOUT=<verified-tree>` for the exact
+`python scripts/portfolio_rename.py --dry-run` command. I verified
+that form also returned exit 0. The environment variable is used
+only for read-only dry runs; apply still requires an explicit checkout.
