@@ -34,8 +34,8 @@ it('stops via Escape, shows errors, and creates a new conversation by keyboard',
 });
 
 
-it('shows KeyE 0.1 and searches local sessions without changing the active contract', async () => {
-  renderMock(); expect(screen.getAllByText('KeyE 0.1')).toHaveLength(2); expect(screen.getByLabelText('Model KeyE 0.1')).toBeTruthy();
+it('shows Keye 0.1 and searches local sessions without changing the active contract', async () => {
+  renderMock(); expect(screen.getAllByText('Keye 0.1')).toHaveLength(2); expect(screen.getByLabelText('Model Keye 0.1')).toBeTruthy();
   send('Searchable weather topic'); await screen.findByText('Complete', {}, { timeout: 3000 });
   expect(within(screen.getByRole('article', { name: 'You message' })).queryByText('You', { exact: true })).toBeNull();
   expect(within(screen.getByRole('article', { name: 'Rey message' })).queryByText('Rey', { exact: true })).toBeNull();
@@ -57,15 +57,19 @@ it('copies an answer, renames a session and deletes the last session safely', as
   send('alpha');
   fireEvent.click(await screen.findByRole('button', { name: 'Copy answer' }, { timeout: 3000 }));
   await waitFor(() => expect(copy).toHaveBeenCalledWith(expect.stringContaining('print(42)')));
-  const prompt = vi.spyOn(window, 'prompt').mockReturnValue('renamed');
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   try {
     fireEvent.click(screen.getByText('Rename session'));
+    const name = screen.getByRole('textbox', { name: 'Session name' });
+    expect(document.activeElement).toBe(name);
+    fireEvent.change(name, { target: { value: 'renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save session name' }));
     expect(screen.getByRole('heading', { name: 'renamed' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('History settings'));
     fireEvent.click(screen.getByText('Delete session'));
     expect(screen.queryByText('renamed')).toBeNull();
     expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
-  } finally { prompt.mockRestore(); confirm.mockRestore(); }
+  } finally { confirm.mockRestore(); }
 });
 
 
@@ -267,4 +271,56 @@ it('renders a partial fenced code box before completion with language header and
   await screen.findByText('Complete');
   await waitFor(() => expect((screen.getByRole('button', { name: 'Copy python code' }) as HTMLButtonElement).disabled).toBe(false));
   expect(screen.getByRole('region', { name: 'python code block' }).textContent).toBe('print("hello")\n');
+});
+
+it('renames an inactive conversation in its sidebar row without switching, and cancels safely', async () => {
+  renderMock(); send('Original title'); await screen.findByText('Complete', {}, { timeout: 3000 });
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  fireEvent.change(composer(), { target: { value: 'Preserve this draft' } });
+  const rename = screen.getByRole('button', { name: 'Rename Original title' });
+  fireEvent.click(rename);
+  const name = screen.getByRole('textbox', { name: 'Session name' });
+  expect(document.activeElement).toBe(name); expect((name as HTMLInputElement).value).toBe('Original title');
+  fireEvent.change(name, { target: { value: '   ' } });
+  expect(screen.getByRole('button', { name: 'Save session name' })).toHaveProperty('disabled', true);
+  fireEvent.change(name, { target: { value: 'Not saved' } });
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(document.activeElement).toBe(rename);
+  expect(screen.getByRole('button', { name: 'Original title' })).toBeTruthy();
+  fireEvent.click(rename); fireEvent.change(screen.getByRole('textbox', { name: 'Session name' }), { target: { value: 'Renamed in place' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save session name' }));
+  expect(screen.getByRole('button', { name: 'Renamed in place' })).toBeTruthy();
+  expect((composer() as HTMLTextAreaElement).value).toBe('Preserve this draft');
+  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
+});
+
+it('uses a circular running indicator with accessible state and clears it on stop', async () => {
+  const { container } = render(<App transport={createMockTransport('success', 120)} />);
+  send('Working now');
+  expect(container.querySelector('.conversation-running')?.getAttribute('aria-hidden')).toBe('true');
+  expect(screen.getByRole('button', { name: /Working now.*Response running/ })).toBeTruthy();
+  expect(container.querySelector('.conversation-running')?.textContent).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' })); await screen.findByText('Stopped');
+  expect(container.querySelector('.conversation-running')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Working now' })).toBeTruthy();
+});
+
+it('renders a GitHub repository tree header from explicit current-user intent without changing the model response', async () => {
+  const tree = 'project/\n├── src/\n└── README.md\n';
+  const reply = '```text\n' + tree + '```';
+  const stream = vi.fn(async function* () {
+    yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'fixture' } } as const;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: reply } } as const;
+    yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
+  });
+  const { container } = render(<App transport={{ label: 'Repo tree fixture', stream }} />);
+  send('Send me a GitHub repo structure for a Python project.');
+  const region = await screen.findByRole('region', { name: 'text code block' });
+  await waitFor(() => expect(container.querySelector('.code-head')?.textContent).toBe('GitHub repository'));
+  expect(region.textContent).toBe(tree);
+  expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe('/icons/lang-github.svg');
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  send('Show me a tree in plain text.');
+  await screen.findByRole('region', { name: 'text code block' });
+  await waitFor(() => expect(container.querySelector('.code-head')?.textContent).toBe('Plain text'));
 });

@@ -14,6 +14,11 @@ describe('private mobile preview policy', () => {
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/assets/main.js')).toBe(true);
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/healthz')).toBe(true);
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/icons/k-180.png')).toBe(true);
+    for (const path of ['/icons/k-mark.svg', '/icons/lang-github.svg']) {
+      expect(mobileRequestAllowed(host, host, undefined, 'GET', path)).toBe(true);
+      expect(mobileRequestAllowed(host, host + ':8443', undefined, 'GET', path, '8443')).toBe(true);
+      expect(mobileRequestAllowed(host, 'evil.example', undefined, 'GET', path)).toBe(false);
+    }
   });
   it('uses the exact alternate HTTPS authority without weakening the default', () => {
     const alternate = host + ':8443';
@@ -28,7 +33,7 @@ describe('private mobile preview policy', () => {
     expect(mobileRequestAllowed(host, 'localhost:4288', origin, 'POST', '/v1/chat/stream')).toBe(false);
   });
   it('rejects vision, other API routes, development file routes, and unknown methods', () => {
-    for (const path of ['/v1/vision/analyze', '/v1/vision/frames', '/v1/models', '/v1/chat/stream?x=1', '/api/other']) expect(mobileRequestAllowed(host, host, origin, 'POST', path)).toBe(false);
+    for (const path of ['/v1/vision/analyze', '/v1/vision/frames', '/v1/vision/ocr', '/v1/models', '/v1/chat/stream?x=1', '/api/other']) expect(mobileRequestAllowed(host, host, origin, 'POST', path)).toBe(false);
     for (const path of ['/v1/models', '/@fs/private', '/api/other', '/assets/../index.html', '/%76%31/models', '/src/main.tsx']) expect(mobileRequestAllowed(host, host, undefined, 'GET', path)).toBe(false);
     expect(mobileRequestAllowed(host, host, origin, 'OPTIONS', '/v1/chat/stream')).toBe(false);
   });

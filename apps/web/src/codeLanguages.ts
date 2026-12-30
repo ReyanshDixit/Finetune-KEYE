@@ -31,10 +31,23 @@ add(['css', 'css3'], 'CSS', 'css3');
 add(['php'], 'PHP', 'php');
 add(['json', 'jsonc', 'keye-choice'], 'JSON', 'json', true);
 add(['yaml', 'yml'], 'YAML', 'yaml', true);
+add(['github-tree'], 'GitHub repository', 'github', true);
 add(['markdown', 'md'], 'Markdown', 'markdown', true);
 add(['xml', 'svg'], 'XML');
 add(['text', 'txt', 'plaintext'], 'Plain text');
 
 export function codeLanguage(language?: string): Presentation {
   return presentations.get(language?.toLowerCase() ?? '') ?? { name: 'Code' };
+}
+
+export function repositoryTreeRequested(prompt?: string): boolean {
+  return typeof prompt === 'string' && prompt.length <= 2000 && /\bgithub\b/i.test(prompt)
+    && /\b(?:repo|repository)\b/i.test(prompt) && /\b(?:structure|tree|layout|folder|directories|files)\b/i.test(prompt)
+    && /\b(?:show|send|provide|give|write|create|generate|design|propose|draft|display|print|list)\b/i.test(prompt);
+}
+
+export function presentationLanguage(language: string | undefined, text: unknown, repositoryTree: boolean): string | undefined {
+  if (!repositoryTree || typeof text !== 'string' || text.length > 32000 || (language && !/^(?:text|txt|plaintext)$/i.test(language))) return language;
+  const rows = text.split(/\r?\n/).filter(line => /^\s*(?:[│|]\s*)*(?:├──|└──|\|--|`--)\s+\S/u.test(line));
+  return rows.length >= 2 ? 'github-tree' : language;
 }

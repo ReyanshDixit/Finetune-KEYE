@@ -144,7 +144,7 @@ it('keeps an active response in its own conversation when creating another chat'
   fireEvent.change(box, { target: { value: 'Unsent draft in new chat' } });
   expect(screen.getByRole('button', { name: 'Send' }).disabled).toBe(true);
   expect(closed).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: /Original conversation/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Original conversation/ }));
   expect(response().getByText('Hello 世界')).toBeTruthy();
   pending.end(wire(usage) + wire(completed));
   await response().findByText('Complete');

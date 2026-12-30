@@ -20,6 +20,7 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
 
 from orchestrator.vision import (LocalVision, VisionError, MAX_BODY_BYTES as MAX_VISION_BODY_BYTES,
                                  MAX_FRAMES_BODY_BYTES, local_request)
+from orchestrator.native_ocr import LocalOCR
 from orchestrator.adapters import AdapterRegistry
 from orchestrator.backend import BackendConfigError, resolve_backend
 from orchestrator.models import (
@@ -323,9 +324,10 @@ class RequestBucket:
 
 
 class RuntimeAPI:
-    def __init__(self, runtime=None, vision=None):
+    def __init__(self, runtime=None, vision=None, ocr=None):
         self.runtime = runtime or build_runtime()
         self.vision = vision if vision is not None else LocalVision.from_environment()
+        self.ocr = ocr if ocr is not None else LocalOCR.from_environment()
         self.inference_admission = threading.Lock()
         self.vision_admission = self.inference_admission
         self.request_bucket = RequestBucket(REQUESTS_PER_SECOND, REQUEST_BURST)
@@ -352,6 +354,8 @@ class RuntimeAPI:
             health["model_digest"] = provider.expected_digest
         if self.vision is not None:
             health["vision_enabled"] = True
+        if self.ocr is not None:
+            health["ocr_enabled"] = True
         health["vision_frames_enabled"] = bool(self.vision is not None and getattr(self.vision, "frames_enabled", False))
         health["visual_chat_enabled"] = visual_chat_enabled(self.runtime)
         health["document_chat_enabled"] = document_chat_enabled(self.runtime)
@@ -561,23 +565,24 @@ def make_handler(api):
                 return
             self._send_json(404, {"error": "not_found"})
 
-        def _vision(self, *, frames=False):
+        def _vision(self, *, frames=False, ocr=False):
             self.close_connection = True
-            if api.vision is None or (frames and not api.vision.frames_enabled):
-                self._send_json(404, {"error": "vision_disabled"})
+            adapter = api.ocr if ocr else api.vision
+            if adapter is None or (frames and not adapter.frames_enabled):
+                self._send_json(404, {"error": "ocr_disabled" if ocr else "vision_disabled"})
                 return
             if not local_request(self):
                 self._send_json(403, {"error": "Local same-origin requests only"})
                 return
             transfer_encoding = (self.headers.get_all("Transfer-Encoding") is not None
-                                 if frames else bool(self.headers.get("Transfer-Encoding")))
+                                 if (frames or ocr) else bool(self.headers.get("Transfer-Encoding")))
             if (self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json"
                     or transfer_encoding or len(self.headers.get_all("Content-Length", [])) != 1):
                 self._send_json(400, {"error": "Expected bounded JSON body"})
                 return
             try:
                 length_header = self.headers["Content-Length"]
-                if not length_header.isascii() or not length_header.isdecimal() or (frames and len(length_header) > 10):
+                if not length_header.isascii() or not length_header.isdecimal() or ((frames or ocr) and len(length_header) > 10):
                     raise ValueError("invalid length")
                 length = int(length_header)
             except ValueError:
@@ -608,7 +613,7 @@ def make_handler(api):
                     if time.monotonic() >= deadline:
                         raise VisionError("Image request body deadline exceeded", 408)
                     payload = parse_json_body(raw, {"frames", "question"} if frames else {"image", "question"})
-                    body = api.vision.analyze_frames(payload) if frames else api.vision.analyze(payload)
+                    body = adapter.analyze_frames(payload) if frames else adapter.analyze(payload)
                     status = 200
                 except TimeoutError:
                     status, body = 408, {"error": "Image request body deadline exceeded"}
@@ -625,8 +630,8 @@ def make_handler(api):
 
         def do_POST(self):
             vision_path = urlsplit(self.path).path
-            if vision_path in {"/v1/vision/analyze", "/v1/vision/frames"}:
-                self._vision(frames=vision_path == "/v1/vision/frames")
+            if vision_path in {"/v1/vision/analyze", "/v1/vision/frames", "/v1/vision/ocr"}:
+                self._vision(frames=vision_path == "/v1/vision/frames", ocr=vision_path == "/v1/vision/ocr")
                 return
             if urlsplit(self.path).path != "/v1/chat/stream":
                 self._send_json(404, {"error": "not_found"})
@@ -701,8 +706,8 @@ def make_handler(api):
     return Handler
 
 
-def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None):
-    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision)
+def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None, ocr=None):
+    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision, ocr=ocr)
     server = BoundedServer((host, port), make_handler(api))
     server.api = api
     return server

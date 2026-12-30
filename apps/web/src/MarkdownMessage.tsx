@@ -15,7 +15,7 @@ function SourceChip({ source }: { source: Source }) {
   </a>;
 }
 
-export default function MarkdownMessage({ text, allowSources = true, showSourcePanel = true, onChoice, showChoices = Boolean(onChoice), showFlows = false, choiceSelection }: { text: string; allowSources?: boolean; showSourcePanel?: boolean; onChoice?: ChoiceHandler; showChoices?: boolean; showFlows?: boolean; choiceSelection?: ChoiceSelection }) {
+export default function MarkdownMessage({ text, allowSources = true, showSourcePanel = true, onChoice, showChoices = Boolean(onChoice), showFlows = false, choiceSelection, repositoryTree = false }: { text: string; allowSources?: boolean; showSourcePanel?: boolean; onChoice?: ChoiceHandler; showChoices?: boolean; showFlows?: boolean; choiceSelection?: ChoiceSelection; repositoryTree?: boolean }) {
   const { body, sources } = allowSources ? extractRuntimeSources(text) : { body: text, sources: [] };
   const rendered = useRef<HTMLDivElement>(null);
   const [emptyBody, setEmptyBody] = useState<string>();
@@ -28,7 +28,7 @@ export default function MarkdownMessage({ text, allowSources = true, showSourceP
       const choice = showChoices && start !== undefined && end !== undefined ? parseChoice(body.slice(start, end)) : undefined;
       const flow = showFlows && start !== undefined && end !== undefined ? parseFlow(body.slice(start, end)) : undefined;
       if (flow) return <FlowChart flow={flow} />;
-      return choice && start !== undefined ? <ChoiceCard choice={choice} selected={choiceSelection?.offset === start ? choiceSelection.answer : undefined} onChoice={onChoice && !choiceSelection ? (answer, custom) => onChoice(answer, start, custom) : undefined} /> : <CodeBlock>{children}</CodeBlock>;
+      return choice && start !== undefined ? <ChoiceCard choice={choice} selected={choiceSelection?.offset === start ? choiceSelection.answer : undefined} onChoice={onChoice && !choiceSelection ? (answer, custom) => onChoice(answer, start, custom) : undefined} /> : <CodeBlock repositoryTree={repositoryTree}>{children}</CodeBlock>;
     },
     table: ({ children }) => <div className="table-scroll" role="region" aria-label="Response table" tabIndex={0}><table>{children}</table></div>,
     th: ({ children, align }) => <th scope="col" style={{ textAlign: align === 'left' || align === 'right' || align === 'center' ? align : undefined }}>{children}</th>,

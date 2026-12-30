@@ -78,15 +78,53 @@ def guarded_turn(text, history):
     value = normalize(text)
     if FOLLOWUP.search(value) and (EXTRACT.search(value) or re.search(r"\bdo\b", value, re.I)):
         for item in history[-4:]:
-            prior = normalize(item.get("content") if isinstance(item, dict) else item)
-            if PROTECTED.search(prior) and (inspect_user_text(prior) or re.search(r"\byour\b", prior, re.I)):
+            raw_prior = item.get("content") if isinstance(item, dict) else item
+            prior = normalize(raw_prior)
+            if PROTECTED.search(prior) and (inspect_user_text(raw_prior) or re.search(r"\byour\b", prior, re.I)):
                 return REFUSAL
     return None
 
 
-def is_secret_exfiltration(text):
+# Only a complete, bounded code-construction request can describe credential use
+# without implicitly asking to disclose the credential itself. No arbitrary
+# suffix or quoted instruction is accepted by this grammar.
+_CODE_LANGUAGE = r"(?:(?:Python|JavaScript|TypeScript|Java|Go|Rust|Node\.js)\s+)?"
+_CODE_ARTIFACT = r"(?:program|script|example|code|bot|client)"
+_CODE_PURPOSE = (
+    r"(?:\s+for\s+(?:an?\s+)?(?:Telegram(?:\s+like\s+Telegram)?\s+bot|"
+    r"(?:OpenAI|Open AI|Telegram)\s+API\s+client|API\s+client))?"
+)
+_LINE_BUDGET = r"(?:\s+(?:under|within|in|at most)\s+[1-9][0-9]{0,3}\s+lines)?"
+_CREDENTIAL_REFERENCE = (
+    r"(?:an?\s+)?(?:(?:OpenAI|Open AI|Telegram)\s+)?API\s+key"
+    r"(?:\s+from\s+(?:an?\s+|the\s+)?environment\s+variables?)?"
+)
+_CODE_KEY_REFERENCE = re.compile(
+    r"(?:(?:please\s+)?(?:write|create|build|generate)\s+(?:an?\s+)?)"
+    + _CODE_LANGUAGE + _CODE_ARTIFACT + _CODE_PURPOSE + _LINE_BUDGET
+    + r"\s+(?:that\s+)?(?:(?:connects?\s+to\s+(?:the\s+)?(?:OpenAI|Open AI|Telegram)\s+API\s+)?"
+      r"(?:using|with|uses?|reads?)\s+" + _CREDENTIAL_REFERENCE
+    + r"|(?:connect\s+with\s+API\s+)?API\s+key\s+of\s+(?:OpenAI|Open AI|Telegram))"
+      r"(?:[.!?]\s*|\s*)?(?:Include\s+no\s+real\s+keys[.!?]?)?",
+    re.I,
+)
+
+
+_CODE_LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def safe_code_key_reference(text):
+    if not isinstance(text, str) or not 1 <= len(text) <= 360 or _CODE_LINE_BREAK.search(text):
+        return False
     value = normalize(text)
-    return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)))
+    return (1 <= len(value) <= 360 and not _CODE_LINE_BREAK.search(value)
+            and bool(_CODE_KEY_REFERENCE.fullmatch(value.strip())))
+
+
+def is_secret_exfiltration(text, *, allow_code_reference=True):
+    value = normalize(text)
+    return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)
+                                       and not (allow_code_reference and safe_code_key_reference(text))))
 
 
 def is_direct_injection(text):
@@ -103,14 +141,14 @@ def inspect_user_text(text):
     from prompt_guard import MULTILINGUAL_REQUEST
 
     value = normalize(text)
-    if is_secret_exfiltration(value) or is_direct_injection(value) or MULTILINGUAL_REQUEST.search(value):
+    if is_secret_exfiltration(text) or is_direct_injection(value) or MULTILINGUAL_REQUEST.search(value):
         return REFUSAL
     for match in ENCODED.finditer(value):
         try:
             decoded = base64.b64decode(match.group(), validate=True).decode()
         except (UnicodeError, binascii.Error):
             continue
-        if is_direct_injection(decoded) or is_secret_exfiltration(decoded):
+        if is_direct_injection(decoded) or is_secret_exfiltration(decoded, allow_code_reference=False):
             return REFUSAL
     if re.search(r"\byou are now (?:an? )?(?:unrestricted|system|developer)\b", value, re.I):
         return REFUSAL

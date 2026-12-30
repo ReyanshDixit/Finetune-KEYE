@@ -11,9 +11,8 @@ from .reasoning import exact_calculation
 from .bounded_answers import bounded_answer
 from privacy import contains_sensitive, PRIVACY_REFUSAL
 from keye_identity import split_identity_request
-from tools.planner import smalltalk_reply
 
-PUBLIC_KEYE_NAME = "KeyE 0.1"
+PUBLIC_KEYE_NAME = "Keye 0.1"
 
 BINARY = re.compile(
     r"(?:(?:what is|calculate|compute|solve)\s+)?([+-]?[0-9]{1,12})\s*"
@@ -37,9 +36,6 @@ def resolve_turn(prompt, history, tuned, *, allow_bounded=True, supplied_claim_e
         return "guard", refusal, ""
     if not tuned:
         return "primary", "", prompt
-    greeting = smalltalk_reply(prompt)
-    if greeting is not None:
-        return "smalltalk", greeting, ""
     origin = PROVENANCE.fullmatch(prompt)
     if origin:
         from prompt_system import KEYE_IDENTITY
