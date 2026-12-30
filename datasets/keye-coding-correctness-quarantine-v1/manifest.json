@@ -1,0 +1,32 @@
+{
+  "admitted_train_records": 0,
+  "baseline_sha": "45513d3abe3d117316d4e6557d59eaceee990258",
+  "category_balance": {
+    "network_handling": 2,
+    "nonmutating_inputs": 2,
+    "unicode_correctness": 2
+  },
+  "dataset": "keye-coding-correctness-quarantine-v1",
+  "function_by_group": {
+    "coding-correctness-001": "sorted_roster",
+    "coding-correctness-002": "append_label",
+    "coding-correctness-003": "marker_offsets",
+    "coding-correctness-004": "prefix_for_bytes",
+    "coding-correctness-005": "inventory",
+    "coding-correctness-006": "retry_read"
+  },
+  "holdout_plan_sha256": "8fc4ab90bd90f62f5478b93e969439cad0e25c0939eef1c01fba0a2341e3cd93",
+  "human_review_claimed": false,
+  "language_balance": {
+    "en": 5,
+    "hinglish": 1
+  },
+  "licensed_original_wording": "CC0-1.0",
+  "private_leakage_verified": false,
+  "quarantine": {
+    "records": 6,
+    "sha256": "96903b20eed80ae86be0fd14a97ccbea1ff8c180a937a74235fcfd891298f187"
+  },
+  "references_sha256": "92d157dcc13549fa7a54371e92a6560cf13d22890a9ab14d37c4774d9d67b2ec",
+  "status": "QUARANTINED_NOT_ADMITTED"
+}
