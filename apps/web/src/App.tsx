@@ -148,10 +148,11 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean };
         if (controller.signal.aborted || requestVersion !== version) return;
         if (status.status !== 'ok') throw Error();
-        setVisionEnabled(status.vision_enabled === true);
-        setFramesEnabled(status.vision_enabled === true && status.vision_frames_enabled === true);
-        updateVisualCapability(status.vision_enabled === true && status.visual_chat_enabled === true);
-        updateDocumentCapability(status.document_chat_enabled === true);
+        const localAttachments = import.meta.env.MODE !== 'keye-mobile';
+        setVisionEnabled(localAttachments && status.vision_enabled === true);
+        setFramesEnabled(localAttachments && status.vision_enabled === true && status.vision_frames_enabled === true);
+        updateVisualCapability(localAttachments && status.vision_enabled === true && status.visual_chat_enabled === true);
+        updateDocumentCapability(localAttachments && status.document_chat_enabled === true);
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');

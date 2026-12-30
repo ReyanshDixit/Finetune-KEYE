@@ -1,6 +1,8 @@
 """Run the existing private Q4_K_M export without changing Ollama's model registry."""
+import argparse
 import hashlib
 import os
+import re
 import subprocess
 import threading
 from pathlib import Path
@@ -38,14 +40,31 @@ def configure_public_search():
     os.environ.setdefault("WEB_SEARCH_PROVIDER", "wikipedia")
 
 
+def mobile_host(value):
+    if len(value) > 253 or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}ts\.net", value):
+        raise argparse.ArgumentTypeError("expected one exact Tailscale .ts.net hostname, not a URL or wildcard")
+    return value
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--private-mobile-host", type=mobile_host)
+    args = parser.parse_args()
     configure_public_search()
-    with make_server(port=8191, runtime=verified_runtime()) as server:
+    runtime = verified_runtime()
+    web_root = ROOT / "apps/web"
+    if args.private_mobile_host:
+        os.environ["KEYE_PRIVATE_MOBILE_HOST"] = args.private_mobile_host
+        subprocess.run(["npm", "run", "build", "--", "--mode", "keye-mobile"], cwd=web_root, check=True)
+        command = ["node", "node_modules/vite/bin/vite.js", "preview", "--mode", "keye-mobile", "--port", "4288", "--strictPort"]
+    else:
+        command = ["npm", "run", "dev", "--", "--mode", "keye", "--port", "4288", "--strictPort"]
+    with make_server(port=8191, runtime=runtime) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            print(f"Verified {TAG} ({GGUF}). Experimental. http://127.0.0.1:4288/", flush=True)
-            subprocess.run(["npm", "run", "dev", "--", "--mode", "keye", "--port", "4288", "--strictPort"],
-                           cwd=ROOT / "apps/web", check=True)
+            url = f"https://{args.private_mobile_host}/ (requires private Serve)" if args.private_mobile_host else "http://127.0.0.1:4288/"
+            print(f"Verified {TAG} ({GGUF}). Experimental. {url}", flush=True)
+            subprocess.run(command, cwd=web_root, check=True)
         finally:
             server.shutdown()
 
