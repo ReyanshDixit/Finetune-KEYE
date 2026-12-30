@@ -68,6 +68,9 @@ class StreamAdmissionTests(unittest.TestCase):
         self.thread.join(timeout=2)
 
     def connect(self):
+        slots = self.server.connection_slots
+        self.assertTrue(slots.acquire(timeout=1.5), "previous connection handler did not release its slot")
+        slots.release()
         return http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
 
     def post(self, path="/v1/chat/stream", body=None):
