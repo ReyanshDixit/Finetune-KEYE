@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CodeBlock } from './CodeBlock';
 import Markdown from 'react-markdown';
-import { ChoiceCard, parseChoice } from './ChoiceCard';
+import { ChoiceCard, parseChoice, type ChoiceHandler, type ChoiceSelection } from './ChoiceCard';
 import { pipeTables } from './pipeTables';
 import { extractRuntimeSources, webSource, type Source } from './sources';
 
@@ -14,7 +14,7 @@ function SourceChip({ source }: { source: Source }) {
   </a>;
 }
 
-export default function MarkdownMessage({ text, allowSources = true, showSourcePanel = true, onChoice }: { text: string; allowSources?: boolean; showSourcePanel?: boolean; onChoice?: (answer: string) => void }) {
+export default function MarkdownMessage({ text, allowSources = true, showSourcePanel = true, onChoice, showChoices = Boolean(onChoice), choiceSelection }: { text: string; allowSources?: boolean; showSourcePanel?: boolean; onChoice?: ChoiceHandler; showChoices?: boolean; choiceSelection?: ChoiceSelection }) {
   const { body, sources } = allowSources ? extractRuntimeSources(text) : { body: text, sources: [] };
   const rendered = useRef<HTMLDivElement>(null);
   const [emptyBody, setEmptyBody] = useState<string>();
@@ -24,8 +24,8 @@ export default function MarkdownMessage({ text, allowSources = true, showSourceP
   return <>{emptyBody === body ? <p className="stream-text">{body}</p> : <div ref={rendered}><Markdown skipHtml remarkPlugins={[[pipeTables, body]]} components={{
     pre: ({ children, node }) => {
       const start = node?.position?.start.offset, end = node?.position?.end.offset;
-      const choice = onChoice && start !== undefined && end !== undefined ? parseChoice(body.slice(start, end)) : undefined;
-      return choice && onChoice ? <ChoiceCard choice={choice} onChoice={onChoice} /> : <CodeBlock>{children}</CodeBlock>;
+      const choice = showChoices && start !== undefined && end !== undefined ? parseChoice(body.slice(start, end)) : undefined;
+      return choice && start !== undefined ? <ChoiceCard choice={choice} selected={choiceSelection?.offset === start ? choiceSelection.answer : undefined} onChoice={onChoice && !choiceSelection ? (answer, custom) => onChoice(answer, start, custom) : undefined} /> : <CodeBlock>{children}</CodeBlock>;
     },
     table: ({ children }) => <div className="table-scroll" role="region" aria-label="Response table" tabIndex={0}><table>{children}</table></div>,
     th: ({ children, align }) => <th scope="col" style={{ textAlign: align === 'left' || align === 'right' || align === 'center' ? align : undefined }}>{children}</th>,

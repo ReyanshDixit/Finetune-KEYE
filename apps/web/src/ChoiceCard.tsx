@@ -1,6 +1,8 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
 type Choice = { question: string; options: string[] };
+export type ChoiceSelection = { offset: number; answer: string };
+export type ChoiceHandler = (answer: string, offset: number, custom: boolean) => boolean | void;
 const unsafe = /[<>\[\]{}*_`~\\]|[\p{Cc}\p{Cf}]|(?:[a-z][a-z0-9+.-]*:\/\/|(?:https?|mailto|javascript|data):|www\.|\b[a-z0-9-]+\.[a-z]{2,}(?:\b|\/))/iu;
 function plain(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length <= max && Boolean(value.trim()) && !unsafe.test(value);
@@ -22,26 +24,32 @@ export function parseChoice(fence: string): Choice | undefined {
   } catch { return undefined; }
 }
 
-export function ChoiceCard({ choice, onChoice }: { choice: Choice; onChoice: (answer: string) => void }) {
+export function ChoiceCard({ choice, selected, onChoice }: { choice: Choice; selected?: string; onChoice?: (answer: string, custom: boolean) => boolean | void }) {
   const label = useId();
   const [custom, setCustom] = useState(false);
   const [answer, setAnswer] = useState('');
-  const [selected, setSelected] = useState('');
-  const choose = (value: string) => {
-    onChoice(value);
-    setSelected(value);
+  const [chosen, setChosen] = useState('');
+  const locked = useRef(false);
+  const selection = selected || chosen;
+  const disabled = !onChoice || Boolean(selection);
+  const choose = (value: string, isCustom: boolean) => {
+    if (disabled || locked.current || !onChoice) return;
+    locked.current = true;
+    if (onChoice(value, isCustom) === false) { locked.current = false; return; }
+    if (isCustom) locked.current = false;
+    else setChosen(value);
     setCustom(false);
     setAnswer('');
   };
   return <section className="choice-card" aria-label="Choose an answer">
     <h3 className="choice-question" id={label}>{choice.question}</h3>
     <div className="choice-options" role="group" aria-labelledby={label}>
-      {choice.options.map((option, index) => <button className="choice-option" key={option} type="button" aria-label={`${String.fromCharCode(65 + index)}. ${option}`} aria-pressed={selected === option} onClick={() => choose(option)}><span className="choice-letter" aria-hidden="true">{String.fromCharCode(65 + index)}</span><span>{option}</span></button>)}
+      {choice.options.map((option, index) => <button className="choice-option" key={option} type="button" aria-label={`${String.fromCharCode(65 + index)}. ${option}`} aria-pressed={selection === option} disabled={disabled} onClick={() => choose(option, false)}><span className="choice-letter" aria-hidden="true">{String.fromCharCode(65 + index)}</span><span>{option}</span></button>)}
     </div>
-    {custom ? <form className="choice-custom" onSubmit={event => { event.preventDefault(); if (answer.trim()) choose(answer.trim()); }}>
+    {!disabled && (custom ? <form className="choice-custom" onSubmit={event => { event.preventDefault(); if (answer.trim()) choose(answer.trim(), true); }}>
       <label htmlFor={`${label}-custom`}>Custom answer</label><input id={`${label}-custom`} value={answer} maxLength={240} onChange={event => setAnswer(event.target.value)} />
       <button type="submit" disabled={!answer.trim()}>Use answer</button><button type="button" onClick={() => { setCustom(false); setAnswer(''); }}>Cancel</button>
-    </form> : <button className="choice-custom" type="button" onClick={() => setCustom(true)}>Write my own answer</button>}
-    <p className="choice-status" role="status">{selected ? 'Answer selected. Review your draft before sending.' : ''}</p>
+    </form> : <button className="choice-custom" type="button" onClick={() => setCustom(true)}>Write my own answer</button>)}
+    <p className="choice-status" role="status">{selection ? 'Answer selected.' : ''}</p>
   </section>;
 }
