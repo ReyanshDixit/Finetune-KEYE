@@ -27,6 +27,7 @@ TASKS = ("Explain {} simply in three short sentences.", "Give two examples of {}
 OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 2048, "num_predict": 64,
            "num_gpu": 0, "num_thread": 4}
 MAX_SECONDS = 900
+MEASUREMENT_MAX_SECONDS = 1800
 SWEEP_SECONDS = 660
 SAMPLE_COUNT = 5
 OPTION_FIELDS = ("num_ctx", "num_thread", "num_batch", "keep_alive")
@@ -189,7 +190,9 @@ def summarize(rows, planned):
             "complete": len(good) == planned == len(rows)}
 
 
-def run(full, budget, sink, *, options=None, keep_alive="120s"):
+def run(full, budget, sink, *, options=None, keep_alive="120s", measurement_only=False):
+    if measurement_only and not full:
+        raise ValueError("measurement-only requires the full workload")
     profile = OPTIONS if options is None else options
     system = SYSTEM.read_text().strip()
     started = time.monotonic()
@@ -217,7 +220,7 @@ def run(full, budget, sink, *, options=None, keep_alive="120s"):
             reason = "request_failure"
             break
         rows.append(row)
-        if full and index == 5:
+        if full and index == 5 and not measurement_only:
             preflight = summarize(rows, 5)
             projected = (time.monotonic() - started) / index * planned
             if preflight["p95_ms"] > 5000 or projected > budget:
@@ -230,6 +233,13 @@ def run(full, budget, sink, *, options=None, keep_alive="120s"):
               "model_digest": DIGEST, "system_sha256": sha(system), "platform": platform.machine(),
               "options": profile, "keep_alive": keep_alive, "planned": planned, "status": reason, "rows": rows,
               "elapsed_seconds": time.monotonic() - started, **summarize(rows, planned)}
+    if measurement_only:
+        good = [row for row in rows if row["status"] == "ok"]
+        ttft = [row["ttft_ms"] for row in good if row.get("ttft_ms") is not None]
+        rates = [row["decode_tokens_per_second"] for row in good if row.get("decode_tokens_per_second") is not None]
+        result.update(measurement_only=True, ttft_p50_ms=statistics.median(ttft) if ttft else None,
+                      ttft_p95_ms=percentile(ttft, .95),
+                      median_decode_tokens_per_second=statistics.median(rates) if rates else None)
     json.dump(result, sink, indent=2)
     sink.write("\n")
     sink.flush()
@@ -373,6 +383,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--full", action="store_true", help="attempt 100 after passing five-sample preflight")
+    parser.add_argument("--measurement-only", action="store_true", help="record all 100 samples without the five-sample latency stop; safety checks and wall-clock budget still apply")
     parser.add_argument("--profile-sweep", action="store_true", help="bounded one-axis CPU sweep, separate from release measurement")
     parser.add_argument("--budget-seconds", type=int, default=MAX_SECONDS)
     parser.add_argument("--output", type=Path)
@@ -388,13 +399,15 @@ def main():
         options, keep_alive = requested_profile(args.num_thread, args.num_batch, args.keep_alive_seconds, args.runtime_auto_thread)
     except ValueError as exc:
         parser.error(str(exc))
+    if args.measurement_only and not args.full:
+        parser.error("--measurement-only requires --full")
     if args.profile_sweep and args.full:
         parser.error("profile sweep and full gate workload are separate diagnostics")
     if not args.execute:
         print(json.dumps({"status": "NOT_EXECUTED", "planned": "profile-sweep" if args.profile_sweep else 100 if args.full else 5,
                           "options": options, "keep_alive": keep_alive, "model_digest": DIGEST}))
         return 0
-    maximum = SWEEP_SECONDS if args.profile_sweep else MAX_SECONDS
+    maximum = SWEEP_SECONDS if args.profile_sweep else MEASUREMENT_MAX_SECONDS if args.measurement_only else MAX_SECONDS
     if not args.output or not 1 <= args.budget_seconds <= maximum:
         parser.error(f"explicit output and 1–{maximum} second budget required")
     path = args.output.resolve()
@@ -422,7 +435,8 @@ def main():
                 print(json.dumps({k:v for k,v in failed.items() if k != "rows"}))
                 return 1
         result = (run_profile_sweep(budget, sink) if args.profile_sweep
-                  else run(args.full, budget, sink, options=options if custom else None, keep_alive=keep_alive))
+                  else run(args.full, budget, sink, options=options if custom else None, keep_alive=keep_alive,
+                           measurement_only=args.measurement_only))
         if custom:
             result["support_preflight_elapsed_seconds"] = support_elapsed
             result["total_budget_seconds"] = args.budget_seconds

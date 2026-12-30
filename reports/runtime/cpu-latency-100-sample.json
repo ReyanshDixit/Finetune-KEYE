@@ -1,0 +1,32 @@
+{
+  "classification": "LOCAL_CPU_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+  "model": "keye-v1-tuned:latest",
+  "model_digest": "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244",
+  "options": {
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 2048,
+    "num_predict": 64,
+    "num_gpu": 0,
+    "num_thread": 4
+  },
+  "keep_alive": "300s",
+  "planned": 100,
+  "status": "profile_support_ValueError",
+  "rows": [],
+  "complete": false,
+  "attempted": 0,
+  "successes": 0,
+  "errors": 0,
+  "gate_status": "BLOCKED",
+  "measurement_only": true,
+  "environment": "Linux cloud fallback; Intel Mac offline",
+  "exit_code": 1,
+  "reason": "local Mac was offline; fallback preflight could not find Ollama; no pinned model available",
+  "p50_ms": null,
+  "p95_ms": null,
+  "ttft_p50_ms": null,
+  "ttft_p95_ms": null,
+  "median_decode_tokens_per_second": null,
+  "command": "python3 -B scripts/benchmark_keye_cpu.py --execute --full --measurement-only --num-thread 4 --keep-alive-seconds 300 --budget-seconds 1800 --output /tmp/keye-v3-cpu-100.json"
+}

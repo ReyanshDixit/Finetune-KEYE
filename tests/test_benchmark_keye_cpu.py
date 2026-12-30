@@ -56,6 +56,34 @@ class CpuBenchmarkTests(unittest.TestCase):
         self.assertFalse(result["complete"])
         self.assertEqual(json.loads(sink.getvalue())["successes"], 5)
 
+    def test_measurement_only_records_all_slow_samples(self):
+        sink = io.StringIO()
+        row = {"status": "ok", "total_ms": 12000, "ttft_ms": 850,
+               "decode_tokens_per_second": 6.0}
+        with patch.object(bench, "verify_tag"), patch.object(bench, "loaded_cpu"), patch.object(bench, "measure", return_value=row) as measure:
+            result = bench.run(True, 1800, sink, measurement_only=True)
+        self.assertEqual(measure.call_count, 100)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["p95_ms"], 12000)
+        self.assertEqual(result["ttft_p95_ms"], 850)
+        self.assertEqual(result["median_decode_tokens_per_second"], 6.0)
+        self.assertTrue(json.loads(sink.getvalue())["measurement_only"])
+        self.assertEqual(result["classification"], "LOCAL_CPU_DIAGNOSTIC_NOT_RELEASE_EVIDENCE")
+
+    def test_measurement_only_keeps_safety_and_budget_stops(self):
+        with self.assertRaises(ValueError):
+            bench.run(False, 900, io.StringIO(), measurement_only=True)
+        with patch.object(bench, "verify_tag"), patch.object(bench, "loaded_cpu"), patch.object(bench, "measure", side_effect=ValueError("invalid model metadata")) as measure:
+            result = bench.run(True, 1800, io.StringIO(), measurement_only=True)
+        measure.assert_called_once()
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["status"], "request_failure")
+        with patch.object(bench, "verify_tag"), patch.object(bench, "loaded_cpu"), patch.object(bench, "measure") as measure, patch.object(bench.time, "monotonic", side_effect=[0, 2, 2]):
+            result = bench.run(True, 1, io.StringIO(), measurement_only=True)
+        measure.assert_not_called()
+        self.assertEqual(result["status"], "wall_clock_budget")
+        self.assertFalse(result["complete"])
+
     def test_missing_model_preflight_records_failure(self):
         sink=io.StringIO()
         with patch.object(bench, "verify_tag", side_effect=ValueError("missing")), patch.object(bench, "measure") as measure:
