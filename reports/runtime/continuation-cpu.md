@@ -30,6 +30,11 @@ Best complete sweep point: 4 threads, 2048 context, 300-second keep-alive (p95 1
 - `python3 -B scripts/benchmark_keye_cpu.py --execute --full --num-thread 4 --keep-alive-seconds 300 --budget-seconds 90 --output /tmp/keye-continuation-20261230/cpu-full.json`: 1 (five-sample target preflight).
 
 ```python
+import importlib.util
+spec = importlib.util.spec_from_file_location("bench", "scripts/benchmark_keye_cpu.py")
+b = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(b)
+
 def points(cores):
     original = b.OPTIONS
     return ([("threads_4", dict(original), "120s")]
