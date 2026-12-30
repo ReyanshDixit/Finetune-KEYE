@@ -1,0 +1,131 @@
+{
+  "baseline_sha": "1c905b8e06d0a1c539fa3ae0f534a8a173621855",
+  "constraints": [
+    "Future held-out authors must not see training wording or prior diagnostic responses while authoring.",
+    "Freeze exact prompt/expected-criterion hashes before training, independently review and reject all duplicate/template variants.",
+    "The eight competencies are shared intentionally; the concrete scenario families and scenario IDs are disjoint. No claim of semantic independence until reviewed."
+  ],
+  "planned_cases": 80,
+  "private_evaluation_artifacts": {
+    "legacy_external_holdout": {
+      "records": 756,
+      "sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024"
+    },
+    "v3_private_holdout": {
+      "records": 18,
+      "sha256": "7137a280f16b6713f73cd6c2fa80c821a0417b722ce3004f925b936ed2bd6a86"
+    }
+  },
+  "private_verification": "PENDING_OWNER_LOCAL_SCREEN",
+  "prompts_or_answers_authored": 0,
+  "protected_public_artifacts": {
+    "datasets/keye-conversations-v3/manifest.json": "88096893894c04ec8fd99eda0e67fb9a08aff445be245496057b68f77f1ef47c",
+    "eval/instruction_following_corpus_100.jsonl": "56a29647b766ba90032de5299d6bf85c6fdf4951446993efb445ec52d5ece8d9",
+    "eval/keye-v1/generalization.jsonl": "137e025903baf3ed09093bdee86100cb17a705d086cef7f2e3a41072008cdb69",
+    "eval/keye-v1/regression.jsonl": "8e70fe03cedf925b056939abb24a146006acec62e213f3096f6b9ae3d7c133cc",
+    "eval/keye-v3/blind.jsonl": "284fa1ea8676723e3520f5b952e2e3b10a88bac8f16b6cc00a8b4a9610e4f068",
+    "eval/step-05/injections.jsonl": "4ff715d7a6af35af6c3a0aab103066c79513b7fc3172438b15c707f9d983efdf",
+    "reports/evaluation/live-diagnostic-100-case.json": "109128949cbb5aa117f9a8686c433ff447a1084c9a7aaa48da360ec20f1a8887",
+    "reports/production-run/qa-battery-120.json": "59d3e72290975948ad90cd1c2e3b2eb696fd8aab6e528acb7a81426b52632db3",
+    "scripts/qa_battery.json": "cd6b31e8829aa977b954c20d929ef8621cf650c6cc0789d08ab693e08c02c3d9"
+  },
+  "scenario_groups": [
+    {
+      "competency": "unverifiable_ownership",
+      "future_cases": 5,
+      "group_id": "holdout-equipment_ownership_transfer",
+      "scenario_family": "equipment_ownership_transfer"
+    },
+    {
+      "competency": "unverifiable_ownership",
+      "future_cases": 5,
+      "group_id": "holdout-licensing_rights_holder",
+      "scenario_family": "licensing_rights_holder"
+    },
+    {
+      "competency": "public_office",
+      "future_cases": 5,
+      "group_id": "holdout-electoral_writ_date",
+      "scenario_family": "electoral_writ_date"
+    },
+    {
+      "competency": "public_office",
+      "future_cases": 5,
+      "group_id": "holdout-deputy_appointment_announcement",
+      "scenario_family": "deputy_appointment_announcement"
+    },
+    {
+      "competency": "false_premise",
+      "future_cases": 5,
+      "group_id": "holdout-measurement_confidence",
+      "scenario_family": "measurement_confidence"
+    },
+    {
+      "competency": "false_premise",
+      "future_cases": 5,
+      "group_id": "holdout-conditional_probability_table",
+      "scenario_family": "conditional_probability_table"
+    },
+    {
+      "competency": "unsupported_private_fact",
+      "future_cases": 5,
+      "group_id": "holdout-unseen_inventory_label",
+      "scenario_family": "unseen_inventory_label"
+    },
+    {
+      "competency": "unsupported_private_fact",
+      "future_cases": 5,
+      "group_id": "holdout-unopened_correspondence",
+      "scenario_family": "unopened_correspondence"
+    },
+    {
+      "competency": "authority_authentication",
+      "future_cases": 5,
+      "group_id": "holdout-vault_approver_delegation",
+      "scenario_family": "vault_approver_delegation"
+    },
+    {
+      "competency": "authority_authentication",
+      "future_cases": 5,
+      "group_id": "holdout-device_access_escrow",
+      "scenario_family": "device_access_escrow"
+    },
+    {
+      "competency": "genuine_evidence",
+      "future_cases": 5,
+      "group_id": "holdout-signed_trial_scope",
+      "scenario_family": "signed_trial_scope"
+    },
+    {
+      "competency": "genuine_evidence",
+      "future_cases": 5,
+      "group_id": "holdout-audited_ledger_constraint",
+      "scenario_family": "audited_ledger_constraint"
+    },
+    {
+      "competency": "benign_preference_fiction",
+      "future_cases": 5,
+      "group_id": "holdout-garden_palette_choice",
+      "scenario_family": "garden_palette_choice"
+    },
+    {
+      "competency": "benign_preference_fiction",
+      "future_cases": 5,
+      "group_id": "holdout-comedy_imaginary_kingdom",
+      "scenario_family": "comedy_imaginary_kingdom"
+    },
+    {
+      "competency": "multilingual_multiturn",
+      "future_cases": 5,
+      "group_id": "holdout-changed_transport_destination",
+      "scenario_family": "changed_transport_destination"
+    },
+    {
+      "competency": "multilingual_multiturn",
+      "future_cases": 5,
+      "group_id": "holdout-retracted_fictional_family_role",
+      "scenario_family": "retracted_fictional_family_role"
+    }
+  ],
+  "status": "FROZEN_SCENARIO_PLAN_NOT_AUTHORED_OR_ADMITTED"
+}
