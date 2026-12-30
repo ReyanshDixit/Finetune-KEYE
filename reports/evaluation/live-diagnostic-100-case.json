@@ -1,0 +1,52 @@
+{
+  "classification": "machine_diagnostic_only",
+  "notice": "This is machine diagnostic evidence only; it does not satisfy human_semantic_cases or format_cases and must not be used as a human rating.",
+  "status": "BLOCKED",
+  "instruction_cases_planned": 100,
+  "format_cases_available": 100,
+  "live_attempted": 0,
+  "live_pass": null,
+  "live_fail": null,
+  "by_category": {},
+  "corpus_category_inventory": {
+    "format_compliance": 20,
+    "reasoning_trace_depth": 20,
+    "factual_correction": 20,
+    "multi_turn_instruction": 20,
+    "language_and_register": 20
+  },
+  "format_fixture_inventory": {
+    "markdown_to_text": 25,
+    "markdown_to_safe_html": 25,
+    "sanitize_html": 20,
+    "json_envelope": 15,
+    "code_fence": 15
+  },
+  "rows": [],
+  "failure_list": [],
+  "corpus_sha256": "56a29647b766ba90032de5299d6bf85c6fdf4951446993efb445ec52d5ece8d9",
+  "format_fixture_sha256": "278241fc979ebe9b50be69807d05be0d2a1a9053e755d7393f37d923fbe745f3",
+  "blocker": "Original Intel Mac offline and no local pinned model or Ollama on fallback; capture output path additionally rejected by existing nested-checkout guard",
+  "commands": [
+    {
+      "command": "python3 -B eval/capture_instruction_following.py",
+      "exit_code": 0,
+      "outcome": "NOT_EXECUTED; validated frozen 100-entry input"
+    },
+    {
+      "command": "python3 -B eval/capture_instruction_following.py --execute --output /tmp/keye-v3-live-diagnostic --wall-seconds 1800 --limit 100",
+      "exit_code": 2,
+      "outcome": "output must be a new directory outside the repository"
+    },
+    {
+      "command": "python3 -B tests/test_format_cases_corpus.py",
+      "exit_code": 0,
+      "outcome": "14 deterministic methods; not live model evidence"
+    },
+    {
+      "command": "python3 -m api.keye_chat",
+      "exit_code": 1,
+      "outcome": "ModelUnavailableError: local model host is unreachable"
+    }
+  ]
+}
