@@ -1,0 +1,12 @@
+{
+  "baseline_sha": "45513d3abe3d117316d4e6557d59eaceee990258",
+  "status": "SCENARIOS_RESERVED_NOT_AUTHORED",
+  "reserved_families": {
+    "nonmutating_inputs": ["stable_nested_record_partition", "sequence_slice_aliasing"],
+    "unicode_correctness": ["utf16_offset_index", "canonical_equivalence_matching"],
+    "network_handling": ["status_backoff_schedule", "bounded_response_decoding"]
+  },
+  "authored_cases": 0,
+  "private_leakage_verified": false,
+  "requirement": "Independent author must freeze exact prompts and criteria without access to candidate text, then screen lexical, semantic and owner-local private overlap before admission. This plan is not held-out evidence."
+}
