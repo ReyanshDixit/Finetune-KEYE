@@ -41,3 +41,26 @@ The worker recorded **zero probe optimizer updates**, no third checkpoint, and t
 On this **single matched synthetic window**, lowering initial scale to 1,024 avoided the observed nonfinite gradients while keeping the forward loss identical. This supports scale sensitivity, not proof of the exact FP16 intermediate causing failure, all-window stability, valid optimizer stepping, live model quality or production readiness.
 
 A separately pinned full three-update **synthetic** pilot at scale 1,024 remains to be designed, reviewed and executed. Require all three optimizer updates, unchanged gradient/optimizer safety gates, hash-verified checkpoints and final paired evaluation. The original pilot and BF16 configuration, release thresholds, runtime and model defaults remain untouched. No adapter from this probe is promotable.
+
+## Fresh continuation reproduction
+
+**SUCCEEDED at three evaluated windows (two guarded prefix optimizer updates, third window no-step comparison).** On Dec 30, I ran the already-merged and pinned no-step probe once, at commit `c3fcdfb49108f70e3a4b4a7f852eff4058bcf2f7`, free Kaggle T4. Before starting, quota showed 00:39 / 30 hours; session was explicitly stopped and displayed OFF afterwards. No spend, no private input, no promotion, no final adapter. The temporary intermediate prefix checkpoints are not release candidates. This re-runs the paired no-step probe, not the separate historical three-update 1,024 pilot.
+
+Preflight exit 0, 15/15: python, pins, torch, bitsandbytes, transformers, accelerate, huggingface-hub, safetensors, setuptools, peft, numpy, hardware, smi, snapshot (11/11 public files), disk. Device T4 15,636,037,632 bytes total, 15,526,068,224 free at preflight, driver 580.178.04, CUDA 13.0, free scratch 2,670,391,484,416 bytes. Additional probe pin check exit 0, `eb76854a3d4759e951935193af7e663807bb1cb0585179591e35f1665503b9a2`; focused tests 56/56 exit 0.
+
+| Window | Loss | Peak allocated bytes | Peak reserved bytes | Free bytes | Scale before / after | Tokens/s |
+|---:|---:|---:|---:|---:|---|---:|
+| 1 | 2.127790136867904 | 5524574720 | 5869928448 | 9565962240 | 65536 / 65536 | 357.3806293734049 |
+| 2 | 2.3413137476453323 | 5619470848 | 5895094272 | 9540796416 | 65536 / 65536 | 352.72262884185983 |
+| 3, low scale | 1.4126242253908046 | unreported | unreported | unreported | 1024 / no update | unreported |
+| 3, original scale | 1.4126242253908046 | unreported | unreported | unreported | 65536 / no update | unreported |
+
+The pinned no-step variant checks memory in each arm but does not emit per-arm memory/time, and does not emit gradient maxima for the first two prefix windows. I did not change the pinned trainer to manufacture these metrics. The 288 per-parameter maxima for both phases of each third-window arm were collected in [the numeric sidecar](t4-fp16-scale-probe-maxima.json); every unscaled maximum was observed to equal the scaled maximum divided by its power-of-two scale exactly. Null means no finite gradient value, not zero. Aggregate counts and maxima exactly reproduced the original two-arm table above (both arm-record hashes identical). Prefix checkpoint file hashes verified. 1,024: 11,796,480 finite, 6 zeros, 1004.2688598632812 before and 0.9807313084602356 after; 65,536: 10,117,088 finite, 1,645,284 NaN, 34,108 Inf, 64279.21484375 before and 0.9808229804039001 after.
+
+Commands:
+- `python -B scripts/t4_fp16_preflight.py --weights-dir "$VERIFIED_SNAPSHOT"`: exit 0.
+- `python -B -c 'from training.t4_fp16_scale_probe import validate_config; print(validate_config())'`: exit 0.
+- `python -B -m unittest discover -s tests -p 'test_t4_fp16*.py' -q`: exit 0 (56).
+- `CUDA_VISIBLE_DEVICES=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 python -B -m training.t4_fp16_experiment --execute --acknowledge FREE_T4_SYNTHETIC_ONLY --weights-dir "$VERIFIED_SNAPSHOT" --run-id continuation-scale-probe-001 --probe-scales`: exit 0, 171.542 seconds. Result PROBE_RECORDED / SCALE_SENSITIVITY_OBSERVED, 2 prefix updates and 0 probe updates. No third checkpoint or final adapter. Both arms matched start state exactly; no second arm would execute if first were nonfinite.
+
+This is a hypothesis test: scale sensitivity is supported, not proven causal sufficiency. Without scale-1 measurement, the precise mechanism cannot be claimed. Original lane remains blocked on the nonfinite guard. A separate full 1,024 experiment already completed historically (see t4-fp16-scale1024-result.md), but is not the current probe, does not establish production quality, and was not promoted.
