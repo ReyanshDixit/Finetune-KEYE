@@ -103,7 +103,17 @@ def _force_retrieval(flag):
     return True
 
 
-def plan_query(user_text, retrieval=None):
+LOCAL_STATE_QUESTION = re.compile(
+    r"^\s*(?:which|what) (?:code|value|name|label|identifier) is current(?: now)?[?!.]"
+    r"(?:\s*(?:answer|reply|respond|return) (?:only|with only) [^;\r\n]{1,100})?\s*$", re.I,
+)
+LOCAL_STATE_UPDATE = re.compile(
+    r"\b(?:replace|update|set|change)\b[^.?!\r\n]{0,100}\b(?:code|value|name|label|identifier)\b"
+    r"[^.?!\r\n]{0,60}\b(?:with|to)\b", re.I,
+)
+
+
+def plan_query(user_text, retrieval=None, history=()):
     """Return a plan describing whether search is required."""
     text = user_text if isinstance(user_text, str) else ""
     if smalltalk_reply(text) is not None:
@@ -116,6 +126,12 @@ def plan_query(user_text, retrieval=None):
         explicit = None
     current_officeholder = bool((OFFICEHOLDER.fullmatch(text) or HINGLISH_OFFICEHOLDER.fullmatch(text)) and not HISTORICAL_QUALIFIER.search(text))
     factual = bool(explicit or FACTUAL.search(text) or current_officeholder)
+    local_state = (LOCAL_STATE_QUESTION.fullmatch(text)
+                   and any(isinstance(item, dict) and item.get("role") == "user"
+                           and LOCAL_STATE_UPDATE.search(str(item.get("content", "")))
+                           for item in history[-6:]))
+    if local_state and not explicit and not factual and not EXPLICIT_WEB_CUE.search(text):
+        freshness = False
     needed = forced or freshness or factual
     reasons = []
     if forced:
