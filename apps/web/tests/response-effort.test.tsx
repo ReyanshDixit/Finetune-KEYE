@@ -76,12 +76,14 @@ it.each([['low', 120_000, 'Write long code'], ['medium', 330_000, 'Hello'], ['hi
     expect(vi.getTimerCount()).toBe(0);
   });
 
-it('negotiates supported modes, exposes clear budgets, and sends only explicit selections', async () => {
+it('negotiates supported modes, exposes simple labels and accessible budgets, and sends only explicit selections', async () => {
   const { requests } = setup();
   await screen.findByRole('button', { name: 'Response effort: Auto' });
   fireEvent.click(trigger('Auto'));
   const menu = screen.getByRole('group', { name: 'Response effort options' });
-  expect(menu.textContent).toContain('1,024 output tokens');
+  expect(menu.querySelector('.response-effort-description')?.textContent).not.toMatch(/\d/);
+  expect(menu.querySelectorAll('.response-effort-description')).toHaveLength(4);
+  expect(menu.querySelectorAll('.sr-only')[3]?.textContent).toContain('1024 output tokens');
   expect(menu.textContent).toContain('do not guarantee accuracy');
   expect(document.activeElement).toBe(within(menu).getByRole('button', { name: 'Auto' }));
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });

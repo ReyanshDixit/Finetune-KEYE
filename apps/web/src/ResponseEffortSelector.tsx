@@ -5,10 +5,11 @@ import './responseEffort.css';
 export type EffortChoice = 'auto' | ResponseEffort;
 const choices: Record<EffortChoice, { label: string; description: string }> = {
   auto: { label: 'Auto', description: 'Choose the response budget automatically.' },
-  low: { label: 'Low', description: 'Up to 256 output tokens · 2K context.' },
-  medium: { label: 'Medium', description: 'Up to 512 output tokens · 4K context.' },
-  high: { label: 'High', description: 'Up to 1,024 output tokens · 4K context.' },
+  low: { label: 'Low', description: 'Quicker, concise responses.' },
+  medium: { label: 'Medium', description: 'More room for detailed responses.' },
+  high: { label: 'High', description: 'Most room for a detailed answer.' },
 };
+const budgets: Record<EffortChoice, string> = { auto: 'Automatic generation budget.', low: '256 output tokens maximum; 2048 context tokens.', medium: '512 output tokens maximum; 4096 context tokens.', high: '1024 output tokens maximum; 4096 context tokens.' };
 const orderedChoices: EffortChoice[] = ['auto', 'low', 'medium', 'high'];
 
 export function ResponseEffortSelector({ value, levels, attachment, disabled, onChange }: {
@@ -54,10 +55,10 @@ export function ResponseEffortSelector({ value, levels, attachment, disabled, on
       <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"><path d="m3 4.5 3 3 3-3"/></svg>
     </button>
     <div ref={popup} id={id} hidden={!open || inactive} role="group" aria-label="Response effort options" className="response-effort-menu">
-      {orderedChoices.filter(choice => choice === 'auto' || levels.includes(choice)).map(choice => <button key={choice} type="button" aria-pressed={selected === choice} aria-label={choices[choice].label} aria-describedby={`${id}-${choice}`}
+      {orderedChoices.filter(choice => choice === 'auto' || levels.includes(choice)).map(choice => <button key={choice} type="button" aria-pressed={selected === choice} aria-label={choices[choice].label} aria-describedby={`${id}-${choice} ${id}-${choice}-budget`}
         onClick={() => { onChange(choice); close(true); }}>
         <span className="response-effort-choice"><strong>{choices[choice].label}</strong>{selected === choice && <span aria-hidden="true">✓</span>}</span>
-        <span className="response-effort-description" id={`${id}-${choice}`}>{choices[choice].description}</span>
+        <span className="response-effort-description" id={`${id}-${choice}`}>{choices[choice].description}</span><span className="sr-only" id={`${id}-${choice}-budget`}>{budgets[choice]}</span>
       </button>)}
       <p>Higher effort may take longer. More tokens do not guarantee accuracy.</p>
     </div>

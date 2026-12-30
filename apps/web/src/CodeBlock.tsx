@@ -1,5 +1,5 @@
 import { Children, cloneElement, isValidElement, memo, useRef, useState, type ReactNode } from 'react';
-import { codeLanguage } from './codeLanguages';
+import { codeLanguage, presentationLanguage } from './codeLanguages';
 
 function highlighted(text: string, language?: string) {
   if (!language || text.length > 32000 || !/^(?:py|python|js|javascript|ts|typescript|jsx|tsx|json|java|go|rust|rs|c|cpp|c\+\+|sql|sh|bash|shell|ruby|rb|yaml|yml)$/i.test(language)) return text;
@@ -17,12 +17,12 @@ function highlighted(text: string, language?: string) {
   return parts;
 }
 
-export function CodeBlock({ children, pending = false }: { children?: ReactNode; pending?: boolean }) {
+export function CodeBlock({ children, pending = false, repositoryTree = false }: { children?: ReactNode; pending?: boolean; repositoryTree?: boolean }) {
   const pre = useRef<HTMLPreElement>(null);
   const [result, setResult] = useState('');
-  const code = Children.toArray(children).find(isValidElement<{ className?: string; lang?: string }>);
+  const code = Children.toArray(children).find(isValidElement<{ className?: string; lang?: string; children?: ReactNode }>);
   const language = code?.props.className?.match(/(?:^|\s)language-([a-z0-9_+.#-]{1,32})(?:\s|$)/i)?.[1];
-  const presentation = codeLanguage(language);
+  const presentation = codeLanguage(presentationLanguage(language, code?.props.children, repositoryTree));
   async function copy() {
     if (pending) return;
     try { await navigator.clipboard.writeText(pre.current?.textContent ?? ''); setResult('Copied'); }
@@ -50,8 +50,8 @@ export function CodeBlock({ children, pending = false }: { children?: ReactNode;
 }
 
 
-const StreamingCodeBlock = memo(function StreamingCodeBlock({ language, text }: { language?: string; text: string }) {
-  return <CodeBlock pending><code className={language ? `language-${language}` : undefined}>{text}</code></CodeBlock>;
+const StreamingCodeBlock = memo(function StreamingCodeBlock({ language, text, repositoryTree }: { language?: string; text: string; repositoryTree?: boolean }) {
+  return <CodeBlock pending repositoryTree={repositoryTree}><code className={language ? `language-${language}` : undefined}>{text}</code></CodeBlock>;
 });
 
 function fenceLanguage(info: string) {
@@ -62,7 +62,7 @@ function validOpeningFence(marker: string, info: string) {
   return marker.length <= 64 && (marker[0] !== '`' || !info.includes('`'));
 }
 
-export function StreamingMessage({ text }: { text: string }) {
+export function StreamingMessage({ text, repositoryTree = false }: { text: string; repositoryTree?: boolean }) {
   const parts: ReactNode[] = [];
   const opener = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n/gm;
   let offset = 0;
@@ -77,7 +77,7 @@ export function StreamingMessage({ text }: { text: string }) {
     const close = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\r?\\n|$)`, 'gm');
     close.lastIndex = start;
     const end = close.exec(text);
-    parts.push(<StreamingCodeBlock key={`code-${match.index}`} language={language} text={text.slice(start, end?.index ?? text.length)} />);
+    parts.push(<StreamingCodeBlock key={`code-${match.index}`} language={language} text={text.slice(start, end?.index ?? text.length)} repositoryTree={repositoryTree} />);
     offset = end ? close.lastIndex : text.length;
     if (!end) break;
     opener.lastIndex = offset;
@@ -88,7 +88,7 @@ export function StreamingMessage({ text }: { text: string }) {
     const partial = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(tail.slice(lineStart));
     if (partial && validOpeningFence(partial[1]!, partial[2]!)) {
       if (lineStart > 0) parts.push(<p className="stream-text" key={`text-${offset}`}>{tail.slice(0, lineStart)}</p>);
-      parts.push(<StreamingCodeBlock key={`code-${offset + lineStart}`} language={fenceLanguage(partial[2]!)} text="" />);
+      parts.push(<StreamingCodeBlock key={`code-${offset + lineStart}`} language={fenceLanguage(partial[2]!)} text="" repositoryTree={repositoryTree} />);
     } else parts.push(<p className="stream-text" key={`text-${offset}`}>{tail}</p>);
   }
   return <>{parts}</>;

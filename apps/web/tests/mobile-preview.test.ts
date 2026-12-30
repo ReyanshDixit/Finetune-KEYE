@@ -14,6 +14,11 @@ describe('private mobile preview policy', () => {
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/assets/main.js')).toBe(true);
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/healthz')).toBe(true);
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/icons/k-180.png')).toBe(true);
+    for (const path of ['/icons/k-mark.svg', '/icons/lang-github.svg']) {
+      expect(mobileRequestAllowed(host, host, undefined, 'GET', path)).toBe(true);
+      expect(mobileRequestAllowed(host, host + ':8443', undefined, 'GET', path, '8443')).toBe(true);
+      expect(mobileRequestAllowed(host, 'evil.example', undefined, 'GET', path)).toBe(false);
+    }
   });
   it('uses the exact alternate HTTPS authority without weakening the default', () => {
     const alternate = host + ':8443';

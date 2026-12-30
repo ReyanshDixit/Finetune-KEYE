@@ -2,6 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { StreamingMessage } from '../src/CodeBlock';
 import MarkdownMessage from '../src/MarkdownMessage';
+import { repositoryTreeRequested } from '../src/codeLanguages';
 
 afterEach(cleanup);
 
@@ -11,6 +12,7 @@ it.each([
   ['c', 'C', 'c'], ['c++', 'C++', 'cplusplus'], ['csharp', 'C#', 'csharp'],
   ['kotlin', 'Kotlin', 'kotlin'], ['swift', 'Swift', 'swift'], ['json', 'JSON', 'json'],
   ['jsx', 'JavaScript (JSX)', 'javascript'], ['tsx', 'TypeScript (TSX)', 'typescript'],
+  ['github-tree', 'GitHub repository', 'github'],
 ] as const)('shows the local logo and friendly header for %s', (alias, label, icon) => {
   const { container } = render(<MarkdownMessage text={`\`\`\`${alias}\nexample\n\`\`\``} />);
   const head = container.querySelector('.code-head');
@@ -65,4 +67,34 @@ it.each([
   expect(region.textContent).toBe('example');
   expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe(src);
   expect(container.textContent).not.toContain(info);
+});
+
+it('gives actual repository trees a GitHub header only in a requested repository-tree context, preserving code and copy semantics', () => {
+  const tree = 'project/\n├── src/\n└── README.md\n';
+  const text = '```text\n' + tree + '```';
+  const { container, rerender } = render(<MarkdownMessage text={text} repositoryTree />);
+  expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe('/icons/lang-github.svg');
+  expect(container.querySelector('.code-head')?.textContent).toBe('GitHub repository');
+  expect(screen.getByRole('region', { name: 'text code block' }).textContent).toBe(tree);
+  rerender(<MarkdownMessage text={text} />);
+  expect(container.querySelector('.code-head')?.textContent).toBe('Plain text');
+  rerender(<MarkdownMessage text={'```python\n' + tree + '```'} repositoryTree />);
+  expect(container.querySelector('.code-head')?.textContent).toBe('Python');
+  rerender(<MarkdownMessage text={'```text\nordinary sentence\n```'} repositoryTree />);
+  expect(container.querySelector('.code-head')?.textContent).toBe('Plain text');
+});
+
+it('updates a real tree header during streaming without altering the content', () => {
+  const { container, rerender } = render(<StreamingMessage text={'```text\nproject/\n├── src/'} repositoryTree />);
+  expect(container.querySelector('.code-head')?.textContent).toBe('Plain text');
+  rerender(<StreamingMessage text={'```text\nproject/\n├── src/\n└── README.md'} repositoryTree />);
+  expect(container.querySelector('.code-head')?.textContent).toBe('GitHub repository');
+  expect(screen.getByRole('region', { name: 'text code block' }).textContent).toBe('project/\n├── src/\n└── README.md');
+});
+
+it('detects explicit GitHub repository layout requests but not unrelated code', () => {
+  expect(repositoryTreeRequested('Send the proper GitHub repo structure for building an AI agent')).toBe(true);
+  expect(repositoryTreeRequested('Write Python code for GitHub API')).toBe(false);
+  expect(repositoryTreeRequested('Why does GitHub store repo files?')).toBe(false);
+  expect(repositoryTreeRequested('Give folder structure for my local project')).toBe(false);
 });

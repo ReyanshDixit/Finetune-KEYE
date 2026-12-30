@@ -93,7 +93,18 @@ summary:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible {
 .sidebar button svg { flex: none; }
 .sidebar nav .selected, .sidebar .nav-action[aria-expanded="true"] { background: var(--box); color: var(--accent); font-weight: 600; }
 .sidebar nav button .conversation-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation-running { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.conversation-row { display: flex; min-width: 0; align-items: center; border-radius: 10px; }
+.sidebar nav .conversation-open { flex: 1; overflow: hidden; padding-right: 4px; }
+.sidebar nav .conversation-rename { flex: none; justify-content: center; width: 30px; min-height: 32px; padding: 0; margin-right: 3px; color: var(--muted); }
+.sidebar nav [hidden] { display: none; }
+.conversation-running { margin-left: auto; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.6px solid var(--line); border-top-color: var(--copper); animation: conversation-spin 1s linear infinite; }
+@keyframes conversation-spin { to { transform: rotate(360deg); } }
+.rename-field { display: flex; gap: 4px; width: 100%; min-width: 0; align-items: center; padding: 3px; }
+.rename-field input { background: var(--soft); color: var(--accent); min-width: 0; flex: 1; width: 0; border: 0; border-radius: 9px; padding: 8px 9px; font-size: 14px; }
+.rename-field button, .sidebar nav .rename-field button { flex: none; justify-content: center; width: 30px; min-height: 30px; padding: 0; background: var(--soft); }
+.rename-field button:disabled, .sidebar nav .rename-field button:disabled { opacity: .45; }
+@media (hover: hover) { .sidebar nav .conversation-rename { opacity: 0; } .conversation-row:hover .conversation-rename, .conversation-row:focus-within .conversation-rename { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .conversation-running { animation: none; border-color: var(--copper); border-top-color: var(--line); } }
 .session-search { border: 0; border-radius: var(--box-radius); background: var(--soft); padding: 12px 14px; color: var(--accent); width: 100%; min-width: 0; }
 .search-empty { margin: 8px 12px; color: var(--muted); font-size: 13px; }
 @media (hover: hover) {
@@ -123,7 +134,12 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   color: var(--muted); font-size: 12px; line-height: 1.5;
   max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain;
 }
-.greeting-setting { display: grid; gap: 7px; margin: 0 0 5px; padding: 4px 3px; min-width: 0; }
+.greeting-onboarding { width: min(100%, 330px); margin: 0 0 12px; }
+.greeting-setting { display: grid; gap: 8px; margin: 0; padding: 13px 16px; min-width: 0; background: var(--subtle); border-radius: 20px; text-align: left; }
+.greeting-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.greeting-actions button:first-child:not(:disabled) { background: var(--copper); color: var(--copper-text); font-weight: 600; }
+.empty .greeting-edit { min-height: 28px; padding: 4px 10px; background: transparent; font-size: 12px; }
+.greeting-actions button { border-radius: 11px; }
 .greeting-setting label { font-size: 13px; font-weight: 600; color: var(--accent); }
 .greeting-setting input { width: 100%; min-width: 0; padding: 9px 10px; border: 0; border-radius: 9px; background: var(--soft); color: var(--accent); font-size: 16px; }
 .greeting-setting-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
@@ -149,7 +165,7 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .home-greeting { display: grid; justify-items: center; gap: 9px; min-width: 0; max-width: min(100%, 680px); margin: 0 0 20px; }
 .home-greeting p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
 .empty h2 { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; margin: 0; color: var(--accent); font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4vw, 38px); line-height: 1.15; letter-spacing: -.75px; font-weight: 400; }
-.home-mark { flex: none; width: 52px; height: 52px; object-fit: contain; border-radius: 14px; box-shadow: 0 5px 18px #0003; }
+.home-mark { flex: none; width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 5px 10px #0004); }
 .empty h2 span { min-width: 0; }
 .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .empty button { padding: 7px 13px; min-height: 34px; border-radius: 9px; background: var(--subtle); color: var(--muted); font-weight: 500; }
@@ -322,7 +338,7 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 @media (min-width: 701px) and (min-height: 520px) {
   .main:has(.empty):not(:has(.visual-analysis-panel)) { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto minmax(0,1.15fr); }
   .main:has(.empty):not(:has(.visual-analysis-panel)) > header { grid-row: 1; }
-  .main:has(.empty):not(:has(.visual-analysis-panel)) > .transcript { grid-row: 2; align-self: end; overflow: visible; min-height: 0; padding: 0 var(--gutter) 15px; }
+  .main:has(.empty):not(:has(.visual-analysis-panel)) > .transcript { grid-row: 2; align-self: end; overflow: auto; min-height: 0; padding: 0 var(--gutter) 15px; }
   .main:has(.empty):not(:has(.visual-analysis-panel)) > .compose-area { grid-row: 3; padding-bottom: 0; }
   .main:has(.empty):not(:has(.visual-analysis-panel)) .empty { min-height: 0; }
 }
@@ -340,6 +356,9 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
     border-radius: var(--box-radius); background: var(--subtle); box-shadow: 0 10px 40px #0002;
   }
   .sidebar .new-chat, .sidebar .nav-action, .sidebar nav button { min-height: 44px; }
+  .sidebar nav .conversation-rename { width: 40px; min-height: 44px; }
+  .sidebar nav .rename-field button { width: 36px; min-height: 40px; }
+  .rename-field input { font-size: 16px; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 39; border-radius: 0; padding: 0; background: #0004; }
   .scrim:hover:not(:disabled) { background: #0004; }
   .open-drawer { display: grid; flex: none; }
