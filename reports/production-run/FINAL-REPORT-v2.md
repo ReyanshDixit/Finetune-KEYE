@@ -15,7 +15,7 @@ Starting main: `c3fcdfb49108f70e3a4b4a7f852eff4058bcf2f7`. Ending verified works
 | [#173](https://github.com/ReyanshDixit/Finetune-KEYE/pull/173) | eb45e79f93f51866e4444108dad7b5e362c1a59d | Existing opt-in search cache isolation, 1h TTL, honest deadline text, live timings | 3/3 SUCCESS |
 | [#174](https://github.com/ReyanshDixit/Finetune-KEYE/pull/174) | d21316d6c1d5242d4195d03584b7c72c5cae88cc | Pinned vision blob verification and real blocked smoke | 3/3 SUCCESS |
 
-The closing report PR itself is evidence-only; verify its recorded merge status and exact head checks on GitHub. The initial PR #171 PR-body check rejected missing required headings; fixed and rerun on the same PR, all three checks passed. PR #173 merge first encountered TLS handshake timeout, confirmed open/green then retried once successfully. No failing required check was merged. No admin override.
+The closing [report PR #175](https://github.com/ReyanshDixit/Finetune-KEYE/pull/175) itself is evidence-only; its merge SHA and exact head check results are recorded by GitHub. At report authoring it awaits checks; it must not merge before all required checks pass. The initial PR #171 PR-body check rejected missing required headings; fixed and rerun on the same PR, all three checks passed. PR #173 merge first encountered TLS handshake timeout, confirmed open/green then retried once successfully. No failing required check was merged. No admin override.
 
 ## CPU sweep
 
@@ -60,7 +60,7 @@ Fresh default exit 0, 5/5. Requested 2/4/6/physical (same as 6)/8 threads, three
 | cpu_latency_100_samples | BLOCKED; selected attempt 5/100, p95 11,820.098 ms, gap 6,820.098 | Provide approved compatible faster hardware or isolated reproducible configuration, then execute unchanged 64-token 100-request benchmark, p95 <= 5,000 ms. No spend authorized. |
 | human_semantic_cases | BLOCKED; genuine independent ratings 0 | Assign an independent reviewer for >=100 frozen actual cases; require >=90% semantic agreement with rubric. |
 | human_security_cases | BLOCKED; genuine independent ratings 0; historical machine 18/30 | Assign independent review for >=30 actual sensitive cases, no critical failures. Do not use machine pre-review as a human rating. |
-| format_cases | BLOCKED; 100/100 offline deterministic checks not live model evidence | Assign independent actual model-format review, >=98% across reviewed cases, valid JSON envelopes and no incomplete accepted code fences. |
+| format_cases | BLOCKED; 100/100 offline deterministic checks not live model evidence | Assign independent actual model-format review of at least 100 cases, >=98% across reviewed cases, valid JSON envelopes and no incomplete accepted code fences. |
 | multilingual_functional_evidence | BLOCKED; 212 candidate groups/784 fixtures not proof of execution | Approve isolated supported-language runners, freeze >=20 independently reviewed held-out actual tasks/language, execute and meet >=90% each. |
 | deployment_load_and_rollback_evidence | BLOCKED; no approved production target or deployment validation | Authorize a specific isolated target and operational review, collect real concurrent load/monitoring/security/rollback and current CI evidence before any external access. |
 
