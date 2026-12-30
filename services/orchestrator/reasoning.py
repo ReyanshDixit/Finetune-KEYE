@@ -50,6 +50,17 @@ DISCOUNT_AND_TAX = re.compile(
     r"(?:(?P<inline_calculation> and (?:show )?(?:the )?calculations?)[.!?]?|"
     r"[.!?](?:\s*(?P<separate_calculation>show (?:the |your )?calculations?)[.!?]?)?)", re.I,
 )
+PEOPLE_COUNT = r"(?:[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,12})"
+TEST_PPV = re.compile(
+    r"(?:an? |the )?(?:clinic |clinical |diagnostic |screening )?test has "
+    rf"(?P<sensitivity>[+-]?{NUMBER})% sensitivity and (?P<specificity>[+-]?{NUMBER})% specificity\.\s*"
+    rf"(?:the )?disease prevalence is (?P<prevalence>[+-]?{NUMBER})%\.\s*"
+    rf"in (?:a population of )?(?P<population>[+-]?{PEOPLE_COUNT}) people, "
+    r"(?:how many (?:positive tests are )?true positives, how many false positives,? and "
+    r"what percentage of (?:positive tests|positives) have (?:the )?disease|"
+    r"what are the (?:expected )?true positives, false positives,? and positive predictive value(?: \(ppv\))?)\?"
+    r"(?:\s*show (?:compact |the |your )?calculations?\.)?", re.I,
+)
 FRACTION_COUNT = re.compile(
     rf"(?:a |the )?(?:warehouse|inventory|shipment|container|batch|lot) (?:contains|has) (?P<count>{COUNT}) [a-z]{{2,24}}\.\s*"
     rf"(?:(?P<n>{COUNT})\s*/\s*(?P<d>{COUNT})|(?P<wn>{COUNT}) (?P<wd>{DENOMINATOR}))"
@@ -205,6 +216,31 @@ def price_text(amount, unit):
         unit = "penny" if unit == "pence" else unit.removesuffix("s")
     return f"{render(amount, True)} {unit}"
 
+
+def test_ppv(match):
+    population = int(match["population"].replace(",", ""))
+    sensitivity, specificity, prevalence = (Fraction(match[name]) / 100
+                                            for name in ("sensitivity", "specificity", "prevalence"))
+    if population <= 0 or any(not 0 <= rate <= 1 for rate in (sensitivity, specificity, prevalence)):
+        return CALCULATION_LIMIT
+    true_positives = bounded(population * prevalence * sensitivity)
+    false_positives = bounded(population * (1 - prevalence) * (1 - specificity))
+    tp, fp = render(true_positives, True), render(false_positives, True)
+    lines = [
+        f"Expected true positives: {population} × {render(prevalence, True)} × {render(sensitivity, True)} = {tp}.",
+        f"Expected false positives: {population} × {render(1 - prevalence, True)} × {render(1 - specificity, True)} = {fp}.",
+    ]
+    positive = bounded(true_positives + false_positives)
+    if not positive:
+        lines.append("Positive predictive value (PPV): undefined because there are no expected positive tests.")
+    else:
+        percent = bounded(true_positives / positive * 100)
+        scaled = percent * 100
+        rounded = (2 * scaled.numerator + scaled.denominator) // (2 * scaled.denominator)
+        lines.append(f"Positive predictive value (PPV): {tp}/({tp} + {fp}) × 100 = "
+                     f"{rounded // 100}.{rounded % 100:02d}% (rounded to two decimal places).")
+    return "\n".join(lines)
+
 def exact_word_problem(text):
     if len(text) > 512:
         return None
@@ -225,6 +261,8 @@ def exact_word_problem(text):
                     f" = {price_text(discounted, unit)}; {render(discounted, True)} × "
                     f"(1 + {render(tax, True)}/100) = {result}.")
         return result
+    if match := TEST_PPV.fullmatch(text):
+        return test_ppv(match)
     if match := FRACTION_COUNT.fullmatch(text):
         count = parse_count(match["count"])
         numerator = parse_count(match["n"] or match["wn"])
