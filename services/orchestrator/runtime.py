@@ -35,6 +35,7 @@ from .injection_guard import (
 )
 from .ollama_backend import ModelUnavailableError, OllamaBackend, visual_local_transport, visual_backend_supported
 from . import long_code
+from .effort import OUTPUT_BUDGETS, request_effort
 from .visual_context import request_observation, snippet as visual_snippet, SOURCE as VISUAL_SOURCE
 from .document_context import request_document, snippet as document_snippet, SOURCE as DOCUMENT_SOURCE
 from .models import ModelSelectionError, load_catalog, resolve_model_id
@@ -243,13 +244,15 @@ class Runtime:
     def _request_dict(self, request):
         if not isinstance(request, dict):
             raise TypeError("request must be a mapping")
+        effort = request_effort(self, request)
         visual = request_observation(self, request)
         document = request_document(self, request)
         prompt, messages = self._history_and_prompt(request)
-        extended = (self.tuned and getattr(self.primary_model, "long_code_enabled", False)
+        extended = (effort is None and self.tuned and getattr(self.primary_model, "long_code_enabled", False)
                     and visual_backend_supported(self.primary_model) and not (visual or document)
                     and "max_output_tokens" not in request and "model_context_window" not in request
                     and request.get("task", "answer") == "answer" and long_code.requested(prompt))
+        extended = extended or effort in {"medium", "high"}
         adapter = request.get("adapter") or self.default_adapter_id
         if self.model_one_mode:
             # Client system turns never replace the Model One prompt.
@@ -313,7 +316,10 @@ class Runtime:
             **({"visual_observation": True} if visual is not None else {}),
             **({"document_attachment": True} if document is not None else {}),
             **({"long_code": True} if extended else {}),
-            "max_output_tokens": long_code.OUTPUT_TOKENS if extended else request.get("max_output_tokens", self.max_output_tokens),
+            **({"effort": effort} if effort is not None else {}),
+            "max_output_tokens": (OUTPUT_BUDGETS[effort] if effort is not None else
+                                  long_code.OUTPUT_TOKENS if extended else
+                                  request.get("max_output_tokens", self.max_output_tokens)),
             "model_context_window": long_code.CONTEXT_WINDOW if extended else request.get(
                 "model_context_window", self.model_context_window
             ),
@@ -600,6 +606,8 @@ class Runtime:
         return None
 
     def _prepare_turn(self, request):
+        if isinstance(request, dict):
+            request_effort(self, request)
         if not self.model_one_mode or not isinstance(request, dict):
             return request, None
         request_observation(self, request)
@@ -770,7 +778,7 @@ class Runtime:
         )
 
     def _cached_completion(self, req, context):
-        if req.get("long_code") or req.get("visual_observation") or req.get("document_attachment"):
+        if req.get("effort") or req.get("long_code") or req.get("visual_observation") or req.get("document_attachment"):
             return None
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return None
@@ -784,7 +792,7 @@ class Runtime:
         return cached
 
     def _store_cached_completion(self, req, context, stored):
-        if req.get("long_code") or req.get("visual_observation") or req.get("document_attachment"):
+        if req.get("effort") or req.get("long_code") or req.get("visual_observation") or req.get("document_attachment"):
             return
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.

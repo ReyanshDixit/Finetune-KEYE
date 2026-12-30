@@ -30,6 +30,7 @@ from orchestrator.models import (
 )
 from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.runtime import Runtime
+from orchestrator.effort import available_efforts, validate_effort
 from orchestrator.visual_context import enabled as visual_chat_enabled, validate_observation
 from orchestrator.document_context import enabled as document_chat_enabled, validate_document
 from orchestrator.safety import CircuitOpenError, TimeoutExceeded
@@ -49,7 +50,7 @@ MAX_CONNECTIONS = 16
 REQUESTS_PER_SECOND = 2.0
 REQUEST_BURST = 32
 ALLOWED_FIELDS = frozenset(
-    {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format"}
+    {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format", "effort"}
 )
 FIXTURE_ROOT = ROOT / "services" / "orchestrator" / "fixtures"
 CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
@@ -149,6 +150,14 @@ def validate_chat_request(payload):
         type(max_output_tokens) is not int or max_output_tokens < 0
     ):
         raise RequestError("invalid_request", "max_output_tokens must be a non-negative integer")
+    effort = None
+    if "effort" in payload:
+        try:
+            effort = validate_effort(payload["effort"])
+        except ValueError as exc:
+            raise RequestError("invalid_request", str(exc)) from exc
+        if "max_output_tokens" in payload:
+            raise RequestError("invalid_request", "effort cannot be combined with an explicit output budget")
     retrieval = payload.get("retrieval")
     if retrieval is not None and type(retrieval) not in (bool, dict, list):
         raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
@@ -174,6 +183,8 @@ def validate_chat_request(payload):
         except ValueError as exc:
             raise RequestError("invalid_request", str(exc)) from exc
         retrieval = False
+    if effort is not None and (visual is not None or document is not None):
+        raise RequestError("invalid_request", "effort is unavailable with attachments")
     if isinstance(retrieval, dict):
         if not isinstance(retrieval.get("snippets", []), list):
             raise RequestError("invalid_request", "retrieval snippets must be a list")
@@ -188,6 +199,8 @@ def validate_chat_request(payload):
             raise RequestError("invalid_request", "expected up to four text snippets")
         retrieval = [{"id": f"client-{i}", "text": item["text"]} for i, item in enumerate(supplied)] or retrieval
     request = {"messages": cleaned, "model": model or "primary"}
+    if effort is not None:
+        request["effort"] = effort
     if adapter:
         request["adapter"] = adapter
     if max_output_tokens is not None:
@@ -342,6 +355,7 @@ class RuntimeAPI:
         health["vision_frames_enabled"] = bool(self.vision is not None and getattr(self.vision, "frames_enabled", False))
         health["visual_chat_enabled"] = visual_chat_enabled(self.runtime)
         health["document_chat_enabled"] = document_chat_enabled(self.runtime)
+        health["effort_levels"] = available_efforts(self.runtime)
         return health
 
     def adapters(self):
