@@ -242,7 +242,7 @@ it('omits only blank placeholder sessions while keeping an unsent draft reachabl
 });
 
 
-it('renders a partial fenced code box before completion without a visible language header or active copy', async () => {
+it('renders a partial fenced code box before completion with language header and inactive copy', async () => {
   let finish!: () => void;
   const gate = new Promise<void>(resolve => { finish = resolve; });
   const stream = vi.fn(async function* () {
@@ -260,7 +260,7 @@ it('renders a partial fenced code box before completion without a visible langua
     expect(region.textContent).toBe('print("hello")');
     expect(screen.getByText('Here is a snippet.')).toBeTruthy();
     expect(screen.queryByText('python', { exact: true })).toBeNull();
-    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect(container.querySelector('.code-head')?.textContent).toBe('Python');
     expect((screen.getByRole('button', { name: 'Copy python code' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText('Complete')).toBeNull();
   } finally { finish(); }

@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement, memo, useRef, useState, type ReactNode } from 'react';
+import { codeLanguage } from './codeLanguages';
 
 function highlighted(text: string, language?: string) {
   if (!language || text.length > 32000 || !/^(?:py|python|js|javascript|ts|typescript|jsx|tsx|json|java|go|rust|rs|c|cpp|c\+\+|sql|sh|bash|shell|ruby|rb|yaml|yml)$/i.test(language)) return text;
@@ -20,7 +21,8 @@ export function CodeBlock({ children, pending = false }: { children?: ReactNode;
   const pre = useRef<HTMLPreElement>(null);
   const [result, setResult] = useState('');
   const code = Children.toArray(children).find(isValidElement<{ className?: string; lang?: string }>);
-  const language = code?.props.className?.match(/(?:^|\s)language-([a-z0-9_+.-]{1,32})(?:\s|$)/i)?.[1];
+  const language = code?.props.className?.match(/(?:^|\s)language-([a-z0-9_+.#-]{1,32})(?:\s|$)/i)?.[1];
+  const presentation = codeLanguage(language);
   async function copy() {
     if (pending) return;
     try { await navigator.clipboard.writeText(pre.current?.textContent ?? ''); setResult('Copied'); }
@@ -29,6 +31,11 @@ export function CodeBlock({ children, pending = false }: { children?: ReactNode;
   const blockLabel = language ? language + ' code block' : 'Code block';
   return <div className="code-block">
     <div className="code-head">
+      <span className="code-language">
+        {presentation.icon ? <img className={`code-language-icon${presentation.lightPlate ? ' code-language-icon-light' : ''}`} src={`${import.meta.env.BASE_URL}icons/lang-${presentation.icon}.svg`} alt="" aria-hidden="true" />
+          : <svg className="code-language-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{presentation.database ? <><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></> : <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/>}</svg>}
+        <span>{presentation.name}</span>
+      </span>
       <button onClick={copy} type="button" disabled={pending} aria-label={language ? 'Copy ' + language + ' code' : 'Copy code'} title={pending ? 'Code is still arriving' : result || 'Copy code'}>
         {result === 'Copied' ? <svg className="code-copy-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>
           : result === 'Copy unavailable' ? <svg className="code-copy-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 7v6m0 4h.01"/><circle cx="12" cy="12" r="9"/></svg>
@@ -47,6 +54,14 @@ const StreamingCodeBlock = memo(function StreamingCodeBlock({ language, text }: 
   return <CodeBlock pending><code className={language ? `language-${language}` : undefined}>{text}</code></CodeBlock>;
 });
 
+function fenceLanguage(info: string) {
+  return /^([a-z0-9_+.#-]{1,32})(?:\s|$)/i.exec(info.trim())?.[1];
+}
+
+function validOpeningFence(marker: string, info: string) {
+  return marker.length <= 64 && (marker[0] !== '`' || !info.includes('`'));
+}
+
 export function StreamingMessage({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   const opener = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n/gm;
@@ -55,9 +70,9 @@ export function StreamingMessage({ text }: { text: string }) {
   while ((match = opener.exec(text)) !== null) {
     const marker = match[1]!;
     const info = match[2]!.trim();
-    if (marker.length > 64 || (marker[0] === '`' && info.includes('`'))) continue;
+    if (!validOpeningFence(marker, info)) continue;
     if (match.index > offset) parts.push(<p className="stream-text" key={`text-${offset}`}>{text.slice(offset, match.index)}</p>);
-    const language = /^(?:[a-z0-9_+.-]{1,32})(?:\s|$)/i.exec(info)?.[0].trim();
+    const language = fenceLanguage(info);
     const start = opener.lastIndex;
     const close = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\r?\\n|$)`, 'gm');
     close.lastIndex = start;
@@ -67,6 +82,14 @@ export function StreamingMessage({ text }: { text: string }) {
     if (!end) break;
     opener.lastIndex = offset;
   }
-  if (offset < text.length) parts.push(<p className="stream-text" key={`text-${offset}`}>{text.slice(offset)}</p>);
+  if (offset < text.length) {
+    const tail = text.slice(offset);
+    const lineStart = tail.lastIndexOf('\n') + 1;
+    const partial = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(tail.slice(lineStart));
+    if (partial && validOpeningFence(partial[1]!, partial[2]!)) {
+      if (lineStart > 0) parts.push(<p className="stream-text" key={`text-${offset}`}>{tail.slice(0, lineStart)}</p>);
+      parts.push(<StreamingCodeBlock key={`code-${offset + lineStart}`} language={fenceLanguage(partial[2]!)} text="" />);
+    } else parts.push(<p className="stream-text" key={`text-${offset}`}>{tail}</p>);
+  }
   return <>{parts}</>;
 }
