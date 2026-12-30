@@ -15,6 +15,7 @@ KeyE can be used on an iPhone without uploading the private model. This is a per
 
    Replace the placeholder with the observed lowercase hostname. The launcher verifies the same private model and builds the static UI, then serves it on loopback port 4288. The runtime stays on loopback port 8191. It fails if the model or frontend dependencies are missing.
 4. On the Mac, in another terminal, run `tailscale serve --bg http://127.0.0.1:4288` (follow the official HTTPS setup prompt if required). Use `tailscale serve status` to confirm the exact private URL and that it is tailnet-only. Never enable Funnel, forward router ports, or expose ports 8191/11434.
+   If port 443 already serves another service, preserve it. Use `--private-mobile-https-port 8443` with the launcher and `tailscale serve --bg --https=8443 http://127.0.0.1:4288` instead. Verify the resulting URL includes `:8443`; the preview accepts only that exact HTTPS authority.
 5. On the iPhone, connect Tailscale, open that HTTPS URL in Safari, and send a synthetic test message. Disable Tailscale and confirm the URL cannot be reached; reconnect and test again. In Safari choose Share → Add to Home Screen to open a standalone web app.
 
 ## Boundaries and updates
@@ -23,12 +24,13 @@ KeyE can be used on an iPhone without uploading the private model. This is a per
 - Attachments and vision endpoints remain local-only and are not exposed by the mobile preview. Web search retains existing runtime policy. The app has no service worker and does not claim offline inference.
 - Both devices use the same verified model and source version. Conversation history remains device-local and is not synchronized. To apply code updates, stop the launcher, pull the verified main branch, and restart the private mobile command; it rebuilds the frontend. No auto-update or public deployment is enabled.
 - The Mac's inference load and measured latency remain the same limiting factors. No guaranteed 24/7 uptime is claimed. This does not satisfy the production release gate.
-- Rollback: stop the private preview, disable the exact Serve mapping (`tailscale serve --https=443 off`; consult status first if other services share the port), then start the ordinary loopback launcher. Never reset unrelated tailnet mappings.
+- Rollback: stop the private preview, disable the exact Serve mapping (`tailscale serve --https=443 off` or `tailscale serve --https=8443 off` for the alternate port; consult status first if other services share the port), then start the ordinary loopback launcher. Never reset unrelated tailnet mappings.
 
 ## Verification
 
 ```sh
 python3 apps/web/e2e/test_private_mobile_preview.py
+KEYE_SMOKE_HTTPS_PORT=8443 python3 apps/web/e2e/test_private_mobile_preview.py
 cd apps/web && npm run typecheck && npm run lint && npm test && npm run build
 ```
 

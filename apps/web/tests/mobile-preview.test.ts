@@ -15,6 +15,14 @@ describe('private mobile preview policy', () => {
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/healthz')).toBe(true);
     expect(mobileRequestAllowed(host, host, undefined, 'GET', '/icons/k-180.png')).toBe(true);
   });
+  it('uses the exact alternate HTTPS authority without weakening the default', () => {
+    const alternate = host + ':8443';
+    expect(mobileRequestAllowed(host, alternate, 'https://' + alternate, 'POST', '/v1/chat/stream', '8443')).toBe(true);
+    expect(mobileRequestAllowed(host, alternate, 'https://' + alternate, 'POST', '/v1/chat/stream')).toBe(false);
+    expect(mobileRequestAllowed(host, host, origin, 'POST', '/v1/chat/stream', '8443')).toBe(false);
+    expect(mobileRequestAllowed(host, alternate, origin, 'POST', '/v1/chat/stream', '8443')).toBe(false);
+    expect(mobileRequestAllowed(host, alternate, 'https://' + alternate, 'POST', '/v1/chat/stream', '9999')).toBe(false);
+  });
   it('rejects hostile, missing, and local origins and hosts on chat requests', () => {
     for (const bad of [undefined, 'null', 'http://' + host, 'https://evil.test', origin + '.evil.test']) expect(mobileRequestAllowed(host, host, bad, 'POST', '/v1/chat/stream')).toBe(false);
     expect(mobileRequestAllowed(host, 'localhost:4288', origin, 'POST', '/v1/chat/stream')).toBe(false);

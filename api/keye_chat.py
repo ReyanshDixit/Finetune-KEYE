@@ -49,12 +49,16 @@ def mobile_host(value):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--private-mobile-host", type=mobile_host)
+    parser.add_argument("--private-mobile-https-port", type=int, choices=(443, 8443), default=443)
     args = parser.parse_args()
+    if args.private_mobile_https_port != 443 and not args.private_mobile_host:
+        parser.error("--private-mobile-https-port requires --private-mobile-host")
     configure_public_search()
     runtime = verified_runtime()
     web_root = ROOT / "apps/web"
     if args.private_mobile_host:
         os.environ["KEYE_PRIVATE_MOBILE_HOST"] = args.private_mobile_host
+        os.environ["KEYE_PRIVATE_MOBILE_PORT"] = str(args.private_mobile_https_port)
         subprocess.run(["npm", "run", "build", "--", "--mode", "keye-mobile"], cwd=web_root, check=True)
         command = ["node", "node_modules/vite/bin/vite.js", "preview", "--mode", "keye-mobile", "--port", "4288", "--strictPort"]
     else:
@@ -62,7 +66,8 @@ def main():
     with make_server(port=8191, runtime=runtime) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            url = f"https://{args.private_mobile_host}/ (requires private Serve)" if args.private_mobile_host else "http://127.0.0.1:4288/"
+            port = "" if args.private_mobile_https_port == 443 else f":{args.private_mobile_https_port}"
+            url = f"https://{args.private_mobile_host}{port}/ (requires private Serve)" if args.private_mobile_host else "http://127.0.0.1:4288/"
             print(f"Verified {TAG} ({GGUF}). Experimental. {url}", flush=True)
             subprocess.run(command, cwd=web_root, check=True)
         finally:

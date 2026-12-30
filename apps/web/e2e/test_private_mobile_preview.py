@@ -16,14 +16,16 @@ sys.path.insert(0, str(ROOT))
 from api.server import build_runtime, make_server
 
 HOST = "keye.example-tailnet.ts.net"
-ORIGIN = "https://" + HOST
+PORT = os.environ.get("KEYE_SMOKE_HTTPS_PORT", "443")
+AUTHORITY = HOST if PORT == "443" else HOST + ":" + PORT
+ORIGIN = "https://" + AUTHORITY
 WEB = ROOT / "apps/web"
 
 
 class PrivateMobilePreview(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        env = dict(os.environ, KEYE_PRIVATE_MOBILE_HOST=HOST)
+        env = dict(os.environ, KEYE_PRIVATE_MOBILE_HOST=HOST, KEYE_PRIVATE_MOBILE_PORT=PORT)
         subprocess.run(["npm", "run", "build", "--", "--mode", "keye-mobile"], cwd=WEB, env=env, check=True)
         cls.api = make_server(port=8191, runtime=build_runtime(backend="fake"))
         cls.addClassCleanup(cls.api.server_close)
@@ -53,7 +55,7 @@ class PrivateMobilePreview(unittest.TestCase):
             cls.preview.wait()
 
     @staticmethod
-    def request(method, path, host=HOST, origin=None, payload=None, binary=False):
+    def request(method, path, host=AUTHORITY, origin=None, payload=None, binary=False):
         headers = {"Host": host}
         if origin is not None:
             headers["Origin"] = origin
