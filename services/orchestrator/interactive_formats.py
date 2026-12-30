@@ -45,15 +45,54 @@ _MULTIPLE_ARTIFACTS = re.compile(
     r"(?:(?:a|an|the|me|one|another)\s+){0,3}(?:poll|flow\s*chart|code|program|script)\b", re.I
 )
 
-_OPTION_COUNT = re.compile(r"\b(\d{1,4}|zero|one|six|seven|eight|nine|ten|eleven|twelve)\s+(?:options?|choices?)\b", re.I)
+_COUNT_WORDS = (
+    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+    r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|"
+    r"dozens?|couple|half|googol|lakh|lac|crore"
+)
+_COUNT_ATOM = rf"(?:[+-]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:e[+-]?\d+)?|(?:{_COUNT_WORDS})\b)"
+_COUNT_SEPARATOR = r"(?:\s+(?:and|or|to|through)\s+|\s*[-–—/]\s*|\s+)"
+_OPTION_COUNT = re.compile(
+    rf"(?<!\w)(?:(?P<relation>more than|less than|fewer than|at least|at most|over|under|up to)\s+)?"
+    rf"(?P<count>{_COUNT_ATOM}(?:{_COUNT_SEPARATOR}{_COUNT_ATOM})*)"
+    r"\s+(?:(?:different|distinct|unique|possible|answer|response|learning|multiple-choice)\s+){0,2}"
+    r"(?:options?|choices?)\b", re.I
+)
+_SUPPORTED_COUNTS = {"two", "three", "four", "five", "2", "3", "4", "5"}
 
 
 def _poll_size_supported(prompt):
     for match in _OPTION_COUNT.finditer(prompt):
-        value = match.group(1)
-        if not value.isdecimal() or not 2 <= int(value) <= 5:
+        value = match.group("count").casefold()
+        if match.group("relation") or value not in _SUPPORTED_COUNTS:
             return False
     return True
+
+
+_POLL_ANSWER_REQUEST = re.compile(
+    r"\b(?:show|reveal|give|provide|include|explain|identify|state|display|mark|indicate|"
+    r"highlight|tell(?:\s+me)?)\s+(?:(?:me|us|the|a|an|which|what)\s+){0,4}"
+    r"(?:(?:correct|right|best)\s+(?:answers?|options?|choices?)|answer key)\b|"
+    r"\b(?:with|plus)\s+(?:(?:the|an?)\s+)?(?:answer key|"
+    r"(?:explanation|rationale)\s+(?:of|for)\s+(?:the\s+)?(?:correct|right)\s+"
+    r"(?:answers?|choices?|options?))\b",
+    re.I,
+)
+_NEGATIVE_REQUEST = re.compile(r"\b(?:do not|don['’]t|never|not|without)\s+$", re.I)
+_SELECTION_CONDITION = re.compile(
+    r"\b(?:after|once|when)\s+(?:(?:i|we|the user)\s+(?:have\s+)?(?:choose|chose|select|selected|answer|answered)|"
+    r"(?:my|the)\s+(?:selection|answer))\b", re.I
+)
+
+
+def _poll_answer_requested(prompt):
+    for match in _POLL_ANSWER_REQUEST.finditer(prompt):
+        preceding = prompt[max(0, match.start() - 120):match.start()]
+        following = prompt[match.end():match.end() + 120]
+        if not _NEGATIVE_REQUEST.search(preceding) and not _SELECTION_CONDITION.search(preceding + following):
+            return True
+    return False
 
 
 POLL_GUIDANCE = (
@@ -86,7 +125,7 @@ def response_format_guidance(prompt):
     ):
         match = pattern.match(prompt)
         if match and not _SOFTWARE_SUFFIX.match(prompt[match.end():]):
-            if guidance == POLL_GUIDANCE and not _poll_size_supported(prompt):
+            if guidance == POLL_GUIDANCE and (not _poll_size_supported(prompt) or _poll_answer_requested(prompt)):
                 return None
             return guidance
     return None

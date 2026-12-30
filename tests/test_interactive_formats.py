@@ -70,6 +70,36 @@ class InteractiveFormatsTests(unittest.TestCase):
             with self.subTest(text=str(text)[:120]):
                 self.assertIsNone(response_format_guidance(text))
 
+    def test_poll_explicit_counts_are_conservative(self):
+        for count in ("thirteen", "nineteen", "twenty-one", "twenty three", "one hundred and five",
+                      "10000", "123456789123456789", "5,000", "2.5", ".5", "1e5", "+6", "-2", "zero",
+                      "half a dozen", "a dozen", "two dozen", "two hundred", "one lakh", "six",
+                      "two to six", "2–6", "three or six", "more than five", "at least six"):
+            with self.subTest(count=count):
+                self.assertIsNone(response_format_guidance(f"Create a poll with {count} options."))
+        for count in ("two", "three", "four", "five", "2", "3", "4", "5"):
+            with self.subTest(count=count):
+                self.assertEqual(response_format_guidance(f"Create a poll with exactly {count} options."), POLL_GUIDANCE)
+        for text in ("Create a poll with thirteen learning options.", "Create a poll with 10000 unique choices."):
+            with self.subTest(text=text):
+                self.assertIsNone(response_format_guidance(text))
+        self.assertEqual(response_format_guidance("Create a poll about learning options."), POLL_GUIDANCE)
+
+    def test_poll_explicit_answer_reveal_never_conflicts_with_hint(self):
+        for instruction in (
+            "explain the correct answer beneath it", "include an answer key",
+            "reveal the right option below", "provide the correct choice",
+            "ask with an explanation of the correct answer",
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertIsNone(response_format_guidance(f"Create a poll and {instruction}."))
+        for instruction in (
+            "Do not reveal the correct answer.", "Never include the answer key.",
+            "After I select, explain the correct answer.", "Explain the correct answer after I choose.",
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertEqual(response_format_guidance(f"Offer an interactive poll. {instruction}"), POLL_GUIDANCE)
+
     def test_pinned_prompt_and_raw_query_unchanged_context_accounts_for_hint(self):
         model = runtime()
         for prompt, hint in ((POLL, POLL_GUIDANCE), (FLOW, FLOW_GUIDANCE)):
