@@ -53,9 +53,11 @@ _COUNT_WORDS = (
 )
 _COUNT_ATOM = rf"(?:[+-]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:e[+-]?\d+)?|(?:{_COUNT_WORDS})\b)"
 _COUNT_SEPARATOR = r"(?:\s+(?:and|or|to|through)\s+|\s*[-–—/]\s*|\s+)"
-_OPTION_COUNT = re.compile(
+_COUNT_RUN = re.compile(
     rf"(?<!\w)(?:(?P<relation>more than|less than|fewer than|at least|at most|over|under|up to)\s+)?"
-    rf"(?P<count>{_COUNT_ATOM}(?:{_COUNT_SEPARATOR}{_COUNT_ATOM})*)"
+    rf"(?P<count>{_COUNT_ATOM}(?:{_COUNT_SEPARATOR}{_COUNT_ATOM})*)", re.I
+)
+_COUNT_TARGET = re.compile(
     r"\s+(?:(?:different|distinct|unique|possible|answer|response|learning|multiple-choice)\s+){0,2}"
     r"(?:options?|choices?)\b", re.I
 )
@@ -63,7 +65,9 @@ _SUPPORTED_COUNTS = {"two", "three", "four", "five", "2", "3", "4", "5"}
 
 
 def _poll_size_supported(prompt):
-    for match in _OPTION_COUNT.finditer(prompt):
+    for match in _COUNT_RUN.finditer(prompt):
+        if not _COUNT_TARGET.match(prompt, match.end()):
+            continue
         value = match.group("count").casefold()
         if match.group("relation") or value not in _SUPPORTED_COUNTS:
             return False
