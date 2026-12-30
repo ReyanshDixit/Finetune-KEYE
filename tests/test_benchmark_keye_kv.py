@@ -72,25 +72,43 @@ class CacheDiagnosticTests(unittest.TestCase):
                 kv.stage_models(store, store / "uncreated")
 
     def test_stage_verified_fixture_without_mutating_source(self):
+        for layouts in ((kv.MANIFEST,), (kv.MANIFEST_V2,), (kv.MANIFEST, kv.MANIFEST_V2)):
+            with self.subTest(layouts=layouts), tempfile.TemporaryDirectory() as root:
+                source, target = Path(root) / "source", Path(root) / "target"
+                (source / "blobs").mkdir(parents=True)
+                target.mkdir()
+                artifact = b"synthetic artifact"
+                pin = hashlib.sha256(artifact).hexdigest()
+                blob = source / "blobs" / ("sha256-" + pin)
+                blob.write_bytes(artifact)
+                descriptor = {"digest": "sha256:" + pin}
+                raw = json.dumps({"config": descriptor, "layers": [descriptor]}).encode()
+                for layout in layouts:
+                    (source / layout).parent.mkdir(parents=True)
+                    (source / layout).write_bytes(raw)
+                with patch.object(kv, "PIN", pin), patch.object(kv.cpu, "DIGEST", hashlib.sha256(raw).hexdigest()):
+                    kv.stage_models(source, target)
+                self.assertFalse((target / "blobs" / blob.name).is_symlink())
+                self.assertNotEqual((target / "blobs" / blob.name).stat().st_ino, blob.stat().st_ino)
+                for layout in layouts:
+                    self.assertEqual((target / layout).read_bytes(), raw)
+                (target / "blobs" / blob.name).unlink()
+                self.assertEqual(blob.read_bytes(), artifact)
+
+    def test_stage_rejects_conflicting_manifest_layouts(self):
         with tempfile.TemporaryDirectory() as root:
-            source, target = Path(root) / "source", Path(root) / "target"
-            (source / "blobs").mkdir(parents=True)
-            target.mkdir()
-            artifact = b"synthetic artifact"
-            pin = hashlib.sha256(artifact).hexdigest()
-            blob = source / "blobs" / ("sha256-" + pin)
-            blob.write_bytes(artifact)
-            descriptor = {"digest": "sha256:" + pin}
-            raw = json.dumps({"config": descriptor, "layers": [descriptor]}).encode()
-            (source / kv.MANIFEST).parent.mkdir(parents=True)
-            (source / kv.MANIFEST).write_bytes(raw)
-            with patch.object(kv, "PIN", pin), patch.object(kv.cpu, "DIGEST", hashlib.sha256(raw).hexdigest()):
-                kv.stage_models(source, target)
-            self.assertFalse((target / "blobs" / blob.name).is_symlink())
-            self.assertNotEqual((target / "blobs" / blob.name).stat().st_ino, blob.stat().st_ino)
-            self.assertEqual((target / kv.MANIFEST).read_bytes(), raw)
-            (target / "blobs" / blob.name).unlink()
-            self.assertEqual(blob.read_bytes(), artifact)
+            source = Path(root)
+            raw = b"{}"
+            for layout, content in ((kv.MANIFEST, raw), (kv.MANIFEST_V2, b"bad")):
+                (source / layout).parent.mkdir(parents=True)
+                (source / layout).write_bytes(content)
+            with patch.object(kv.cpu, "DIGEST", hashlib.sha256(raw).hexdigest()), self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+                kv.stage_models(source, source / "target")
+
+    def test_stage_missing_manifest_reports_exact_blocker(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError, "manifest missing"):
+                kv.stage_models(Path(root), Path(root) / "target")
 
     def test_stream_quality_and_metrics_use_actual_fixture_answer(self):
         for answer, expected in (("BLUE-731", True), ("No", False)):
