@@ -1,0 +1,12 @@
+# Intel Mac 4K thread comparison
+
+Measured 2026-12-30, same pinned local Keye model, Ollama 0.40.26, f16 KV (576 MiB), 4K context, one isolated server at a time, max 64 generated tokens, zero temperature, seed 42. The actual Mac has six physical cores and twelve logical CPUs. The comparison changes only the requested CPU thread count in the reviewed KV harness. Four trials used counterbalanced order 4 → 6 → 6 → 4. Each trial included a cold short answer, a resident inventory lookup and a 64-token synthetic label list. All 12 requests completed with exact expected output; per-case response hashes match across all four trials. Swap stayed zero and all processes were reaped. No private prompts, paid compute or runtime changes.
+
+| Threads | Samples | Total latency | Median decode tokens/s | Exact output |
+|---|---:|---:|---:|---:|
+| 4 | 6 | 144.807 s | 5.326 | 6/6 |
+| 6 | 6 | 127.327 s | 5.976 | 6/6 |
+
+Measured total latency is 12.071% lower for six threads than four on this fixed workload; median decode rate is 12.20% higher. The exact local Ollama log for the existing serving configuration already reports `n_threads = 6 (n_threads_batch = 6) / 12` and `llama threadpool init, n_threads = 6`. Thus this is not a speedup over the existing live auto profile. Retain the six-thread automatic configuration, 4K High, and f16 cache; do not disable effort controls by enabling the separate CPU profile solely to force the already-used thread count. OS scheduling, warm file cache, background processes and the small sample still limit the conclusions.
+
+The [raw 12-request diagnostic](cpu-thread-intel-mac-4k.json) is not release-gate evidence; the 100-case gate remains unchanged. Reproduction: in the isolated diagnostic's `run` logic, keep `CACHE_TYPES` at f16 and call `trial` four times with `OPTIONS["num_thread"]` set to 4, 6, 6, 4, using the same pre-stage memory baseline, original system prompt, and one verified staged store. Replace `resident_repeat` with the synthetic prompt `Return exactly these 16 comma-separated fictional shelf labels with no explanation: A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16.` expecting `A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16`. Retain the same deadline and process cleanup, and require the actual allocation log, synthetic exact-match checks and zero unexplained changes. The run exited 0 in 294.57 seconds. No model settings or weights were changed.

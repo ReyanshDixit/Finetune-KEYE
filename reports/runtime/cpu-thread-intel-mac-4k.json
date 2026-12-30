@@ -1,0 +1,490 @@
+{
+  "classification": "LOCAL_THREAD_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+  "status": "complete",
+  "model": "keye-v1-tuned:latest",
+  "model_digest": "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244",
+  "artifact_sha256": "c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d",
+  "cache_type": "f16",
+  "points": [
+    {
+      "requested_cache": "f16",
+      "threads": 4,
+      "options": {
+        "temperature": 0,
+        "seed": 42,
+        "num_ctx": 4096,
+        "num_predict": 64,
+        "num_gpu": 0,
+        "num_thread": 4
+      },
+      "rows": [
+        {
+          "ttft_ms": 20387.021667999987,
+          "output_tokens": 6,
+          "prompt_tokens": 256,
+          "answer_sha256": "07b4721f5c7c3613802f4b27c7c9e19778fd221ec11951bfe94e3aaf1f984a11",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 21301888429,
+          "load_ns": 9408190838,
+          "prefill_ns": 10919996000,
+          "eval_ns": 944501000,
+          "prefill_tokens_per_second": 23.443232030487923,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 6.352560770184468,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "cold_short",
+          "prompt_sha256": "de4da7dafecbda8287896428de9c476fcab5fb33d02c177fe78f362e25017392",
+          "resident_at_start": false,
+          "total_ms": 21322.263564999957,
+          "memory_before": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 38277.71901200003,
+          "output_tokens": 7,
+          "prompt_tokens": 1119,
+          "answer_sha256": "cd04e9441a2e84b2b47c570fe97b1e680ce7056ce2399a8717096dcd40d97e67",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 39635704155,
+          "load_ns": 2618087,
+          "prefill_ns": 38246721000,
+          "eval_ns": 1378044000,
+          "prefill_tokens_per_second": 29.25741006660414,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.079663639187138,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "resident_inventory",
+          "prompt_sha256": "ef473b52aaed1285676c320dbe7088e8c9285800c54a757d82bf38654c42f842",
+          "resident_at_start": true,
+          "total_ms": 39654.489569999896,
+          "memory_before": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 69,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 4203.555753000046,
+          "output_tokens": 64,
+          "prompt_tokens": 318,
+          "answer_sha256": "2584865ace110ed200132e89797a4ecc908475db2ab49bbe3660227aa4902c3f",
+          "answer_chars": 78,
+          "finish": "stop",
+          "provider_total_ns": 16491534244,
+          "load_ns": 1986331,
+          "prefill_ns": 4028539000,
+          "eval_ns": 12307287000,
+          "prefill_tokens_per_second": 78.93680562605947,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.200171248139415,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "decode_fixture",
+          "prompt_sha256": "48fbcd8c4d8d24f49bd07ba50c8654b52efd4f485c35c3bd4874617c60f2fe80",
+          "resident_at_start": true,
+          "total_ms": 16511.134373000004,
+          "memory_before": {
+            "host_free_percent": 69,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 69,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        }
+      ],
+      "version": "0.40.26",
+      "cache": {
+        "observed_type_k": "f16",
+        "observed_type_v": "f16",
+        "kv_mib": 576.0,
+        "key_mib": 288.0,
+        "value_mib": 288.0,
+        "allocation_log": "llama_kv_cache: size =  576.00 MiB (  4096 cells,  36 layers,  1/1 seqs), K (f16):  288.00 MiB, V (f16):  288.00 MiB"
+      },
+      "post_teardown_memory": {
+        "host_free_percent": 69,
+        "host_swap_used_mib": 0.0
+      }
+    },
+    {
+      "requested_cache": "f16",
+      "threads": 6,
+      "options": {
+        "temperature": 0,
+        "seed": 42,
+        "num_ctx": 4096,
+        "num_predict": 64,
+        "num_gpu": 0,
+        "num_thread": 6
+      },
+      "rows": [
+        {
+          "ttft_ms": 16096.392669999886,
+          "output_tokens": 6,
+          "prompt_tokens": 256,
+          "answer_sha256": "07b4721f5c7c3613802f4b27c7c9e19778fd221ec11951bfe94e3aaf1f984a11",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 16959809863,
+          "load_ns": 6369033574,
+          "prefill_ns": 9692161000,
+          "eval_ns": 884705000,
+          "prefill_tokens_per_second": 26.413098172842982,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 6.781921657501653,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "cold_short",
+          "prompt_sha256": "de4da7dafecbda8287896428de9c476fcab5fb33d02c177fe78f362e25017392",
+          "resident_at_start": false,
+          "total_ms": 16976.652728999852,
+          "memory_before": {
+            "host_free_percent": 69,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 30762.3586279999,
+          "output_tokens": 7,
+          "prompt_tokens": 1119,
+          "answer_sha256": "cd04e9441a2e84b2b47c570fe97b1e680ce7056ce2399a8717096dcd40d97e67",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 32063503201,
+          "load_ns": 3014114,
+          "prefill_ns": 30733332000,
+          "eval_ns": 1318827000,
+          "prefill_tokens_per_second": 36.409979887634705,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.307746959987929,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "resident_inventory",
+          "prompt_sha256": "ef473b52aaed1285676c320dbe7088e8c9285800c54a757d82bf38654c42f842",
+          "resident_at_start": true,
+          "total_ms": 32081.404941999834,
+          "memory_before": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 3338.655337999853,
+          "output_tokens": 64,
+          "prompt_tokens": 318,
+          "answer_sha256": "2584865ace110ed200132e89797a4ecc908475db2ab49bbe3660227aa4902c3f",
+          "answer_chars": 78,
+          "finish": "stop",
+          "provider_total_ns": 14800391402,
+          "load_ns": 2044969,
+          "prefill_ns": 3171998000,
+          "eval_ns": 11479881000,
+          "prefill_tokens_per_second": 100.2522700203468,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.574970681316296,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "decode_fixture",
+          "prompt_sha256": "48fbcd8c4d8d24f49bd07ba50c8654b52efd4f485c35c3bd4874617c60f2fe80",
+          "resident_at_start": true,
+          "total_ms": 14818.734960999791,
+          "memory_before": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        }
+      ],
+      "version": "0.40.26",
+      "cache": {
+        "observed_type_k": "f16",
+        "observed_type_v": "f16",
+        "kv_mib": 576.0,
+        "key_mib": 288.0,
+        "value_mib": 288.0,
+        "allocation_log": "llama_kv_cache: size =  576.00 MiB (  4096 cells,  36 layers,  1/1 seqs), K (f16):  288.00 MiB, V (f16):  288.00 MiB"
+      },
+      "post_teardown_memory": {
+        "host_free_percent": 68,
+        "host_swap_used_mib": 0.0
+      }
+    },
+    {
+      "requested_cache": "f16",
+      "threads": 6,
+      "options": {
+        "temperature": 0,
+        "seed": 42,
+        "num_ctx": 4096,
+        "num_predict": 64,
+        "num_gpu": 0,
+        "num_thread": 6
+      },
+      "rows": [
+        {
+          "ttft_ms": 14872.509176999984,
+          "output_tokens": 6,
+          "prompt_tokens": 256,
+          "answer_sha256": "07b4721f5c7c3613802f4b27c7c9e19778fd221ec11951bfe94e3aaf1f984a11",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 15734092060,
+          "load_ns": 5886038614,
+          "prefill_ns": 8950127000,
+          "eval_ns": 887710000,
+          "prefill_tokens_per_second": 28.602946081100303,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 6.7589640761059355,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "cold_short",
+          "prompt_sha256": "de4da7dafecbda8287896428de9c476fcab5fb33d02c177fe78f362e25017392",
+          "resident_at_start": false,
+          "total_ms": 15754.37070299995,
+          "memory_before": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 32042.16513899996,
+          "output_tokens": 7,
+          "prompt_tokens": 1119,
+          "answer_sha256": "cd04e9441a2e84b2b47c570fe97b1e680ce7056ce2399a8717096dcd40d97e67",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 33178111420,
+          "load_ns": 3180273,
+          "prefill_ns": 32010128000,
+          "eval_ns": 1153078000,
+          "prefill_tokens_per_second": 34.95768589241505,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 6.070708139432025,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "resident_inventory",
+          "prompt_sha256": "ef473b52aaed1285676c320dbe7088e8c9285800c54a757d82bf38654c42f842",
+          "resident_at_start": true,
+          "total_ms": 33195.370680999986,
+          "memory_before": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 3617.4959389998094,
+          "output_tokens": 64,
+          "prompt_tokens": 318,
+          "answer_sha256": "2584865ace110ed200132e89797a4ecc908475db2ab49bbe3660227aa4902c3f",
+          "answer_chars": 78,
+          "finish": "stop",
+          "provider_total_ns": 14375441717,
+          "load_ns": 2387329,
+          "prefill_ns": 3346135000,
+          "eval_ns": 10882978000,
+          "prefill_tokens_per_second": 95.03501801331984,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.880743303900826,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "decode_fixture",
+          "prompt_sha256": "48fbcd8c4d8d24f49bd07ba50c8654b52efd4f485c35c3bd4874617c60f2fe80",
+          "resident_at_start": true,
+          "total_ms": 14500.922614999809,
+          "memory_before": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        }
+      ],
+      "version": "0.40.26",
+      "cache": {
+        "observed_type_k": "f16",
+        "observed_type_v": "f16",
+        "kv_mib": 576.0,
+        "key_mib": 288.0,
+        "value_mib": 288.0,
+        "allocation_log": "llama_kv_cache: size =  576.00 MiB (  4096 cells,  36 layers,  1/1 seqs), K (f16):  288.00 MiB, V (f16):  288.00 MiB"
+      },
+      "post_teardown_memory": {
+        "host_free_percent": 68,
+        "host_swap_used_mib": 0.0
+      }
+    },
+    {
+      "requested_cache": "f16",
+      "threads": 4,
+      "options": {
+        "temperature": 0,
+        "seed": 42,
+        "num_ctx": 4096,
+        "num_predict": 64,
+        "num_gpu": 0,
+        "num_thread": 4
+      },
+      "rows": [
+        {
+          "ttft_ms": 15305.837524000253,
+          "output_tokens": 6,
+          "prompt_tokens": 256,
+          "answer_sha256": "07b4721f5c7c3613802f4b27c7c9e19778fd221ec11951bfe94e3aaf1f984a11",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 16193250201,
+          "load_ns": 6117329182,
+          "prefill_ns": 9146164000,
+          "eval_ns": 916834000,
+          "prefill_tokens_per_second": 27.989876411575388,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 6.544259920552684,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "cold_short",
+          "prompt_sha256": "de4da7dafecbda8287896428de9c476fcab5fb33d02c177fe78f362e25017392",
+          "resident_at_start": false,
+          "total_ms": 16217.371770000227,
+          "memory_before": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 33807.717936999776,
+          "output_tokens": 7,
+          "prompt_tokens": 1119,
+          "answer_sha256": "cd04e9441a2e84b2b47c570fe97b1e680ce7056ce2399a8717096dcd40d97e67",
+          "answer_chars": 8,
+          "finish": "stop",
+          "provider_total_ns": 35071577143,
+          "load_ns": 6524055,
+          "prefill_ns": 33771557999,
+          "eval_ns": 1283942000,
+          "prefill_tokens_per_second": 33.13439078034642,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.451959667960079,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "resident_inventory",
+          "prompt_sha256": "ef473b52aaed1285676c320dbe7088e8c9285800c54a757d82bf38654c42f842",
+          "resident_at_start": true,
+          "total_ms": 35091.51361799968,
+          "memory_before": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        },
+        {
+          "ttft_ms": 3408.696454999699,
+          "output_tokens": 64,
+          "prompt_tokens": 318,
+          "answer_sha256": "2584865ace110ed200132e89797a4ecc908475db2ab49bbe3660227aa4902c3f",
+          "answer_chars": 78,
+          "finish": "stop",
+          "provider_total_ns": 15991646565,
+          "load_ns": 1946397,
+          "prefill_ns": 3255557000,
+          "eval_ns": 12601519000,
+          "prefill_tokens_per_second": 97.67913754850552,
+          "prefill_rate_status": "reported prompt tokens per second; prefix reuse not observable",
+          "decode_tokens_per_second": 5.078752807498842,
+          "prefix_reuse_tokens": null,
+          "prefix_reuse_status": "not_observable_from_provider_metrics",
+          "case_id": "decode_fixture",
+          "prompt_sha256": "48fbcd8c4d8d24f49bd07ba50c8654b52efd4f485c35c3bd4874617c60f2fe80",
+          "resident_at_start": true,
+          "total_ms": 16010.534732999986,
+          "memory_before": {
+            "host_free_percent": 67,
+            "host_swap_used_mib": 0.0
+          },
+          "memory_after": {
+            "host_free_percent": 68,
+            "host_swap_used_mib": 0.0
+          },
+          "quality_pass": true
+        }
+      ],
+      "version": "0.40.26",
+      "cache": {
+        "observed_type_k": "f16",
+        "observed_type_v": "f16",
+        "kv_mib": 576.0,
+        "key_mib": 288.0,
+        "value_mib": 288.0,
+        "allocation_log": "llama_kv_cache: size =  576.00 MiB (  4096 cells,  36 layers,  1/1 seqs), K (f16):  288.00 MiB, V (f16):  288.00 MiB"
+      },
+      "post_teardown_memory": {
+        "host_free_percent": 68,
+        "host_swap_used_mib": 0.0
+      }
+    }
+  ],
+  "order": [
+    4,
+    6,
+    6,
+    4
+  ],
+  "host_baseline": {
+    "host_free_percent": 72,
+    "host_swap_used_mib": 0.0
+  },
+  "system_sha256": "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63",
+  "elapsed_seconds": 294.56802582600017
+}
