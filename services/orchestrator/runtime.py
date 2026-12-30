@@ -14,7 +14,8 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
-from .interactive_formats import response_format_guidance
+from .interactive_formats import response_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE
+from .interactive_json import interactive_json_kind, normalize_interactive_json
 from .compact_retrieval import select_sources
 from .backend import resolve_backend
 from .fake_model import FakeModel, TransientModelError
@@ -280,6 +281,7 @@ class Runtime:
         self.last_sources = sources
         self.last_search_status = search_status
         user_prompt = prompt
+        format_hint = None
         if self.model_one_mode:
             messages, history_flagged = sanitize_history_messages(messages)
             wrapped_history = []
@@ -305,6 +307,8 @@ class Runtime:
                        + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
+            "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
+                                   "flow" if format_hint == FLOW_GUIDANCE else None),
             "system_prompt": system_prompt,
             "messages": messages,
             "summary": request.get("summary") or "",
@@ -723,6 +727,8 @@ class Runtime:
             text = self._finalize_model_one_text(req["prefix"] + text, req)
             if json_object_requested(req):
                 text = unwrap_json_object(text)
+            elif generated.get("finish_reason") == "stop":
+                text = normalize_interactive_json(text, interactive_json_kind(req))
             usage["completion_tokens"] = count_tokens(text)
         self.ledger.record(
             usage,
@@ -957,10 +963,12 @@ class Runtime:
             buffered_local = local_guard and cited_history({**req, "messages": messages})
             citation_tail = LocalCitationTail(local_guard and not buffered_local)
             buffered_json = local_guard and json_object_requested(req)
-            buffered_stream = verified_stream or buffered_local or buffered_json
+            interactive_kind = interactive_json_kind(req) if local_guard and not buffered_json else None
+            buffered_stream = verified_stream or buffered_local or buffered_json or bool(interactive_kind)
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
             finish_reason = "stop"
+            model_terminal = False
             if req["prefix"]:
                 pieces.append(req["prefix"])
                 if not buffered_stream:
@@ -981,6 +989,7 @@ class Runtime:
                                 if not buffered_stream:
                                     yield delta_event(message_id, delta)
                         elif event.get("kind") == "done":
+                            model_terminal = True
                             finish_reason = event.get("finish_reason", "stop")
                             prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                             completion_tokens = event.get("completion_tokens") or 0
@@ -992,11 +1001,15 @@ class Runtime:
                 self.breaker.record_success()
             except Exception:
                 self.breaker.record_failure()
+                if interactive_kind and not buffered_local:
+                    partial = "".join(pieces) + citation_tail.take_tail()
+                    if partial and not unsupported_retrieval_claim(partial, req):
+                        yield delta_event(message_id, partial)
                 raise
             tail = citation_tail.take_tail()
             text = "".join(pieces) + tail
             if local_guard and unsupported_retrieval_claim(text, req):
-                if buffered_local or buffered_json or not pieces:
+                if buffered_local or buffered_json or interactive_kind or not pieces:
                     yield from iter_contract_sse(message_id, CITATION_UNVERIFIED, {
                         "prompt_tokens": prompt_tokens, "completion_tokens": count_tokens(CITATION_UNVERIFIED),
                         "cached_tokens": 0, "retrieval_tokens": context.retrieval_tokens,
@@ -1009,9 +1022,12 @@ class Runtime:
                 pieces.append(tail)
                 if not buffered_stream:
                     yield delta_event(message_id, tail)
-            if buffered_local or buffered_json:
+            if buffered_local or buffered_json or interactive_kind:
                 if buffered_json and finish_reason == "stop":
                     text = unwrap_json_object(text)
+                    pieces = [text]
+                elif interactive_kind and model_terminal and finish_reason == "stop":
+                    text = normalize_interactive_json(text, interactive_kind)
                     pieces = [text]
                 for piece in pieces:
                     yield delta_event(message_id, piece)

@@ -15,7 +15,8 @@ from orchestrator.injection_guard import REFUSAL, delimit_user_content
 from orchestrator.interactive_formats import (
     FLOW_GUIDANCE, POLL_GUIDANCE, response_format_guidance,
 )
-from orchestrator.ollama_backend import OllamaBackend, _VISUAL_TAG, _VISUAL_DIGEST
+from orchestrator.ollama_backend import OllamaBackend, ModelUnavailableError, _VISUAL_TAG, _VISUAL_DIGEST
+from orchestrator.interactive_json import normalize_interactive_json, interactive_json_kind
 from orchestrator.runtime import Runtime
 
 POLL = "Offer an interactive poll asking which learning topic to cover next, with exactly three options: RAG, Fine-tuning, Deployment. Wait for my selection."
@@ -61,6 +62,7 @@ class InteractiveFormatsTests(unittest.TestCase):
             "Create a poll with exactly 12 options.", "Create a poll with six options.",
             "Draw a flowchart using Mermaid.", "Draw a flowchart in ASCII.",
             "Render a flowchart as SVG.", "Create a poll and return JSON only.",
+            "Create a poll; JSON only.", "Create a poll and provide valid JSON.",
             "Create a poll in React.", "Create a poll. Do not make it interactive.",
             "Create a poll and draw a flowchart.", "Do not create a poll.",
             "Offer a poll. Use keye-choice explicitly.", "Draw a flowchart. Use keye-flow explicitly.",
@@ -180,6 +182,89 @@ class InteractiveFormatsTests(unittest.TestCase):
                         self.assertEqual(body["messages"][0]["content"], PINNED_PROMPT)
                         self.assertTrue(body["messages"][-1]["content"].endswith(hint))
                         self.assertEqual(body["options"]["num_predict"], 384)
+
+
+    def test_normalize_only_closed_exact_plain_json(self):
+        choice_json = POLL_RESPONSE.replace("keye-choice", "json")
+        flow_json = FLOW_RESPONSE.replace("keye-flow", "json")
+        self.assertEqual(normalize_interactive_json(choice_json, "choice"), POLL_RESPONSE)
+        self.assertEqual(normalize_interactive_json(flow_json, "flow"), FLOW_RESPONSE)
+        self.assertIn("decision node", FLOW_GUIDANCE)
+        self.assertIn("never chain mutually exclusive outcomes", FLOW_GUIDANCE)
+        for answer, kind in (
+            (choice_json, "flow"), (flow_json, "choice"), (choice_json, None),
+            (choice_json[:-3], "choice"), ("Here is your poll:\n" + choice_json, "choice"),
+            (choice_json + "\nPick one.", "choice"), (choice_json + "\n" + choice_json, "choice"),
+            (choice_json.replace('"RAG"', '"https://example.org"'), "choice"),
+            (choice_json.replace('"RAG"', '"[Unsafe]"'), "choice"),
+            (choice_json.replace('"RAG"', '"Fine-tuning"'), "choice"),
+            (choice_json.replace('"question":', '"extra":0,"question":'), "choice"),
+            (choice_json.replace('"question":', '"question":"duplicate","question":'), "choice"),
+            (choice_json.replace('"RAG"', 'NaN'), "choice"),
+            (flow_json.replace('"to":"b"', '"to":"missing"'), "flow"),
+            (flow_json.replace('"to":"b"', '"to":"a"'), "flow"),
+            (flow_json.replace('"label":"Invalid"', '"label":"<script>"'), "flow"),
+            (flow_json.replace('"label":"Validate"', '"label":"Validate","url":"x"'), "flow"),
+        ):
+            with self.subTest(answer=answer[:80], kind=kind):
+                self.assertEqual(normalize_interactive_json(answer, kind), answer)
+        self.assertIsNone(interactive_json_kind({"interactive_format":"choice","snippets":[{}]}))
+        self.assertIsNone(interactive_json_kind({"interactive_format":"choice","plan":{"search":True}}))
+
+    def test_live_shape_normalization_consistent_across_sse_complete_cache(self):
+        for prompt, answer in ((POLL, POLL_RESPONSE), (FLOW, FLOW_RESPONSE)):
+            raw = answer.replace("keye-choice", "json").replace("keye-flow", "json")
+            for first_streamed in (False, True):
+                with self.subTest(prompt=prompt, streamed=first_streamed):
+                    model = runtime()
+                    provider = model.primary_model
+                    body = {"prompt": prompt, "retrieval": False}
+                    split = len(raw) // 2
+                    first = {"model": _VISUAL_TAG, "done": False,
+                             "message": {"role": "assistant", "content": raw[:split]}}
+                    with patch.object(provider, "_request_json", return_value=INVENTORY), \
+                         patch.object(provider, "_stream_chat", return_value=iter([first, frame(raw[split:])])) as send:
+                        if first_streamed:
+                            stream = list(model.stream_sse(body, "req", "msg"))
+                            self.assertEqual(self._deltas(stream), answer)
+                            self.assertEqual(model.complete(body).text, answer)
+                        else:
+                            self.assertEqual(model.complete(body).text, answer)
+                            self.assertEqual(self._deltas(list(model.stream_sse(body, "req", "msg"))), answer)
+                        send.assert_called_once()
+
+    def test_no_upgrade_for_other_requests_partial_reason_or_stream_error(self):
+        raw = POLL_RESPONSE.replace("keye-choice", "json")
+        for prompt, reason in (("Create a poll in JSON format.", "stop"),
+                               ("Explain JSON serialization.", "stop"),
+                               (POLL, "length")):
+            for streamed in (False, True):
+                with self.subTest(prompt=prompt, reason=reason, streamed=streamed):
+                    model = runtime()
+                    provider = model.primary_model
+                    body = {"prompt": prompt, "retrieval": False}
+                    with patch.object(provider, "_request_json", return_value=INVENTORY), \
+                         patch.object(provider, "_stream_chat", return_value=iter([{**frame(raw), "done_reason": reason}])):
+                        if streamed:
+                            self.assertEqual(self._deltas(list(model.stream_sse(body, "req", "msg"))), raw)
+                        else:
+                            self.assertEqual(model.complete(body).text, raw)
+        model = runtime()
+        def failing_stream():
+            yield {"kind": "delta", "text": raw[:-3]}
+            raise ModelUnavailableError("synthetic connection interruption")
+        with patch.object(model.primary_model, "stream", return_value=failing_stream()):
+            frames = list(model.stream_sse({"prompt": POLL, "retrieval": False}, "req", "msg"))
+            self.assertEqual(self._deltas(frames), raw[:-3])
+            self.assertTrue(frames[-1].startswith("event: error"))
+        model = runtime()
+        with patch.object(model.primary_model, "stream", return_value=iter([{"kind": "delta", "text": raw}])):
+            frames = list(model.stream_sse({"prompt": POLL, "retrieval": False}, "req", "msg"))
+            self.assertEqual(self._deltas(frames), raw)
+
+    def _deltas(self, frames):
+        return "".join(json.loads(f.split("data: ", 1)[1])["delta"] for f in frames
+                       if f.startswith("event: message.delta"))
 
 
 if __name__ == "__main__":
