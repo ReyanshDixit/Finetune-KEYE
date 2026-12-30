@@ -55,10 +55,10 @@ def reference_host_allowed(host):
         pass
     else:
         return False
-    if host.casefold().endswith((".local", ".internal", ".localhost", ".lan", ".home")):
+    if host.casefold().endswith((".local", ".internal", ".localhost", ".lan", ".home", ".home.arpa", ".localdomain", ".corp", ".intranet")):
         return False
     return all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
-               for label in host.split(".")) and not all(label.isdigit() for label in host.split("."))
+               for label in host.split(".")) and not re.fullmatch(r"(?:[0-9]+|0x[0-9a-f]+)", host.rsplit(".", 1)[1], re.I)
 
 
 def bounded_answer(task, history):

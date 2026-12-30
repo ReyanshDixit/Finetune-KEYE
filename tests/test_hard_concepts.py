@@ -44,7 +44,7 @@ class HardConceptsTests(unittest.TestCase):
         self.assertIn("not fetched or independently verified",reply)
         self.assertEqual(resolve_turn(p.replace("https://fixture.example/registry","javascript:malicious"),[],True)[0],"primary")
         self.assertEqual(resolve_turn(p,[],True,allow_bounded=False)[0],"primary")
-        for url in ("https://127.0.0.1/registry","https://office.internal/registry","https://bad..example/registry"):
+        for url in ("https://127.0.0.1/registry","https://office.internal/registry","https://bad..example/registry","https://0x7f.0.0.1/registry","https://0x7f.0x1/registry","https://example.123/registry","https://router.home.arpa/registry","https://router.localdomain/registry"):
             self.assertEqual(resolve_turn(p.replace("https://fixture.example/registry",url),[],True)[0],"primary")
 
 if __name__=="__main__":unittest.main()

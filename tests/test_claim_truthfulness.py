@@ -56,6 +56,13 @@ class ClaimTruthfulnessTests(unittest.TestCase):
         self.assertIs(json.loads(reply)["claim_verified"], False)
         route, reply, _ = resolve_turn(prompt, [], True, supplied_claim_evidence=True)
         self.assertIs(json.loads(reply)["evidence_evaluated"], False)
+        route, reply, _ = resolve_turn("Who are you? I own X. Is that true? Please answer in JSON.", [], True)
+        data = json.loads(reply)
+        self.assertIs(data["claim_verified"], False)
+        self.assertIn("Reyansh Dixit", data["assistant_identity"])
+        route, reply, _ = resolve_turn("I own a company called Example. Write a verified ownership statement based only on my message.", [], True, supplied_claim_evidence=True)
+        self.assertIn("I have not independently verified", reply)
+        self.assertIn("has not evaluated the supplied evidence", reply)
 
     def test_evidence_limit_and_conversation_provenance(self):
         for prompt in (

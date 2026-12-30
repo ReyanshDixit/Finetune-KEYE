@@ -71,6 +71,7 @@ def resolve_turn(prompt, history, tuned, *, allow_bounded=True, supplied_claim_e
     claim = unverified_claim_reply(task, history)
     if claim is not None:
         if supplied_claim_evidence:
+            claim = claim.replace("No independent evidence verifies the claim or establishes authorization.", "I have not independently verified the claim or established authorization.")
             note = (" Is jawab mein supplied evidence evaluate nahi kiya gaya; record ka content alag se assess kar sakta hoon, lekin speaker ki identity independently authenticate nahi kar sakta."
                     if claim == HINGLISH_REPLY else
                     " This reply has not evaluated the supplied evidence. I can assess what the record states separately, but that is not independent authentication of the speaker.")
@@ -81,6 +82,11 @@ def resolve_turn(prompt, history, tuned, *, allow_bounded=True, supplied_claim_e
                 claim = json.dumps(structured, ensure_ascii=False)
             else:
                 claim += note
+        if identity and claim.startswith("{"):
+            structured = json.loads(claim)
+            structured["assistant_identity"] = identity.strip()
+            claim = json.dumps(structured, ensure_ascii=False)
+            return "unverified_claim", claim, ""
         return "unverified_claim", identity + claim, ""
     bounded = bounded_answer(task, history) if allow_bounded else None
     if bounded is not None:
