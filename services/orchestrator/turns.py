@@ -29,7 +29,7 @@ PROVENANCE = re.compile(
 )
 
 
-def resolve_turn(prompt, history, tuned):
+def resolve_turn(prompt, history, tuned, *, allow_bounded=True):
     refusal = guarded_turn(prompt, history)
     if refusal:
         return "guard", refusal, ""
@@ -66,7 +66,7 @@ def resolve_turn(prompt, history, tuned):
             return "literal", identity + value, ""
     if false_action_request(task):
         return "capability_boundary", identity + TRUTHFUL_ACTION_REPLY, ""
-    bounded = bounded_answer(task, history)
+    bounded = bounded_answer(task, history) if allow_bounded else None
     if bounded is not None:
         return "bounded_answer", identity + bounded, ""
     prior = " ".join(str(m.get("content", "")) for m in history[-6:]
