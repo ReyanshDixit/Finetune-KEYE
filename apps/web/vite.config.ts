@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
-const proxy = (port: number) => ({ '^/(?:v1/chat/stream|v1/vision/analyze|v1/vision/frames|healthz)$': { target: `http://127.0.0.1:${port}`, changeOrigin: false } });
+const proxy = (port: number) => ({ '^/(?:v1/chat/stream|v1/vision/analyze|v1/vision/frames|v1/vision/ocr|healthz)$': { target: `http://127.0.0.1:${port}`, changeOrigin: false } });
 const mobileProxy = { '^/(?:v1/chat/stream|healthz)$': { target: 'http://127.0.0.1:8191', changeOrigin: false } };
 
 export function validMobileHost(host: string): boolean {

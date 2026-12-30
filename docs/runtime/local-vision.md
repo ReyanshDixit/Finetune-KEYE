@@ -74,3 +74,25 @@ The [browser sampling report](../../reports/runtime/keye-browser-video-sampling.
 When the runtime advertises both vision and the separately opted-in `visual_chat_enabled` capability (see [visual chat bridge](local-visual-chat.md)), an eligible local image or frame observation offers **Attach observation**. The button does not send a message. Only the next explicit new Send submits a bounded unverified text observation with the prompt; the web search selector is Off for this turn and the previous mode is restored afterwards. Remove attachment, changing sessions, Home, Edit, Retry, history clearing, capability loss or unmount clears the one-shot context. If capability loss or a transport switch races a visible pending attachment, the send is blocked and the draft remains; review the notice before explicitly sending again without the context. Raw pixels, file data, base64 and the attachment itself never enter persisted conversation history. The model's answer may mention its contents and follows normal chat history settings. No attachment is sent automatically or re-sent on retry.
 
 The browser accepts the same 2048 UTF-8-byte, plain-text, non-base64-like bounds as the validated backend. It sends only to the existing local same-origin chat route; the backend independently validates capability, local request and observation schema, and fails closed if unavailable. See [the web attachment report](../../reports/runtime/keye-visual-chat-web-attachment.md).
+
+## Native macOS text recognition (optional)
+
+For printed or screenshot text, macOS Vision OCR is a separate local path, not an LLM or an image-understanding model. It requires a Mac with the native Vision framework and the Apple Swift command-line toolchain installed. Explicitly enable it alongside the already-pinned Qwen3-VL vision profile:
+
+```sh
+KEYE_NATIVE_OCR=1 KEYE_VISION_ENABLED=1 KEYE_VISION_PROFILE=qwen3vl KEYE_VISUAL_CHAT=1 python3 -m api.keye_chat
+```
+
+At the **loopback-only** local UI, `Read image text` performs OCR and `Describe image` asks the pinned VLM for visible objects and context. OCR uses the existing PNG validation (1024×1024, 2 MiB, checked pixel data, metadata stripped) and the same shared inference admission and local same-origin requirements. Only canonical PNG bytes enter the fixed Apple Swift helper through stdin; the application does not send images to the web, write them to disk, pass file paths, spawn a shell or execute text recognized from images. The helper returns bounded UTF-8 text (8 KiB maximum); no detected text is reported as such. Timeout is 30 seconds, including Swift startup. The initial recognition may be slower than warm executions. This is not forensic evidence, handwriting coverage, guaranteed reading order, arbitrary image-format support or verified transcription. The optional one-shot follow-up attaches the recognized text as unverified evidence, never raw pixels.
+
+When keeping the existing private mobile launcher's 4288 frontend and 8191 API, enable the above environment flags only for that existing service as the owner chooses (retain its exact `--private-mobile-host` and HTTPS port). The private HTTPS preview intentionally continues to reject **all** `/v1/vision/*` requests; it must not proxy the local image tools. A second **localhost-only frontend** can share the existing loopback-only API and its single inference admission rather than starting another Ollama-backed runtime:
+
+```sh
+npm --prefix apps/web run dev -- --mode keye --port 4388 --strictPort
+```
+
+Open `http://127.0.0.1:4388/` and use the composer tools. Do not bind this dev UI to a LAN/public address or add it to Tailscale Serve. The API's `ocr_enabled` health flag represents configured availability, not guaranteed recognition quality. Omit `KEYE_NATIVE_OCR` to disable OCR, without changing pinned model identity, visual profile, or other routes. Existing private mobile chat remains unaffected.
+
+### Live synthetic check (2026-12-30)
+
+On the Intel Mac, I constructed a 512×256 RGB PNG containing a red square and the fictional text `ORANGE 314`, with no private image or external service. The reviewed `qwen3-vl:2b-instruct-q4_K_M` tag/digest matched local inventory and passed the full before/after verification. The actual local adapter replied: `A red square is visible on the left. The text on the right is "ORANGE 314".` in 51.909 s, with `verified: false`. The independently isolated native OCR HTTP route returned 200, `ORANGE 314`, `verified: false`, dimensions 512×256 and `Cache-Control: no-store` in 6.851 s; the same payload with a foreign Origin returned 403 in 0.002 s. This was one synthetic fixture, not a statistically valid speed or accuracy benchmark, and startup/model-load differences affect the comparison. No new model was downloaded or promoted.

@@ -75,6 +75,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const toolsButton = useRef<HTMLButtonElement>(null);
   const toolsRegion = useRef<HTMLDivElement>(null);
   const [imageToolOpen, setImageToolOpen] = useState(false);
+  const [imageMode, setImageMode] = useState<'describe' | 'ocr'>('describe');
   const [videoToolOpen, setVideoToolOpen] = useState(false);
   const imageTool = useRef<HTMLDivElement>(null);
   const videoTool = useRef<HTMLDivElement>(null);
@@ -91,10 +92,11 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [toolsOpen, closeTools]);
-  useEffect(() => { if (imageToolOpen) imageTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }, [imageToolOpen]);
+  useEffect(() => { if (imageToolOpen) imageTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }, [imageToolOpen, imageMode]);
   useEffect(() => { if (videoToolOpen) videoTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }, [videoToolOpen]);
   const [connection, setConnection] = useState(transport === runtimeTransport ? 'Checking runtime' : transport.label);
   const [visionEnabled, setVisionEnabled] = useState(false);
+  const [ocrEnabled, setOCREnabled] = useState(false);
   const [visionBusy, setVisionBusy] = useState(false);
   const [framesEnabled, setFramesEnabled] = useState(false);
   const [framesBusy, setFramesBusy] = useState(false);
@@ -151,7 +153,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (transport !== runtimeTransport) { updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); return; }
+    if (transport !== runtimeTransport) { setOCREnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); return; }
     const controller = new AbortController();
     let version = 0;
     const check = async () => {
@@ -159,19 +161,20 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       try {
         const response = await fetch('/healthz', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
         if (!response.ok) throw Error();
-        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean; effort_levels?: unknown };
+        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; ocr_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean; effort_levels?: unknown };
         if (controller.signal.aborted || requestVersion !== version) return;
         if (status.status !== 'ok') throw Error();
         updateEffortLevels(status.mode === 'ollama' ? status.effort_levels : undefined);
         const localAttachments = import.meta.env.MODE !== 'keye-mobile';
         setVisionEnabled(localAttachments && status.vision_enabled === true);
+        setOCREnabled(localAttachments && status.ocr_enabled === true);
         setFramesEnabled(localAttachments && status.vision_enabled === true && status.vision_frames_enabled === true);
-        updateVisualCapability(localAttachments && status.vision_enabled === true && status.visual_chat_enabled === true);
+        updateVisualCapability(localAttachments && (status.vision_enabled === true || status.ocr_enabled === true) && status.visual_chat_enabled === true);
         updateDocumentCapability(localAttachments && status.document_chat_enabled === true);
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
-      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); } }
+      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setOCREnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); } }
     };
     void check();
     window.addEventListener('focus', check);
@@ -473,7 +476,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         {!messages.length ? <div className="empty"><HomeGreeting name={greetingName} /><div className="suggestions"><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button><button onClick={() => { setDraft('Explain a difficult concept step by step.'); input.current?.focus(); }}>Explore a concept</button><button onClick={() => { setDraft('Help me break a project into practical steps.'); input.current?.focus(); }}>Plan a project</button><button onClick={() => { setDraft('Quiz me on AI engineering. Return only one closed Markdown code fence with language keye-choice and valid JSON containing exactly a question string and an options array of three plain strings. Do not give the answer yet.'); input.current?.focus(); }}>Quiz me</button></div></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && !pendingVisual && !pendingDocument && !m.choiceSelection && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && !pendingVisual && !pendingDocument && !m.choiceSelection && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div> : null; })}</div>}
       </div>
       <section className="compose-area" aria-label="Message composer"><div className="composer-accessories">
-        {visionEnabled && imageToolOpen && <div className="visual-analysis-panel" ref={imageTool}><VisionPanel onDismiss={() => { setImageToolOpen(false); toolsButton.current?.focus(); }} disabled={busy || framesBusy || documentBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} /></div>}
+        {(imageMode === 'ocr' ? ocrEnabled : visionEnabled) && imageToolOpen && <div className="visual-analysis-panel" ref={imageTool}><VisionPanel key={imageMode} mode={imageMode} onDismiss={() => { setImageToolOpen(false); toolsButton.current?.focus(); }} disabled={busy || framesBusy || documentBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} /></div>}
         {framesEnabled && videoToolOpen && <div className="visual-analysis-panel" ref={videoTool}><VideoFramesPanel onDismiss={() => { setVideoToolOpen(false); toolsButton.current?.focus(); }} disabled={busy || visionBusy || documentBusy} onBusy={setFramesBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} /></div>}
         <div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || attachmentBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')} title="Retry"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10a8 8 0 1 0-1.7 7M20 5v5h-5"/></svg><span className="sr-only">Retry</span></button><button disabled={busy} onClick={() => { clearAttachments(); setDraft(lastUser.text, true); input.current?.focus(); }} title="Edit last"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span className="sr-only">Edit last</span></button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
@@ -486,7 +489,8 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
           {documentChatEnabled && transport === runtimeTransport && <input ref={documentPicker} type="file" hidden aria-label="Choose local text file" accept={DOCUMENT_ACCEPT} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void chooseDocument(file); }} />}
           <div id="composer-tools" className="composer-tools" ref={toolsRegion} role="region" aria-label="Composer tools" hidden={!toolsOpen}>
             {documentChatEnabled && transport === runtimeTransport && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy || Boolean(pendingVisual)} title={`UTF-8 plain text, maximum ${DOCUMENT_MAX_BYTES / 1024} KiB. Local only; no PDF or binary files.`} onClick={() => { documentPicker.current?.click(); closeTools(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h6"/></svg><span>Attach text file</span></button>}
-            {visionEnabled && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy} onClick={() => { setImageToolOpen(true); closeTools(false); if (imageToolOpen) imageTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg><span>Describe image</span></button>}
+            {visionEnabled && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy} onClick={() => { setImageMode('describe'); setImageToolOpen(true); closeTools(false); if (imageToolOpen) imageTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg><span>Describe image</span></button>}
+            {ocrEnabled && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy} onClick={() => { setImageMode('ocr'); setImageToolOpen(true); closeTools(false); if (imageToolOpen) imageTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 12h10M7 15h6"/></svg><span>Read image text</span></button>}
             {framesEnabled && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy} onClick={() => { setVideoToolOpen(true); closeTools(false); if (videoToolOpen) videoTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Describe video frames</span></button>}
             <button className="composer-tool-row web-mode" type="button" aria-label="Web search" aria-pressed={web === 'auto' && !pendingVisual && !pendingDocument && !attachmentTurnLocal} disabled={busyHere || Boolean(pendingVisual || pendingDocument) || attachmentTurnLocal} title="On searches automatically when needed. Off keeps the message local." onClick={() => { setWeb(mode => mode === 'auto' ? 'off' : 'auto'); closeTools(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18"/></svg><span>Web search {web === 'auto' && !pendingVisual && !pendingDocument && !attachmentTurnLocal ? 'on' : 'off'}</span><span className="web-switch" aria-hidden="true" /></button>
           </div>
