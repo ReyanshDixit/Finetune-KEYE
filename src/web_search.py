@@ -85,11 +85,10 @@ def _fetch(host, params, deadline, *, connections=None, tls_context=None):
         conn = http.client.HTTPSConnection(host, timeout=remaining, context=tls_context or ssl.create_default_context())
         if connections is not None:
             connections[host] = conn
-    else:
+    try:
         conn.timeout = remaining
         if conn.sock is not None:
             conn.sock.settimeout(remaining)
-    try:
         conn.request("GET", "/w/api.php?" + urlencode(params), headers={
             "User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
         response = conn.getresponse()
