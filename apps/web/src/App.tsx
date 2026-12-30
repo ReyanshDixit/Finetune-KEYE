@@ -4,6 +4,7 @@ import { frameBatch, type Usage } from './stream';
 import { runtimeTransport, TransportError, visualObservation, readDocumentAttachment, DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, type DocumentAttachment, type VisualObservation, type ChatMessage, type ChatTransport } from './transport';
 import { VisionPanel } from './VisionPanel';
 import { StreamingMessage } from './CodeBlock';
+import type { ChoiceHandler, ChoiceSelection } from './ChoiceCard';
 import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
 
@@ -14,20 +15,22 @@ function activeTool(tools: readonly Tool[] = []) {
   return tool && toolLabels[tool];
 }
 export type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
-export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[]; allowSources?: boolean };
+export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[]; allowSources?: boolean; choiceSelection?: ChoiceSelection };
 export type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
 const uid = () => crypto.randomUUID();
 const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
 const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
 
 type PendingDocument = { attachment: DocumentAttachment; name: string };
-type MarkdownRenderer = ComponentType<{ text: string; allowSources?: boolean; showSourcePanel?: boolean; onChoice?: (answer: string) => void }>;
+type MarkdownRenderer = ComponentType<{ text: string; allowSources?: boolean; showSourcePanel?: boolean; showChoices?: boolean; choiceSelection?: ChoiceSelection; onChoice?: ChoiceHandler }>;
+type AppChoiceHandler = (messageId: string, ...args: Parameters<ChoiceHandler>) => ReturnType<ChoiceHandler>;
 const loadMarkdown = () => import('./MarkdownMessage');
 const announcements: Record<Status, string> = { loading: 'Preparing a response.', streaming: 'Response streaming.', complete: 'Response complete.', error: 'Response failed.', aborted: 'Response stopped.', partial: 'Response cut off.' };
 
 function PlainMessage({ text }: { text: string }) { return <p className="stream-text">{text}</p>; }
 
-const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice }: { message: Message; formatter: MarkdownRenderer | null; onChoice?: (answer: string) => void }) {
+const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice }: { message: Message; formatter: MarkdownRenderer | null; onChoice?: AppChoiceHandler }) {
+  const choose = useCallback<ChoiceHandler>((answer, offset, custom) => onChoice?.(m.id, answer, offset, custom) ?? false, [m.id, onChoice]);
   const [copy, setCopy] = useState('');
   async function copyAnswer() {
     try { await navigator.clipboard.writeText(m.text); setCopy('Copied'); }
@@ -42,7 +45,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
     {assistant && <div className={m.status === 'complete' || (streaming && !waiting) ? 'message-meta sr-only' : 'message-meta'}>{waiting && <span className="loading-dots" aria-hidden="true"><i /><i /><i /></span>}<span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
-      {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} onChoice={m.status === 'complete' ? onChoice : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
+      {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} showChoices={m.status === 'complete'} choiceSelection={m.choiceSelection} onChoice={m.status === 'complete' && onChoice ? choose : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
     </div>
     {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
     {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
@@ -291,8 +294,10 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     }
   }
 
-  async function start(prompt: string, kind: 'send' | 'retry' | 'edit') {
+  async function start(prompt: string, kind: 'send' | 'retry' | 'edit', choice?: ChoiceSelection & { messageId: string }) {
     if (!prompt.trim() || run.current || visualBusy || documentBusyRef.current) return;
+    if (choice && (kind !== 'send' || editing || pendingVisual || pendingVisualRef.current || pendingDocument || pendingDocumentRef.current
+        || lastAssistant?.id !== choice.messageId || lastAssistant.status !== 'complete' || lastAssistant.choiceSelection)) return;
     const attached = kind === 'send' ? pendingVisualRef.current : null;
     const attachedDocument = kind === 'send' ? pendingDocumentRef.current : null;
     if (kind === 'send' && (pendingVisual !== pendingVisualRef.current
@@ -325,8 +330,12 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const controller = new AbortController(); run.current = controller; setAttachmentTurnLocal(Boolean(attached || attachedDocument)); setRunningConversation(conversation); pinned.current = true; setAtBottom(true); input.current?.focus();
     setConversations(cs => cs.map(c => {
       if (c.id !== conversation) return c;
-      const prefix = kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)));
-      return { ...c, ...(kind === 'retry' ? {} : { draft: '', editing: false }), title: c.title !== 'New conversation' && (kind !== 'edit' || c.title !== lastUser?.text.slice(0, 38)) ? c.title : prompt.slice(0, 38), messages: [...prefix, { id: userId, role: 'user', text: prompt, status: 'complete' }, { id: assistantId, role: 'assistant', text: '', status: 'loading', allowSources: transport !== runtimeTransport }] };
+      const prefix = (kind === 'send' ? c.messages : c.messages.slice(0, Math.max(0, c.messages.findIndex(m => m.id === userId)))).map((m, index, earlier) => {
+        if (choice && m.id === choice.messageId) return { ...m, choiceSelection: { offset: choice.offset, answer: choice.answer } };
+        if (kind === 'edit' && index === earlier.length - 1 && m.choiceSelection && m.choiceSelection.answer !== prompt) return { ...m, choiceSelection: undefined };
+        return m;
+      });
+      return { ...c, ...(kind === 'retry' || choice ? {} : { draft: '', editing: false }), title: c.title !== 'New conversation' && (kind !== 'edit' || c.title !== lastUser?.text.slice(0, 38)) ? c.title : prompt.slice(0, 38), messages: [...prefix, { id: userId, role: 'user', text: prompt, status: 'complete' }, { id: assistantId, role: 'assistant', text: '', status: 'loading', allowSources: transport !== runtimeTransport }] };
     }));
     let wireId: string | undefined; let terminal = false; let received = false;
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
@@ -410,11 +419,20 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     resetToStart.current = showAll; pinned.current = !showAll; setAtBottom(!showAll);
     setConversations(cs => cs.map(c => c.id === active ? { ...c, fullHistory: showAll } : c));
   }
-  const chooseAnswer = useCallback((answer: string) => {
-    if (run.current || attachmentBusy || documentBusyRef.current || editing) return;
-    setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: c.draft ? c.draft + '\n' + answer : answer } : c));
-    input.current?.focus();
-  }, [active, attachmentBusy, editing]);
+  const choiceAction = useRef<AppChoiceHandler>(() => false);
+  useLayoutEffect(() => {
+    choiceAction.current = (messageId, answer, offset, custom) => {
+      if (run.current || attachmentBusy || documentBusyRef.current || editing || !lastAssistant || lastAssistant.id !== messageId
+          || lastAssistant.status !== 'complete' || lastAssistant.choiceSelection
+          || pendingVisual || pendingVisualRef.current || pendingDocument || pendingDocumentRef.current) return false;
+      if (custom) {
+        setConversations(cs => cs.map(c => c.id === active ? { ...c, draft: c.draft ? c.draft + '\n' + answer : answer } : c));
+        input.current?.focus();
+      } else void start(answer, 'send', { messageId, offset, answer });
+      return true;
+    };
+  });
+  const chooseAnswer = useCallback<AppChoiceHandler>((...args) => choiceAction.current(...args), []);
   function submit(event: FormEvent) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); }
   function composerKey(event: KeyboardEvent<HTMLTextAreaElement>) { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void start(draft, editing ? 'edit' : 'send'); } }
   function keyboard(event: KeyboardEvent<HTMLDivElement>) { if (event.key === 'Escape' && drawer) { event.preventDefault(); closeDrawer(); return; } if (event.key === 'Escape' && toolsOpen) { event.preventDefault(); closeTools(); return; } if (event.key === 'Escape' && busyHere) { event.preventDefault(); stop(); return; } if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'n') { event.preventDefault(); newChat(); } }
@@ -438,7 +456,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     <main inert={drawer} className="main" data-transport={transport.label} aria-labelledby="chat-title"><div className="sr-only" role="status" aria-label="Chat announcements" aria-live="polite" aria-atomic="true">{lastAssistant ? [announcements[lastAssistant.status], activeTool(lastAssistant.tools), background && 'A response is running in another conversation.'].filter(Boolean).join(' ') : background ? 'A response is running in another conversation.' : ''}</div><header><button className="open-drawer" ref={menuButton} onClick={() => setDrawer(true)} aria-label="Open sessions" aria-expanded={drawer}><svg width="18" height="18" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor"><path strokeWidth="1.6" strokeLinecap="round" d="M3 7h14M3 13h10"/></svg></button><div><h1 id="chat-title" className={messages.length ? undefined : "sr-only"}>{current.title}</h1></div><span className={connection === 'Runtime unavailable' || connection.includes('unverified model') || connection === 'Checking runtime' || connection === 'Fixture runtime' ? "connection" : "connection sr-only"} title={connection}>{connection}</span><details ref={settings} className="history-settings"><summary aria-label="History settings" title="History settings"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div className="history-menu"><button type="button" onClick={rename}>Rename session</button><button type="button" disabled={busyHere} onClick={remove}>Delete session</button><button type="button" aria-pressed={saveLocal} onClick={toggleLocalHistory}>Save chats locally</button><span role="status" aria-label="Local history status">{storageIssue || (saveLocal ? 'Local history on · this browser only' : 'Session only · refresh clears chats')}</span></div></details></header>
       {(longHistory || (!atBottom && messages.length > 0)) && <div className="transcript-controls" aria-label="Transcript controls">{longHistory && <button type="button" aria-pressed={current.fullHistory} onClick={toggleHistory}>Show all messages</button>}{!atBottom && <button type="button" onClick={jumpLatest}>Jump to latest</button>}</div>}
       <div className="transcript" ref={list} onScroll={onScroll} role="region" tabIndex={0} aria-label="Chat transcript">
-        {!messages.length ? <div className="empty"><h2>How can I help?</h2><div className="suggestions"><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button><button onClick={() => { setDraft('Explain a difficult concept step by step.'); input.current?.focus(); }}>Explore a concept</button><button onClick={() => { setDraft('Help me break a project into practical steps.'); input.current?.focus(); }}>Plan a project</button><button onClick={() => { setDraft('Quiz me on AI engineering. Return only one closed Markdown code fence with language keye-choice and valid JSON containing exactly a question string and an options array of three plain strings. Do not give the answer yet.'); input.current?.focus(); }}>Quiz me</button></div></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div> : null; })}</div>}
+        {!messages.length ? <div className="empty"><h2>How can I help?</h2><div className="suggestions"><button onClick={() => { setDraft('Show me a short code example.'); input.current?.focus(); }}>Try a code example</button><button onClick={() => { setDraft('Explain a difficult concept step by step.'); input.current?.focus(); }}>Explore a concept</button><button onClick={() => { setDraft('Help me break a project into practical steps.'); input.current?.focus(); }}>Plan a project</button><button onClick={() => { setDraft('Quiz me on AI engineering. Return only one closed Markdown code fence with language keye-choice and valid JSON containing exactly a question string and an options array of three plain strings. Do not give the answer yet.'); input.current?.focus(); }}>Quiz me</button></div></div> : !virtualized ? <div className="message-list">{messages.map(m => <div className="message-row" key={m.id}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && !pendingVisual && !pendingDocument && !m.choiceSelection && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div>)}</div> : <div className="virtual-list" style={{ height: virtual.getTotalSize() }}>{virtual.getVirtualItems().map(item => { const m = messages[item.index]; return m ? <div className="virtual-row" key={item.key} data-index={item.index} ref={virtual.measureElement} style={{ transform: `translateY(${item.start}px)` }}><Bubble message={m} formatter={formatter} onChoice={!busy && !attachmentBusy && !editing && !pendingVisual && !pendingDocument && !m.choiceSelection && m.id === lastAssistant?.id ? chooseAnswer : undefined} /></div> : null; })}</div>}
       </div>
       <section className="compose-area" aria-label="Message composer"><div className="composer-accessories">
         {visionEnabled && imageToolOpen && <div className="visual-analysis-panel" ref={imageTool}><VisionPanel onDismiss={() => { setImageToolOpen(false); toolsButton.current?.focus(); }} disabled={busy || framesBusy || documentBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} /></div>}

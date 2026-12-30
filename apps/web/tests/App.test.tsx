@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/App';
-import { createMockTransport, type ChatTransport } from '../src/transport';
+import { createMockTransport, type ChatTransport, type ChatMessage } from '../src/transport';
 import type { Scenario } from '../src/stream';
 
 afterEach(cleanup);
@@ -117,25 +117,115 @@ it('shows decorative waiting dots only until response text arrives and closes th
 });
 
 
-it('adds a finalized choice to the existing draft without sending or replacing text', async () => {
-  const poll = '```keye-choice\n{"question":"Which language?","options":["Python","Rust","Go"]}\n```';
-  const stream = vi.fn(async function* () {
+const poll = '```keye-choice\n{"question":"Which language?","options":["Python","Rust","Go"]}\n```';
+function choiceTransport(gate: Promise<void> = Promise.resolve()) {
+  const stream = vi.fn(async function* (request: readonly ChatMessage[]) {
     yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'choice-fixture' } } as const;
+    if (request.length > 1) await gate;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: request.length === 1 ? poll : 'Acknowledged' } } as const;
+    yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
+  });
+  return { label: 'Choice fixture', stream } satisfies ChatTransport;
+}
+
+it('auto-sends one selected option, preserves unrelated draft, and keeps the selected card during and after streaming', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const transport = choiceTransport(gate);
+  render(<App transport={transport} />);
+  send('Ask for a choice');
+  await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
+  const choice = screen.getByRole('button', { name: 'B. Rust' });
+  fireEvent.click(choice);
+  fireEvent.click(choice);
+  try {
+    const card = screen.getByRole('region', { name: 'Choose an answer' });
+    expect(within(card).getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(card).getAllByRole('button').every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+    expect(transport.stream).toHaveBeenCalledTimes(2);
+    expect(transport.stream.mock.calls[1]?.[0].at(-1)).toEqual({ role: 'user', content: 'Rust' });
+    expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft');
+    expect(screen.getAllByRole('article', { name: 'You message' })).toHaveLength(2);
+    expect(document.activeElement).toBe(composer());
+  } finally { finish(); }
+  await screen.findByText('Acknowledged');
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+  expect(screen.getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
+  expect(screen.getByRole('region', { name: 'Choose an answer' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+  fireEvent.change(composer(), { target: { value: 'Go instead' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+  expect(screen.getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+});
+
+it('leaves a custom poll response editable in the draft without auto-sending it', async () => {
+  const transport = choiceTransport();
+  render(<App transport={transport} />);
+  send('Ask for a choice');
+  await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Write my own answer' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Custom answer' }), { target: { value: 'Kotlin' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Use answer' }));
+  expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft\nKotlin');
+  expect(document.activeElement).toBe(composer());
+  expect(transport.stream).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', false);
+});
+
+it('keeps an unselected historic poll disabled while another conversation streams', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const stream = vi.fn(async function* (request: readonly ChatMessage[]) {
+    yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'choice-fixture' } } as const;
+    if (request.at(-1)?.content === 'Hold response') await gate;
     yield { event: 'message.delta', data: { message_id: 'm', delta: poll } } as const;
     yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
   });
-  const transport: ChatTransport = { label: 'Choice fixture', stream };
-  render(<App transport={transport} />);
-  send('Ask for a choice');
-  const choice = await screen.findByRole('button', { name: 'B. Rust' });
-  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
-  fireEvent.click(choice);
-  expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft\nRust');
-  expect(document.activeElement).toBe(composer());
-  expect(stream).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
-  expect(screen.queryByRole('button', { name: 'B. Rust' })).toBeNull();
-  expect(stream).toHaveBeenCalledTimes(1);
+  render(<App transport={{ label: 'Choice fixture', stream }} />);
+  send('First poll');
+  await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  send('Hold response');
+  fireEvent.click(screen.getByRole('button', { name: 'First poll' }));
+  try {
+    const card = screen.getByRole('region', { name: 'Choose an answer' });
+    expect(within(card).getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'B. Rust' }));
+    expect(stream).toHaveBeenCalledTimes(2);
+  } finally { finish(); }
+  await waitFor(() => expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', false));
+});
+
+it('keeps the selected option after explicitly saved history reload without sending again', async () => {
+  const key = 'rey.chat.history.v1';
+  localStorage.removeItem(key);
+  const transport = choiceTransport();
+  try {
+    const view = render(<App transport={transport} />);
+    send('Ask for a choice');
+    fireEvent.click(await screen.findByRole('button', { name: 'B. Rust' }));
+    await screen.findByText('Acknowledged');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+    fireEvent.click(screen.getByLabelText('History settings'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save chats locally' }));
+    await waitFor(() => expect(localStorage.getItem(key)).toContain('"choiceSelection":{"offset":0,"answer":"Rust"}'));
+    view.unmount();
+    render(<App transport={transport} />);
+    const button = await screen.findByRole('button', { name: 'B. Rust' });
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button).toHaveProperty('disabled', true);
+    expect(transport.stream).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+  } finally { localStorage.removeItem(key); }
 });
 
 
