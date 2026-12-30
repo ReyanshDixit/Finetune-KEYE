@@ -33,8 +33,9 @@ _OTHER_FORMAT = re.compile(
     r"\b(?:in|as|using|with|via)\s+(?:(?:a|an|the|plain|raw)\s+)*"
     r"(?:mermaid|graphviz|plantuml|dot(?:\s+syntax)?|ascii|text|html|svg|javascript|typescript|python|"
     r"react|css|json|markdown table|code|pseudocode)\b|"
-    r"\b(?:return|output|respond with|write)\s+(?:only\s+)?(?:a\s+)?"
-    r"(?:json|code|html|xml|svg|plain text|mermaid)\b|"
+    r"\b(?:return|output|respond with|write|provide|give(?:\s+me)?)\s+"
+    r"(?:(?:only|a|an|valid|raw|plain|fenced)\s+){0,5}(?:json|code|html|xml|svg|plain text|mermaid)\b|"
+    r"\b(?:json|code|html|xml|svg|plain text|mermaid)\s+only\b|"
     r"\b(?:don't|do not|without)\s+(?:make|include|show|use|render|create)\s+"
     r"(?:(?:an?|the|it|this|that)\s+)?(?:interactive|clickable|visual|poll|flow\s*chart)\b|"
     r"\b(?:not|non)[ -](?:interactive|clickable|visual)\b|\b(?:without|no)\s+(?:buttons|interactive controls)\b",
@@ -112,7 +113,8 @@ FLOW_GUIDANCE = (
     '(plain text, max 72 chars). Each of 1 to 24 edges has exactly "from" and "to" '
     '(valid different node ids), plus an optional "label" (plain text, max 30 chars). '
     "No repeated directed edges, links, markup or extra fields. Use the smallest graph that "
-    "preserves the requested branches. Close the fence."
+    "preserves the requested branches. For conditions, use a decision node and label mutually exclusive "
+    "branches; never chain mutually exclusive outcomes. Close the fence."
 )
 
 
