@@ -14,6 +14,7 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
+from .interactive_formats import response_format_guidance
 from .compact_retrieval import select_sources
 from .backend import resolve_backend
 from .fake_model import FakeModel, TransientModelError
@@ -294,7 +295,10 @@ class Runtime:
             snippets = [prepare_snippet(snippet) for snippet in snippets]
             current_flagged = bool(inspect_user_text(prompt) or contains_fence_escape(prompt))
             self.last_injection_detected = bool(history_flagged or current_flagged)
-            user_prompt = delimit_user_content(prompt)
+            format_hint = (response_format_guidance(prompt)
+                           if self.tuned and not (visual or document or current_flagged)
+                           and request.get("task", "answer") == "answer" else None)
+            user_prompt = delimit_user_content(prompt if format_hint is None else prompt + "\n\n" + format_hint)
         return {
             "prefix": (("Based only on an unverified local visual observation. " if visual is not None and snippets else "")
                        + ("Based on the attached, unverified local document. " if document is not None and snippets else "")

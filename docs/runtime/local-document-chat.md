@@ -42,7 +42,7 @@ A finalized assistant response can opt in to a compact choice card with a closed
 ```
 ~~~~
 
-A click or explicit custom answer fills the draft, preserving existing text; the user must still press Send. Invalid or unfinished blocks render as ordinary code. Existing model weights may not reliably emit the schema. This is a rendering protocol, not independent proof of model reasoning. Code snippets are displayed and copied as text; they never execute in the chat UI.
+Choosing a listed option sends that selection once and preserves an existing unsent draft. A custom answer remains editable before sending. Invalid or unfinished blocks render as ordinary code. An explicit request such as “Offer an interactive poll asking which topic to cover next” receives a bounded, static presentation hint on the tuned text runtime; there is no need to type the fence manually. Existing model weights may still fail to emit the schema. This is a rendering protocol, not independent proof of model reasoning. Code snippets are displayed and copied as text; they never execute in the chat UI.
 
 ## Rollback
 
