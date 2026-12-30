@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { frameBatch, type Usage } from './stream';
-import { runtimeTransport, TransportError, visualObservation, readDocumentAttachment, DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, type DocumentAttachment, type VisualObservation, type ChatMessage, type ChatTransport } from './transport';
+import { runtimeTransport, TransportError, visualObservation, readDocumentAttachment, DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, type DocumentAttachment, type VisualObservation, type ChatMessage, type ChatTransport, type ResponseEffort, isResponseEffort } from './transport';
+import { ResponseEffortSelector, type EffortChoice } from './ResponseEffortSelector';
 import { VisionPanel } from './VisionPanel';
 import { StreamingMessage } from './CodeBlock';
 import type { ChoiceHandler, ChoiceSelection } from './ChoiceCard';
@@ -63,6 +64,13 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const [active, setActive] = useState(() => initial.history?.active ?? conversations[0]!.id);
   const [drawer, setDrawer] = useState(false);
   const [web, setWeb] = useState<'auto' | 'off'>('auto');
+  const [effort, setEffort] = useState<EffortChoice>('auto');
+  const [effortLevels, setEffortLevels] = useState<ResponseEffort[]>([]);
+  const updateEffortLevels = useCallback((value: unknown) => {
+    const levels = Array.isArray(value) ? [...new Set(value.filter(isResponseEffort))] : [];
+    setEffortLevels(levels);
+    setEffort(current => current === 'auto' || levels.includes(current) ? current : 'auto');
+  }, []);
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const toolsRegion = useRef<HTMLDivElement>(null);
@@ -143,7 +151,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (transport !== runtimeTransport) { updateVisualCapability(false); updateDocumentCapability(false); return; }
+    if (transport !== runtimeTransport) { updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); return; }
     const controller = new AbortController();
     let version = 0;
     const check = async () => {
@@ -151,9 +159,10 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       try {
         const response = await fetch('/healthz', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
         if (!response.ok) throw Error();
-        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean };
+        const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean; effort_levels?: unknown };
         if (controller.signal.aborted || requestVersion !== version) return;
         if (status.status !== 'ok') throw Error();
+        updateEffortLevels(status.mode === 'ollama' ? status.effort_levels : undefined);
         const localAttachments = import.meta.env.MODE !== 'keye-mobile';
         setVisionEnabled(localAttachments && status.vision_enabled === true);
         setFramesEnabled(localAttachments && status.vision_enabled === true && status.vision_frames_enabled === true);
@@ -162,12 +171,12 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
-      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); } }
+      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setVisionEnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); } }
     };
     void check();
     window.addEventListener('focus', check);
     return () => { controller.abort(); visualChatAvailable.current = false; documentChatAvailable.current = false; window.removeEventListener('focus', check); };
-  }, [transport, updateVisualCapability, updateDocumentCapability]);
+  }, [transport, updateVisualCapability, updateDocumentCapability, updateEffortLevels]);
   useEffect(() => {
     if (!drawer) return;
     nav.current?.querySelector('button')?.focus();
@@ -315,6 +324,8 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       setDocumentNotice('Local document attachment changed or became unavailable. No message was sent. Review your message and send again if intended.');
       return;
     }
+    const requestEffort = transport === runtimeTransport && effort !== 'auto' && effortLevels.includes(effort)
+      && !pendingVisualRef.current && !pendingDocumentRef.current ? effort : undefined;
     clearAttachments();
     setToolsOpen(false);
     // Warm the formatter while generating; saved completed messages also request it on restore.
@@ -344,7 +355,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
     const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
     try {
-      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' ? undefined : false, omittedTurns => apply(m => ({ ...m, contextOmittedTurns: omittedTurns })))) {
+      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' ? undefined : false, omittedTurns => apply(m => ({ ...m, contextOmittedTurns: omittedTurns })), requestEffort)) {
         if (controller.signal.aborted || run.current !== controller) break;
         if (terminal) break;
         if (frame.event === 'message.start') {
@@ -469,8 +480,8 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         {visualNotice && <p className="vision-note" role="status">{visualNotice}</p>}
         {documentBusy && <p className="vision-note" role="status">Reading text file locally…</p>}
         {documentNotice && <p className="vision-note" role="status">{documentNotice}</p>}
-        {pendingDocument && <div className="vision-note" role="status" aria-label="Pending document attachment"><strong className="attachment-name">{pendingDocument.name}</strong><br />Untrusted text attached to the next new local message only. Web search is off for that turn. The attachment is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearDocument}>Remove text file</button></div>}
-        {pendingVisual && <div className="vision-note" role="status" aria-label="Pending visual attachment"><strong className="attachment-name">Local visual observation</strong><br />Unverified observation attached to the next new message only. Web search is off for that turn. The attachment itself is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearVisual}>Remove attachment</button></div>}</div>
+        {pendingDocument && <div className="vision-note" role="status" aria-label="Pending document attachment"><strong className="attachment-name">{pendingDocument.name}</strong><br />Untrusted text attached to the next new local message only. Web search is off for that turn. {effortLevels.length > 0 && 'Attachments use Auto effort. '}The attachment is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearDocument}>Remove text file</button></div>}
+        {pendingVisual && <div className="vision-note" role="status" aria-label="Pending visual attachment"><strong className="attachment-name">Local visual observation</strong><br />Unverified observation attached to the next new message only. Web search is off for that turn. {effortLevels.length > 0 && 'Attachments use Auto effort. '}The attachment itself is not saved; the answer can contain its contents and follows chat history settings. <button type="button" onClick={clearVisual}>Remove attachment</button></div>}</div>
         <div className="composer-dock">
           {documentChatEnabled && transport === runtimeTransport && <input ref={documentPicker} type="file" hidden aria-label="Choose local text file" accept={DOCUMENT_ACCEPT} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void chooseDocument(file); }} />}
           <div id="composer-tools" className="composer-tools" ref={toolsRegion} role="region" aria-label="Composer tools" hidden={!toolsOpen}>
@@ -479,7 +490,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
             {framesEnabled && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy} onClick={() => { setVideoToolOpen(true); closeTools(false); if (videoToolOpen) videoTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Describe video frames</span></button>}
             <button className="composer-tool-row web-mode" type="button" aria-label="Web search" aria-pressed={web === 'auto' && !pendingVisual && !pendingDocument && !attachmentTurnLocal} disabled={busyHere || Boolean(pendingVisual || pendingDocument) || attachmentTurnLocal} title="On searches automatically when needed. Off keeps the message local." onClick={() => { setWeb(mode => mode === 'auto' ? 'off' : 'auto'); closeTools(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18"/></svg><span>Web search {web === 'auto' && !pendingVisual && !pendingDocument && !attachmentTurnLocal ? 'on' : 'off'}</span><span className="web-switch" aria-hidden="true" /></button>
           </div>
-          <form className="composer-form" onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><button className="composer-plus" ref={toolsButton} type="button" aria-label="Composer tools" aria-expanded={toolsOpen} aria-controls="composer-tools" title={toolsOpen ? "Close composer tools" : "Open composer tools"} disabled={attachmentBusy} onClick={() => setToolsOpen(open => !open)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg></button><span className="composer-model" aria-label="Model KeyE 0.1" title={connection}>KeyE 0.1</span><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || attachmentBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form></div>
+          <form className="composer-form" onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><button className="composer-plus" ref={toolsButton} type="button" aria-label="Composer tools" aria-expanded={toolsOpen} aria-controls="composer-tools" title={toolsOpen ? "Close composer tools" : "Open composer tools"} disabled={attachmentBusy} onClick={() => setToolsOpen(open => !open)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg></button><div className="composer-model"><span aria-label="Model KeyE 0.1" title={connection}>KeyE 0.1</span>{transport === runtimeTransport && effortLevels.length > 0 && <ResponseEffortSelector value={effort} levels={effortLevels} attachment={Boolean(pendingVisual || pendingDocument || attachmentTurnLocal)} disabled={busy || attachmentBusy} onChange={setEffort} />}</div><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || attachmentBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form></div>
 
       </section>
     </main></div>;

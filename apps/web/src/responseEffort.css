@@ -1,0 +1,30 @@
+.composer-model { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.response-effort { position: relative; flex: none; }
+.response-effort-trigger {
+  min-height: 36px; padding: 5px 8px; gap: 3px; border-radius: 28px;
+  background: transparent; color: inherit; font-size: inherit;
+}
+.response-effort-trigger[aria-expanded="true"] { background: var(--box); }
+.response-effort-trigger:disabled { background: transparent; }
+.response-effort-menu {
+  position: absolute; z-index: 36; bottom: calc(100% + 8px); right: 0;
+  width: min(248px, calc(100vw - 64px)); max-height: min(45dvh, 330px); overflow: auto;
+  padding: 6px; border-radius: 14px; background: var(--subtle); box-shadow: 0 8px 28px #0005;
+  white-space: normal; text-align: left;
+}
+.response-effort-menu[hidden] { display: none; }
+.response-effort-menu button {
+  display: flex; align-items: stretch; flex-direction: column; text-align: left; gap: 3px;
+  width: 100%; min-height: 44px; padding: 9px 11px; border-radius: 10px; background: transparent;
+}
+.response-effort-menu button[aria-pressed="true"] { background: var(--soft); }
+.response-effort-choice { display: flex; align-items: center; justify-content: space-between; }
+.response-effort-description, .response-effort-menu p { color: var(--muted); font-size: 12px; line-height: 1.45; font-weight: 400; }
+.response-effort-menu p { margin: 7px 10px 5px; }
+@media (max-width: 460px) {
+  .main:not(:has(.empty)) .composer-form:has(.response-effort) { grid-template-columns: 36px minmax(0,1fr) 36px; grid-template-rows: auto auto; }
+  .main:not(:has(.empty)) .composer-form:has(.response-effort) textarea { grid-column: 1/-1; grid-row: 1; }
+  .main:not(:has(.empty)) .composer-form:has(.response-effort) .composer-plus { grid-column: 1; grid-row: 2; }
+  .main:not(:has(.empty)) .composer-form:has(.response-effort) .composer-model { grid-column: 2; grid-row: 2; justify-self: end; }
+  .main:not(:has(.empty)) .composer-form:has(.response-effort) .composer-actions { grid-column: 3; grid-row: 2; }
+}
