@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/App';
-import { createMockTransport, type ChatTransport } from '../src/transport';
+import { createMockTransport, type ChatTransport, type ChatMessage } from '../src/transport';
 import type { Scenario } from '../src/stream';
 
 afterEach(cleanup);
@@ -12,7 +12,7 @@ function scenario(value: Scenario) { selected = value; }
 function renderMock() { selected = 'success'; return render(<App transport={createMockTransport(() => selected)} />); }
 
 it('shows accessible empty state, sends with focus, displays code and usage', async () => {
-  renderMock(); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy(); expect(screen.queryByText('Model One · 0.1')).toBeNull();
+  renderMock(); expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy(); expect(screen.queryByText('Model One · 0.1')).toBeNull();
   send('Explain code'); expect(document.activeElement).toBe(composer());
   await screen.findByText('Complete', {}, { timeout: 3000 }); expect(screen.getByText('12 input · 8 output')).toBeTruthy();
   const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -30,12 +30,12 @@ it('preserves partial response, retries without duplicate bubbles, and edits the
 it('stops via Escape, shows errors, and creates a new conversation by keyboard', async () => {
   renderMock(); send('Stop me'); await screen.findByText('Streaming'); fireEvent.keyDown(composer(), { key: 'Escape' }); await screen.findByText('Stopped');
   scenario('error'); fireEvent.click(screen.getByRole('button', { name: 'Retry' })); await screen.findByRole('alert', {}, { timeout: 2500 }); expect(screen.getByRole('alert').textContent).toContain('Mock stream interrupted');
-  fireEvent.keyDown(composer(), { key: 'n', ctrlKey: true, altKey: true }); expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy(); expect(document.activeElement).toBe(composer());
+  fireEvent.keyDown(composer(), { key: 'n', ctrlKey: true, altKey: true }); expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy(); expect(document.activeElement).toBe(composer());
 });
 
 
-it('shows KeyE 0.1 and searches local sessions without changing the active contract', async () => {
-  renderMock(); expect(screen.getAllByText('KeyE 0.1')).toHaveLength(2); expect(screen.getByLabelText('Model KeyE 0.1')).toBeTruthy();
+it('shows Keye 0.1 and searches local sessions without changing the active contract', async () => {
+  renderMock(); expect(screen.getAllByText('Keye 0.1')).toHaveLength(2); expect(screen.getByLabelText('Model Keye 0.1')).toBeTruthy();
   send('Searchable weather topic'); await screen.findByText('Complete', {}, { timeout: 3000 });
   expect(within(screen.getByRole('article', { name: 'You message' })).queryByText('You', { exact: true })).toBeNull();
   expect(within(screen.getByRole('article', { name: 'Rey message' })).queryByText('Rey', { exact: true })).toBeNull();
@@ -57,15 +57,19 @@ it('copies an answer, renames a session and deletes the last session safely', as
   send('alpha');
   fireEvent.click(await screen.findByRole('button', { name: 'Copy answer' }, { timeout: 3000 }));
   await waitFor(() => expect(copy).toHaveBeenCalledWith(expect.stringContaining('print(42)')));
-  const prompt = vi.spyOn(window, 'prompt').mockReturnValue('renamed');
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   try {
     fireEvent.click(screen.getByText('Rename session'));
+    const name = screen.getByRole('textbox', { name: 'Session name' });
+    expect(document.activeElement).toBe(name);
+    fireEvent.change(name, { target: { value: 'renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save session name' }));
     expect(screen.getByRole('heading', { name: 'renamed' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('History settings'));
     fireEvent.click(screen.getByText('Delete session'));
     expect(screen.queryByText('renamed')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy();
-  } finally { prompt.mockRestore(); confirm.mockRestore(); }
+    expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
+  } finally { confirm.mockRestore(); }
 });
 
 
@@ -117,25 +121,115 @@ it('shows decorative waiting dots only until response text arrives and closes th
 });
 
 
-it('adds a finalized choice to the existing draft without sending or replacing text', async () => {
-  const poll = '```keye-choice\n{"question":"Which language?","options":["Python","Rust","Go"]}\n```';
-  const stream = vi.fn(async function* () {
+const poll = '```keye-choice\n{"question":"Which language?","options":["Python","Rust","Go"]}\n```';
+function choiceTransport(gate: Promise<void> = Promise.resolve()) {
+  const stream = vi.fn(async function* (request: readonly ChatMessage[]) {
     yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'choice-fixture' } } as const;
+    if (request.length > 1) await gate;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: request.length === 1 ? poll : 'Acknowledged' } } as const;
+    yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
+  });
+  return { label: 'Choice fixture', stream } satisfies ChatTransport;
+}
+
+it('auto-sends one selected option, preserves unrelated draft, and keeps the selected card during and after streaming', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const transport = choiceTransport(gate);
+  render(<App transport={transport} />);
+  send('Ask for a choice');
+  await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
+  const choice = screen.getByRole('button', { name: 'B. Rust' });
+  fireEvent.click(choice);
+  fireEvent.click(choice);
+  try {
+    const card = screen.getByRole('region', { name: 'Choose an answer' });
+    expect(within(card).getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(card).getAllByRole('button').every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+    expect(transport.stream).toHaveBeenCalledTimes(2);
+    expect(transport.stream.mock.calls[1]?.[0].at(-1)).toEqual({ role: 'user', content: 'Rust' });
+    expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft');
+    expect(screen.getAllByRole('article', { name: 'You message' })).toHaveLength(2);
+    expect(document.activeElement).toBe(composer());
+  } finally { finish(); }
+  await screen.findByText('Acknowledged');
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+  expect(screen.getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
+  expect(screen.getByRole('region', { name: 'Choose an answer' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+  fireEvent.change(composer(), { target: { value: 'Go instead' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+  expect(screen.getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+});
+
+it('leaves a custom poll response editable in the draft without auto-sending it', async () => {
+  const transport = choiceTransport();
+  render(<App transport={transport} />);
+  send('Ask for a choice');
+  await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Write my own answer' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Custom answer' }), { target: { value: 'Kotlin' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Use answer' }));
+  expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft\nKotlin');
+  expect(document.activeElement).toBe(composer());
+  expect(transport.stream).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', false);
+});
+
+it('keeps an unselected historic poll disabled while another conversation streams', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const stream = vi.fn(async function* (request: readonly ChatMessage[]) {
+    yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'choice-fixture' } } as const;
+    if (request.at(-1)?.content === 'Hold response') await gate;
     yield { event: 'message.delta', data: { message_id: 'm', delta: poll } } as const;
     yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
   });
-  const transport: ChatTransport = { label: 'Choice fixture', stream };
-  render(<App transport={transport} />);
-  send('Ask for a choice');
-  const choice = await screen.findByRole('button', { name: 'B. Rust' });
-  fireEvent.change(composer(), { target: { value: 'Keep my draft' } });
-  fireEvent.click(choice);
-  expect((composer() as HTMLTextAreaElement).value).toBe('Keep my draft\nRust');
-  expect(document.activeElement).toBe(composer());
-  expect(stream).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit last' }));
-  expect(screen.queryByRole('button', { name: 'B. Rust' })).toBeNull();
-  expect(stream).toHaveBeenCalledTimes(1);
+  render(<App transport={{ label: 'Choice fixture', stream }} />);
+  send('First poll');
+  await screen.findByRole('button', { name: 'B. Rust' });
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  send('Hold response');
+  fireEvent.click(screen.getByRole('button', { name: 'First poll' }));
+  try {
+    const card = screen.getByRole('region', { name: 'Choose an answer' });
+    expect(within(card).getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'B. Rust' }));
+    expect(stream).toHaveBeenCalledTimes(2);
+  } finally { finish(); }
+  await waitFor(() => expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', false));
+});
+
+it('keeps the selected option after explicitly saved history reload without sending again', async () => {
+  const key = 'rey.chat.history.v1';
+  localStorage.removeItem(key);
+  const transport = choiceTransport();
+  try {
+    const view = render(<App transport={transport} />);
+    send('Ask for a choice');
+    fireEvent.click(await screen.findByRole('button', { name: 'B. Rust' }));
+    await screen.findByText('Acknowledged');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+    fireEvent.click(screen.getByLabelText('History settings'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save chats locally' }));
+    await waitFor(() => expect(localStorage.getItem(key)).toContain('"choiceSelection":{"offset":0,"answer":"Rust"}'));
+    view.unmount();
+    render(<App transport={transport} />);
+    const button = await screen.findByRole('button', { name: 'B. Rust' });
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button).toHaveProperty('disabled', true);
+    expect(transport.stream).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+  } finally { localStorage.removeItem(key); }
 });
 
 
@@ -152,7 +246,7 @@ it('omits only blank placeholder sessions while keeping an unsent draft reachabl
 });
 
 
-it('renders a partial fenced code box before completion without a visible language header or active copy', async () => {
+it('renders a partial fenced code box before completion with language header and inactive copy', async () => {
   let finish!: () => void;
   const gate = new Promise<void>(resolve => { finish = resolve; });
   const stream = vi.fn(async function* () {
@@ -170,11 +264,63 @@ it('renders a partial fenced code box before completion without a visible langua
     expect(region.textContent).toBe('print("hello")');
     expect(screen.getByText('Here is a snippet.')).toBeTruthy();
     expect(screen.queryByText('python', { exact: true })).toBeNull();
-    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect(container.querySelector('.code-head')?.textContent).toBe('Python');
     expect((screen.getByRole('button', { name: 'Copy python code' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText('Complete')).toBeNull();
   } finally { finish(); }
   await screen.findByText('Complete');
   await waitFor(() => expect((screen.getByRole('button', { name: 'Copy python code' }) as HTMLButtonElement).disabled).toBe(false));
   expect(screen.getByRole('region', { name: 'python code block' }).textContent).toBe('print("hello")\n');
+});
+
+it('renames an inactive conversation in its sidebar row without switching, and cancels safely', async () => {
+  renderMock(); send('Original title'); await screen.findByText('Complete', {}, { timeout: 3000 });
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  fireEvent.change(composer(), { target: { value: 'Preserve this draft' } });
+  const rename = screen.getByRole('button', { name: 'Rename Original title' });
+  fireEvent.click(rename);
+  const name = screen.getByRole('textbox', { name: 'Session name' });
+  expect(document.activeElement).toBe(name); expect((name as HTMLInputElement).value).toBe('Original title');
+  fireEvent.change(name, { target: { value: '   ' } });
+  expect(screen.getByRole('button', { name: 'Save session name' })).toHaveProperty('disabled', true);
+  fireEvent.change(name, { target: { value: 'Not saved' } });
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(document.activeElement).toBe(rename);
+  expect(screen.getByRole('button', { name: 'Original title' })).toBeTruthy();
+  fireEvent.click(rename); fireEvent.change(screen.getByRole('textbox', { name: 'Session name' }), { target: { value: 'Renamed in place' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save session name' }));
+  expect(screen.getByRole('button', { name: 'Renamed in place' })).toBeTruthy();
+  expect((composer() as HTMLTextAreaElement).value).toBe('Preserve this draft');
+  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
+});
+
+it('uses a circular running indicator with accessible state and clears it on stop', async () => {
+  const { container } = render(<App transport={createMockTransport('success', 120)} />);
+  send('Working now');
+  expect(container.querySelector('.conversation-running')?.getAttribute('aria-hidden')).toBe('true');
+  expect(screen.getByRole('button', { name: /Working now.*Response running/ })).toBeTruthy();
+  expect(container.querySelector('.conversation-running')?.textContent).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' })); await screen.findByText('Stopped');
+  expect(container.querySelector('.conversation-running')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Working now' })).toBeTruthy();
+});
+
+it('renders a GitHub repository tree header from explicit current-user intent without changing the model response', async () => {
+  const tree = 'project/\n├── src/\n└── README.md\n';
+  const reply = '```text\n' + tree + '```';
+  const stream = vi.fn(async function* () {
+    yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'fixture' } } as const;
+    yield { event: 'message.delta', data: { message_id: 'm', delta: reply } } as const;
+    yield { event: 'message.completed', data: { message_id: 'm', finish_reason: 'stop' } } as const;
+  });
+  const { container } = render(<App transport={{ label: 'Repo tree fixture', stream }} />);
+  send('Send me a GitHub repo structure for a Python project.');
+  const region = await screen.findByRole('region', { name: 'text code block' });
+  await waitFor(() => expect(container.querySelector('.code-head')?.textContent).toBe('GitHub repository'));
+  expect(region.textContent).toBe(tree);
+  expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe('/icons/lang-github.svg');
+  fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+  send('Show me a tree in plain text.');
+  await screen.findByRole('region', { name: 'text code block' });
+  await waitFor(() => expect(container.querySelector('.code-head')?.textContent).toBe('Plain text'));
 });

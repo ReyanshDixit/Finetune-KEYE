@@ -1,0 +1,19 @@
+# Bounded longer local replies
+
+The C++ browser displayed “Response cut off” after 384 completion tokens, matching the runtime output cap (the raw terminal was not captured). The tuned runtime capped its window at 2048 and default generation at 384; the Ollama request independently hardcoded `num_ctx=2048`. These are inference settings, not parameter count or fine-tuning. The existing model has 4.0B parameters, not an unlimited output budget.
+
+The verified `python3 -m api.keye_chat` launcher now enables a bounded profile only after existing tag/digest/GGUF/template verification, on hosts reporting at least 16 GiB physical RAM and a native Qwen3 context of at least 4096 tokens. An explicit request to write, implement, or generate a code artifact, or to give a long/detailed answer, selects that profile when no caller token or window override is supplied. A short-answer request, ordinary prompt, model other than the verified local tag, private visual/document attachment, and the explicit CPU benchmark profile retain their previous path. No request parameter can change the model or select an arbitrary extended window.
+
+| Setting | Ordinary pinned path (unchanged) | Eligible longer reply |
+|---|---:|---:|
+| Ollama context | 2048 | 4096 |
+| Default maximum output | 384 | 1024 |
+| Candidate history messages | 6 | 24 |
+| Input budget after output reserve and 16-token margin | 1648 | 3056 |
+| Generation deadline | Existing transport behavior | 300 s monotonic deadline with socket watchdog and existing 100 s idle bound |
+
+The existing context builder and conservative UTF-8 wire estimate still remove oldest non-pinned history and reject input that cannot fit. The exact output reserve is accounted for both during context assembly and before sending Ollama messages. Long context is a bounded sliding window, not permanent memory; early turns in a large chat may be lost. The HTTP body cap, admission lock, rate limiter, prompts, search, citation and privacy guards remain unchanged. Long replies bypass completion caching and recheck the pinned loopback inventory, native context capability and remote-model flags. Redirects are disabled for this path. Extended traffic uses only direct numeric-loopback HTTP, with a finite connect timeout and a cancellable socket watchdog covering request, headers and body reads. It never reads HTTP error bodies. Bounded 1 MiB probe responses, 4 MiB NDJSON wire input, 64 KiB assistant content, a finite frame cap, and mandatory terminal token metadata enforce the profile. The watchdog shuts down the connection on deadline and is joined on every response exit. Operating-system scheduling delays remain possible.
+
+The native model metadata on this Intel Mac reports 262144 context, 36 transformer blocks, eight key/value heads and 128-dimensional key/value states. At fp16, 4096 KV positions imply approximately 576 MiB versus 288 MiB for 2048 (estimate, not measured); this is intentionally far below the native maximum. The machine reports 16 GiB physical RAM. Other allocations and competing processes still matter. At roughly six generated tokens per second, 1024 tokens alone could take about three minutes on the existing CPU. A longer budget does not guarantee correct code, prevent model stop tokens, or speed generation. If the limit is reached, the existing `finish_reason: length` is preserved; failures remain failures. No weights, training run, provider costs, release gates or latency thresholds are changed.
+
+Regression tests exercise both actual chat API entry paths against mocked local Ollama metadata/NDJSON frames: ordinary versus longer budgets, explicit-call preservation, history retention, host and digest gate, local-only request, maximum tokens, deadline, stop/length events and injection refusal. Actual hardware long-code generation requires a separate supervised live test, not concurrent with another local model request.

@@ -65,3 +65,21 @@ evaluation, and the fail-closed release gate against
 The `rc-full-eval` job checks that holdout files are not training data, runs the
 leakage check, then runs the release gate fail-closed. If a report is missing or
 invalid, the job fails and does not promote anything.
+
+
+## Legacy functional-smoke boundary
+
+The multilingual-v1 smoke path in `eval/run_eval.py` executes only the three
+checked-in reference program/test pairs identified by exact content hashes.
+It validates the entire set before any execution. The helper in
+`eval/harness.py` refuses host execution unless the trusted-fixture argument is
+explicitly true; the existing AST checks and isolated Python interpreter flags
+are defense in depth for those reviewed fixtures, not a security sandbox.
+Changing a source, a test, the expected fixture count or the set requires
+separate fixture review and an explicit pin update; do not use this helper
+for model-generated, retrieved or uploaded code.
+
+Generated-program evaluation belongs in an independently reviewed, resource-
+bounded, network-isolated execution environment. The 3/3 legacy reference
+checks verify the smoke pipeline only, not multilingual functional accuracy
+or promotion eligibility. No release thresholds or verified evidence change.

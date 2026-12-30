@@ -1,0 +1,120 @@
+{
+  "classification": "local_synthetic_prompt_live_model_diagnostic_only",
+  "source_commit": "45513d3abe3d117316d4e6557d59eaceee990258",
+  "model": "keye-v1-tuned:latest",
+  "digest": "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244",
+  "first_attempt": "34489-byte request correctly rejected by 32768-byte limit; no generation",
+  "measured_request_bytes": 27949,
+  "effort": "high",
+  "retrieval": false,
+  "warmup_excluded": true,
+  "samples_per_variant": 2,
+  "runs": [
+    {
+      "mode": "warmup",
+      "total_ms": 11662.976188000357,
+      "ttft_ms": 10320.245070000055,
+      "assembly_ms": 112.7242219999971,
+      "context_sha256": "f98508f9214daaebef5881ff96b6e12aaa61468b09e13eefc1f52b0cc299cf68",
+      "estimated_context_tokens": 3055,
+      "answer_sha256": "71cc1c287668ec354d847a4d301aa1dda8215570ca1034811bd7a9d164df2c9a",
+      "usage": {
+        "prompt_tokens": 263,
+        "completion_tokens": 13,
+        "cached_tokens": 0,
+        "retrieval_tokens": 0,
+        "compression_ratio": 1.0
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "mode": "regex",
+      "total_ms": 2619.414920000054,
+      "ttft_ms": 690.1875110006586,
+      "assembly_ms": 461.7267499997979,
+      "context_sha256": "f98508f9214daaebef5881ff96b6e12aaa61468b09e13eefc1f52b0cc299cf68",
+      "estimated_context_tokens": 3055,
+      "answer_sha256": "71cc1c287668ec354d847a4d301aa1dda8215570ca1034811bd7a9d164df2c9a",
+      "usage": {
+        "prompt_tokens": 263,
+        "completion_tokens": 13,
+        "cached_tokens": 162,
+        "retrieval_tokens": 0,
+        "compression_ratio": 1.0
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "mode": "split",
+      "total_ms": 3810.5451040000844,
+      "ttft_ms": 561.0342930003753,
+      "assembly_ms": 190.77306499912083,
+      "context_sha256": "f98508f9214daaebef5881ff96b6e12aaa61468b09e13eefc1f52b0cc299cf68",
+      "estimated_context_tokens": 3055,
+      "answer_sha256": "71cc1c287668ec354d847a4d301aa1dda8215570ca1034811bd7a9d164df2c9a",
+      "usage": {
+        "prompt_tokens": 263,
+        "completion_tokens": 13,
+        "cached_tokens": 162,
+        "retrieval_tokens": 0,
+        "compression_ratio": 1.0
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "mode": "split",
+      "total_ms": 3121.984529000656,
+      "ttft_ms": 473.8694910001868,
+      "assembly_ms": 148.05971900022996,
+      "context_sha256": "f98508f9214daaebef5881ff96b6e12aaa61468b09e13eefc1f52b0cc299cf68",
+      "estimated_context_tokens": 3055,
+      "answer_sha256": "71cc1c287668ec354d847a4d301aa1dda8215570ca1034811bd7a9d164df2c9a",
+      "usage": {
+        "prompt_tokens": 263,
+        "completion_tokens": 13,
+        "cached_tokens": 162,
+        "retrieval_tokens": 0,
+        "compression_ratio": 1.0
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "mode": "regex",
+      "total_ms": 3673.4044889999495,
+      "ttft_ms": 898.1021680001504,
+      "assembly_ms": 524.6249669999088,
+      "context_sha256": "f98508f9214daaebef5881ff96b6e12aaa61468b09e13eefc1f52b0cc299cf68",
+      "estimated_context_tokens": 3055,
+      "answer_sha256": "71cc1c287668ec354d847a4d301aa1dda8215570ca1034811bd7a9d164df2c9a",
+      "usage": {
+        "prompt_tokens": 263,
+        "completion_tokens": 13,
+        "cached_tokens": 162,
+        "retrieval_tokens": 0,
+        "compression_ratio": 1.0
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "median_ms": {
+    "regex": {
+      "assembly_ms": 493.17585849985335,
+      "ttft_ms": 794.1448395004045,
+      "total_ms": 3146.4097045000017
+    },
+    "split": {
+      "assembly_ms": 169.4163919996754,
+      "ttft_ms": 517.4518920002811,
+      "total_ms": 3466.26481650037
+    }
+  },
+  "median_reduction_percent": {
+    "assembly_ms": 65.64787406362353,
+    "ttft_ms": 34.84162255265558,
+    "total_ms": -10.165717183712953
+  },
+  "correct_answer": "The orchard has seven blue baskets and a brass gate.",
+  "all_contexts_and_answers_identical": true,
+  "production_gate_evidence": false,
+  "deployed": false
+}

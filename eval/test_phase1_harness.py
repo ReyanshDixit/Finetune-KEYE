@@ -1,9 +1,11 @@
 """Offline Phase 1 harness tests. Fixtures are synthetic, not live model scores."""
 import hashlib, sys, unittest
+from unittest.mock import patch
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "datasets"), str(ROOT / "eval")]
 import curate, harness
+import run_eval
 
 # Offline test fixtures only — synthetic rows, not measured benchmark outputs.
 FIXTURES = [
@@ -55,13 +57,43 @@ class Phase1HarnessTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             harness.run_code_checks("https://example.test/untrusted.py", [])
         passed = harness.run_functional_tests(
-            "def add(a, b):\n    return a + b\n", ["assert add(1, 2) == 3"])
+            "def add(a, b):\n    return a + b\n", ["assert add(1, 2) == 3"], trusted_fixture=True)
         failed = harness.run_functional_tests(
-            "def add(a, b):\n    return a - b\n", ["assert add(1, 2) == 3"])
+            "def add(a, b):\n    return a - b\n", ["assert add(1, 2) == 3"], trusted_fixture=True)
         self.assertTrue(passed["passed"])
         self.assertFalse(failed["passed"])
-        compared = harness.run_functional_tests("print(4)", [], expected_output="4")
+        compared = harness.run_functional_tests("print(4)", [], expected_output="4", trusted_fixture=True)
         self.assertTrue(compared["passed"])
+
+    def test_host_functional_check_requires_explicit_trusted_fixture(self):
+        with patch.object(harness.subprocess, "run") as process:
+            verdict = harness.run_functional_tests("print(4)", [])
+            self.assertEqual(verdict["reason"], "trusted_fixture_required")
+            self.assertFalse(verdict["passed"])
+            process.assert_not_called()
+
+    def test_frozen_functional_fixture_set_matches_reviewed_content(self):
+        rows = run_eval.load_jsonl(run_eval.HOLDOUT)
+        with patch.object(harness, "run_functional_tests", return_value={"passed": True, "status": "pass"}) as run:
+            self.assertEqual(len(run_eval.functional_rows(rows)), 3)
+            self.assertEqual(run.call_count, 3)
+            self.assertTrue(all(call.kwargs == {"trusted_fixture": True} for call in run.call_args_list))
+
+    def test_modified_or_duplicate_fixture_set_never_runs_on_host(self):
+        from copy import deepcopy
+        rows = run_eval.load_jsonl(run_eval.HOLDOUT)
+        indices = [i for i, row in enumerate(rows) if row.get("category") == "code" and row.get("tests")]
+        changed = deepcopy(rows)
+        changed[indices[-1]]["answer"] += "\n# changed"
+        changed_test = deepcopy(rows)
+        changed_test[indices[-1]]["tests"].append("assert True")
+        variants = (changed, changed_test, rows + [rows[indices[0]]], [r for i, r in enumerate(rows) if i != indices[0]])
+        with patch.object(harness, "run_functional_tests") as run:
+            for variant in variants:
+                with self.subTest(length=len(variant)):
+                    with self.assertRaisesRegex(SystemExit, "unapproved functional fixture set"):
+                        run_eval.functional_rows(variant)
+            run.assert_not_called()
 
     def test_pinned_judge_revision_and_recorded_prompt_score(self):
         item = [{"id": "j1", "prompt": "Q", "answer": "A", "language": "en"}]

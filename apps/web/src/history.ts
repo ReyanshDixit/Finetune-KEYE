@@ -18,6 +18,17 @@ function parseMessage(value: unknown): Message | undefined {
       (value.role === 'user' && value.status !== 'complete')) return;
   const message: Message = { id: value.id, role: value.role, text: value.text, status: stableStatus(value.status as Status) };
   message.allowSources = value.allowSources === true;
+  if (value.choiceSelection !== undefined) {
+    const selection = value.choiceSelection;
+    if (message.role !== 'assistant' || message.status !== 'complete' || !record(selection)
+      || typeof selection.offset !== 'number' || !Number.isSafeInteger(selection.offset) || selection.offset < 0 || selection.offset >= message.text.length
+      || typeof selection.answer !== 'string' || !selection.answer.trim() || selection.answer.length > 120) return;
+    message.choiceSelection = { offset: selection.offset, answer: selection.answer };
+  }
+  if (value.contextOmittedTurns !== undefined) {
+    if (message.role !== 'assistant' || typeof value.contextOmittedTurns !== 'number' || !Number.isSafeInteger(value.contextOmittedTurns) || value.contextOmittedTurns < 1) return;
+    message.contextOmittedTurns = value.contextOmittedTurns;
+  }
   if (value.model !== undefined) { if (typeof value.model !== 'string') return; message.model = value.model; }
   if (value.error !== undefined) { if (typeof value.error !== 'string') return; message.error = value.error; }
   if (value.retryable !== undefined) { if (typeof value.retryable !== 'boolean') return; message.retryable = value.retryable; }

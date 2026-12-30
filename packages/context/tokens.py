@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-_TOKEN = re.compile(r"\S+")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -14,7 +13,7 @@ def count_tokens(text):
         raise TypeError("token text must be a string")
     if not text.strip():
         return 0
-    return len(_TOKEN.findall(text))
+    return len(str.split(text))
 
 
 def split_sentences(text):

@@ -59,3 +59,20 @@ it('previews only a selected local PNG and revokes the URL when removed', async 
     if (oldRevoke) Object.defineProperty(URL, 'revokeObjectURL', oldRevoke); else Reflect.deleteProperty(URL, 'revokeObjectURL');
   }
 });
+
+it('uses explicit local OCR mode with no semantic question, displays only unverified text, and never persists the image', async () => {
+  const mocked = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ observation: 'ORANGE 314\nSecond line', verified: false }) });
+  vi.stubGlobal('fetch', mocked);
+  render(<VisionPanel mode="ocr" onDismiss={() => {}} />);
+  expect(screen.queryByLabelText('Question')).toBeNull();
+  expect(screen.getByText(/OCR may miss or misread text/)).toBeTruthy();
+  const before = localStorage.length;
+  fireEvent.change(screen.getByLabelText(/PNG image/), { target: { files: [new File(['synthetic'], 'local.png', { type: 'image/png' })] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Read image text' }));
+  await screen.findByText(/ORANGE 314/);
+  const [url, request] = mocked.mock.calls[0]!;
+  expect(url).toBe('/v1/vision/ocr');
+  expect(JSON.parse(request.body)).toEqual({ image: btoa('synthetic'), question: 'Read visible text.' });
+  expect(request.credentials).toBe('omit'); expect(request.redirect).toBe('error');
+  expect(localStorage.length).toBe(before);
+});

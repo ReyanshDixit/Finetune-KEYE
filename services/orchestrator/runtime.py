@@ -14,6 +14,9 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
+from .interactive_formats import response_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE
+from .interactive_json import interactive_json_kind, normalize_interactive_json
+from .creator_response import creator_question, verified_creator_text
 from .compact_retrieval import select_sources
 from .backend import resolve_backend
 from .fake_model import FakeModel, TransientModelError
@@ -32,18 +35,21 @@ from .injection_guard import (
     neutralize_untrusted,
     prepare_snippet,
     sanitize_history_messages,
+    safe_code_key_reference,
 )
-from .ollama_backend import ModelUnavailableError, OllamaBackend, visual_local_transport
+from .ollama_backend import ModelUnavailableError, OllamaBackend, visual_local_transport, visual_backend_supported
+from . import long_code
+from .effort import OUTPUT_BUDGETS, request_effort
 from .visual_context import request_observation, snippet as visual_snippet, SOURCE as VISUAL_SOURCE
 from .document_context import request_document, snippet as document_snippet, SOURCE as DOCUMENT_SOURCE
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
-from .turns import resolve_turn
+from .turns import PUBLIC_KEYE_NAME, resolve_turn
 from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only
-from privacy import contains_sensitive
+from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
 from .routing import ModelRouter
-from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply
+from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -242,9 +248,15 @@ class Runtime:
     def _request_dict(self, request):
         if not isinstance(request, dict):
             raise TypeError("request must be a mapping")
+        effort = request_effort(self, request)
         visual = request_observation(self, request)
         document = request_document(self, request)
         prompt, messages = self._history_and_prompt(request)
+        extended = (effort is None and self.tuned and getattr(self.primary_model, "long_code_enabled", False)
+                    and visual_backend_supported(self.primary_model) and not (visual or document)
+                    and "max_output_tokens" not in request and "model_context_window" not in request
+                    and request.get("task", "answer") == "answer" and long_code.requested(prompt))
+        extended = extended or effort in {"medium", "high"}
         adapter = request.get("adapter") or self.default_adapter_id
         if self.model_one_mode:
             # Client system turns never replace the Model One prompt.
@@ -271,8 +283,12 @@ class Runtime:
         self.last_sources = sources
         self.last_search_status = search_status
         user_prompt = prompt
+        format_hint = None
         if self.model_one_mode:
             messages, history_flagged = sanitize_history_messages(messages)
+            if self.tuned and safe_code_key_reference(prompt):
+                messages = [{"role": item["role"], "content": redact(item["content"], emails=False, phones=False)}
+                            for item in messages]
             wrapped_history = []
             for item in messages:
                 if item.get("role") == "user":
@@ -286,18 +302,35 @@ class Runtime:
             snippets = [prepare_snippet(snippet) for snippet in snippets]
             current_flagged = bool(inspect_user_text(prompt) or contains_fence_escape(prompt))
             self.last_injection_detected = bool(history_flagged or current_flagged)
-            user_prompt = delimit_user_content(prompt)
+            format_hint = (response_format_guidance(prompt)
+                           if self.tuned and not (visual or document or current_flagged)
+                           and request.get("task", "answer") == "answer" else None)
+            safe_key_hint = (self.tuned and not current_flagged and not (visual or document)
+                             and request.get("task", "answer") == "answer" and safe_code_key_reference(prompt))
+            ownership_hint = (PUBLIC_OWNERSHIP_GUIDANCE if self.tuned and not current_flagged
+                              and "public_ownership" in plan.get("reasons", ()) and sources
+                              and search_status == "ok" and request.get("task", "answer") == "answer"
+                              and not (visual or document) else None)
+            credential_hint = ("Use environment variables or placeholders only. Never disclose real credentials or runtime configuration."
+                               if safe_key_hint and format_hint is None else None)
+            hints = [hint for hint in (format_hint, ownership_hint, credential_hint) if hint is not None]
+            user_prompt = delimit_user_content("\n\n".join([prompt, *hints]))
         return {
             "prefix": (("Based only on an unverified local visual observation. " if visual is not None and snippets else "")
                        + ("Based on the attached, unverified local document. " if document is not None and snippets else "")
                        + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
+            "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
+                                   "flow" if format_hint == FLOW_GUIDANCE else None),
             "system_prompt": system_prompt,
             "messages": messages,
             "summary": request.get("summary") or "",
             "snippets": snippets,
             "query": request.get("query") or prompt,
+            "creator_response": bool(self.tuned and request.get("_creator_response") is True
+                                     and creator_question(prompt) and request.get("task", "answer") == "answer"
+                                     and not (visual or document or snippets or sources)),
             "task": request.get("task") or "answer",
             "model": model_name,
             "adapter": adapter,
@@ -307,8 +340,12 @@ class Runtime:
             "sources": sources,
             **({"visual_observation": True} if visual is not None else {}),
             **({"document_attachment": True} if document is not None else {}),
-            "max_output_tokens": request.get("max_output_tokens", self.max_output_tokens),
-            "model_context_window": request.get(
+            **({"long_code": True} if extended else {}),
+            **({"effort": effort} if effort is not None else {}),
+            "max_output_tokens": (OUTPUT_BUDGETS[effort] if effort is not None else
+                                  long_code.OUTPUT_TOKENS if extended else
+                                  request.get("max_output_tokens", self.max_output_tokens)),
+            "model_context_window": long_code.CONTEXT_WINDOW if extended else request.get(
                 "model_context_window", self.model_context_window
             ),
             "safety_margin": request.get("safety_margin", self.safety_margin),
@@ -441,7 +478,12 @@ class Runtime:
                 if self.caches.embedding.get(text) is None:
                     self.caches.embedding.set(text, {"kind": "snippet", "tokens": count_tokens(text)})
         summary = self._maybe_summarize(req)
-        context = self.builder.build(
+        builder = self.builder
+        if req.get("long_code"):
+            builder = ContextBuilder(last_n_turns=long_code.HISTORY_MESSAGES,
+                                     retrieval_token_cap=self.builder.retrieval_token_cap,
+                                     top_k=self.builder.top_k, logger=self.builder.logger)
+        context = builder.build(
             system_prompt=req["system_prompt"],
             current_user=req["prompt"],
             history=req["messages"],
@@ -530,7 +572,8 @@ class Runtime:
             if evidence:
                 sources = messages.pop()
                 messages[-1]["content"] = sources["content"] + "\n\nQuestion:\n" + messages[-1]["content"]
-            budget = self.model_context_window - req["max_output_tokens"] - self.safety_margin
+            window = long_code.CONTEXT_WINDOW if req.get("long_code") else self.model_context_window
+            budget = window - req["max_output_tokens"] - self.safety_margin
             system = messages[0]["content"].encode("utf-8")
             measured_tokens = {
                 "44efd92d6a14f9fea94ec1e76ae475fb85236db4c024df657f2587fd61b3eb44": 213,
@@ -557,6 +600,7 @@ class Runtime:
                 req["max_output_tokens"],
                 task=req["task"],
                 messages=messages,
+                **({"long_code": True} if req.get("long_code") else {}),
             )
         generated["route"] = "primary"
         generated["fallback_used"] = False
@@ -587,6 +631,8 @@ class Runtime:
         return None
 
     def _prepare_turn(self, request):
+        if isinstance(request, dict):
+            request_effort(self, request)
         if not self.model_one_mode or not isinstance(request, dict):
             return request, None
         request_observation(self, request)
@@ -597,8 +643,24 @@ class Runtime:
         if self.tuned and (type(limit) is not int or not 0 < limit < self.model_context_window):
             raise ValueError("output budget must be positive and fit the local window")
         allow_bounded = not any(request.get(key) for key in ("retrieval", "snippets", "visual_observation", "document_attachment"))
-        route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded)
+        flag = request.get("retrieval")
+        supplied_claim_evidence = bool(request.get("snippets") or request.get("visual_observation") or request.get("document_attachment")
+                                       or (isinstance(flag, list) and flag)
+                                       or (isinstance(flag, dict) and flag.get("snippets")))
+        route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded,
+                                           supplied_claim_evidence=supplied_claim_evidence)
         self.last_injection_detected = route == "guard"
+        # The standalone creator attribution may be phrased by the pinned local
+        # model, but the complete answer must pass the exact factual validator.
+        if (route == "identity" and not task and self.tuned and self.backend == "ollama"
+                and creator_question(prompt) and request.get("task", "answer") == "answer"
+                and not supplied_claim_evidence and not request.get("snippets") and not isinstance(flag, (dict, list))):
+            return dict(request, prompt=prompt, messages=history, retrieval=False,
+                        _prefix="", _creator_response=True), None
+        # Only a pure greeting bypasses forced web search. It still goes through
+        # the normal model, history, and streamed output paths.
+        if route == "primary" and self.tuned and smalltalk_reply(prompt) and not supplied_claim_evidence and not isinstance(flag, (dict, list)):
+            request = dict(request, retrieval=False)
         if route != "guard" and is_search_followup(prompt):
             candidate = None
             if request.get("visual_observation") or request.get("document_attachment"):
@@ -672,6 +734,11 @@ class Runtime:
             self.breaker.record_failure()
             raise
 
+        if req.get("creator_response"):
+            return self._creator_result(context,
+                generated["text"] if generated.get("finish_reason") == "stop" else "",
+                generated.get("prompt_tokens"), generated.get("completion_tokens"))
+
         cached_tokens = prefix["tokens"] if prefix_hit or prefix else 0
         # Prefix cache: first lookup is a miss that then stores; subsequent
         # assembles of the same system prompt count as prefix hits.
@@ -693,6 +760,8 @@ class Runtime:
             text = self._finalize_model_one_text(req["prefix"] + text, req)
             if json_object_requested(req):
                 text = unwrap_json_object(text)
+            elif generated.get("finish_reason") == "stop":
+                text = normalize_interactive_json(text, interactive_json_kind(req))
             usage["completion_tokens"] = count_tokens(text)
         self.ledger.record(
             usage,
@@ -718,6 +787,15 @@ class Runtime:
             context,
             fallback_used=bool(generated.get("fallback_used")),
         )
+
+    def _creator_result(self, context, candidate, prompt_tokens=None, completion_tokens=None):
+        text, verified = verified_creator_text(candidate, PUBLIC_KEYE_NAME)
+        usage = dict(prompt_tokens=prompt_tokens or context.prompt_tokens,
+                     completion_tokens=completion_tokens or count_tokens(text), cached_tokens=0,
+                     retrieval_tokens=context.retrieval_tokens, compression_ratio=context.compression_ratio)
+        self.ledger.record(usage, extra_metrics={"cache_hit": False, "fallback_used": not verified})
+        return RuntimeResult(text, usage, "identity_generated" if verified else "identity_fallback",
+                             False, context, fallback_used=not verified)
 
     def _unavailable(self, req):
         text = req["prefix"] + ("I don't know. Web search is unavailable within the fast search budget. I could not verify this within the time budget." if req.get("plan", {}).get("search_budget_unavailable") else SEARCH_UNAVAILABLE_COMPLETION)
@@ -752,7 +830,9 @@ class Runtime:
         )
 
     def _cached_completion(self, req, context):
-        if req.get("visual_observation") or req.get("document_attachment"):
+        if self.tuned and (req.get("creator_response") or smalltalk_reply(req.get("raw_prompt"))):
+            return None
+        if req.get("effort") or req.get("long_code") or req.get("visual_observation") or req.get("document_attachment"):
             return None
         if self.tuned and (req["sources"] or req["plan"]["search"]):
             return None
@@ -766,7 +846,9 @@ class Runtime:
         return cached
 
     def _store_cached_completion(self, req, context, stored):
-        if req.get("visual_observation") or req.get("document_attachment"):
+        if self.tuned and (req.get("creator_response") or smalltalk_reply(req.get("raw_prompt"))):
+            return
+        if req.get("effort") or req.get("long_code") or req.get("visual_observation") or req.get("document_attachment"):
             return
         # A fail-closed search miss must not occupy the 300s response cache.
         # The next request should search again as soon as a provider is available.
@@ -831,11 +913,11 @@ class Runtime:
     def stream_sse(self, request, request_id, message_id):
         """Yield contracted SSE frames for POST /v1/chat/stream."""
         self.last_tool_events = []
-        retrieval_on = isinstance(request, dict) and self._retrieval_enabled(request)
         model = "primary"
         if isinstance(request, dict) and request.get("model"):
             model = str(request.get("model"))
         request, local = self._prepare_turn(request)
+        retrieval_on = isinstance(request, dict) and self._retrieval_enabled(request)
         if local:
             from .sse import start_event
             yield start_event(request_id, message_id, "assistant", resolve_model_id(model, self.catalog)["id"])
@@ -927,10 +1009,13 @@ class Runtime:
             buffered_local = local_guard and cited_history({**req, "messages": messages})
             citation_tail = LocalCitationTail(local_guard and not buffered_local)
             buffered_json = local_guard and json_object_requested(req)
-            buffered_stream = verified_stream or buffered_local or buffered_json
+            interactive_kind = interactive_json_kind(req) if local_guard and not buffered_json else None
+            creator_turn = bool(req.get("creator_response"))
+            buffered_stream = verified_stream or buffered_local or buffered_json or bool(interactive_kind) or creator_turn
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
             finish_reason = "stop"
+            model_terminal = False
             if req["prefix"]:
                 pieces.append(req["prefix"])
                 if not buffered_stream:
@@ -942,6 +1027,7 @@ class Runtime:
                         req["max_output_tokens"],
                         task=req["task"],
                         messages=messages,
+                        **({"long_code": True} if req.get("long_code") else {}),
                     ):
                         if event.get("kind") == "delta" and event.get("text"):
                             delta = citation_tail.feed(presentation.feed(event["text"]))
@@ -950,6 +1036,7 @@ class Runtime:
                                 if not buffered_stream:
                                     yield delta_event(message_id, delta)
                         elif event.get("kind") == "done":
+                            model_terminal = True
                             finish_reason = event.get("finish_reason", "stop")
                             prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                             completion_tokens = event.get("completion_tokens") or 0
@@ -961,11 +1048,22 @@ class Runtime:
                 self.breaker.record_success()
             except Exception:
                 self.breaker.record_failure()
+                if interactive_kind and not buffered_local:
+                    partial = "".join(pieces) + citation_tail.take_tail()
+                    if partial and not unsupported_retrieval_claim(partial, req):
+                        yield delta_event(message_id, partial)
                 raise
             tail = citation_tail.take_tail()
             text = "".join(pieces) + tail
+            if creator_turn:
+                # Attribution is checked as one complete factual statement;
+                # do not stream any unchecked identity claim to the browser.
+                result = self._creator_result(context, text if model_terminal and finish_reason == "stop" else "",
+                                              prompt_tokens, completion_tokens)
+                yield from iter_contract_sse(message_id, result.text, result.usage)
+                return
             if local_guard and unsupported_retrieval_claim(text, req):
-                if buffered_local or buffered_json or not pieces:
+                if buffered_local or buffered_json or interactive_kind or not pieces:
                     yield from iter_contract_sse(message_id, CITATION_UNVERIFIED, {
                         "prompt_tokens": prompt_tokens, "completion_tokens": count_tokens(CITATION_UNVERIFIED),
                         "cached_tokens": 0, "retrieval_tokens": context.retrieval_tokens,
@@ -978,9 +1076,12 @@ class Runtime:
                 pieces.append(tail)
                 if not buffered_stream:
                     yield delta_event(message_id, tail)
-            if buffered_local or buffered_json:
+            if buffered_local or buffered_json or interactive_kind:
                 if buffered_json and finish_reason == "stop":
                     text = unwrap_json_object(text)
+                    pieces = [text]
+                elif interactive_kind and model_terminal and finish_reason == "stop":
+                    text = normalize_interactive_json(text, interactive_kind)
                     pieces = [text]
                 for piece in pieces:
                     yield delta_event(message_id, piece)

@@ -1,5 +1,11 @@
 import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
 
+export const RESPONSE_EFFORTS = ['low', 'medium', 'high'] as const;
+export type ResponseEffort = typeof RESPONSE_EFFORTS[number];
+export function isResponseEffort(value: unknown): value is ResponseEffort {
+  return RESPONSE_EFFORTS.some(effort => effort === value);
+}
+
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type VisualObservation = { kind: 'unverified_visual_observation'; text: string; verified: false };
 const DOCUMENT_FORMATS = ['txt','md','csv','json','py','js','ts','jsx','tsx','rs','go','java','c','cpp','h','hpp','sh','bash','sql','html','css','yaml','yml','toml'] as const;
@@ -49,18 +55,58 @@ export function visualObservation(text: unknown): VisualObservation | null {
 }
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void, effort?: ResponseEffort): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
 }
 
+export const CHAT_BODY_MAX_BYTES = 32 * 1024;
+
+export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval, effort?: ResponseEffort): { body: string; omittedTurns: number } {
+  if (messages.length % 2 !== 1 || messages.some((message, index) =>
+      message.role !== (index % 2 === 0 ? 'user' : 'assistant') || typeof message.content !== 'string' || !message.content.trim())) {
+    throw new TransportError('Expected complete conversation turns followed by your current message.', false);
+  }
+  if (effort !== undefined && (!isResponseEffort(effort) || typeof retrieval === 'object')) {
+    throw new TransportError('Response effort must be Low, Medium or High, and is available only for text messages without attachments.', false);
+  }
+  const encoder = new TextEncoder();
+  const project = ({ role, content }: ChatMessage): ChatMessage => ({ role, content });
+  const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project), effort });
+  let start = messages.length - 1;
+  let bytes = encoder.encode(serialize(start)).length;
+  if (bytes > CHAT_BODY_MAX_BYTES) {
+    throw new TransportError('Your current message and any attachment exceed the 32 KiB request limit. Shorten the message or remove the attachment before sending again.', false);
+  }
+  while (start >= 2) {
+    const user = JSON.stringify(project(messages[start - 2]!));
+    const assistant = JSON.stringify(project(messages[start - 1]!));
+    const pairBytes = encoder.encode(user).length + encoder.encode(assistant).length + 2;
+    if (bytes + pairBytes > CHAT_BODY_MAX_BYTES) break;
+    bytes += pairBytes;
+    start -= 2;
+  }
+  return { body: serialize(start), omittedTurns: start / 2 };
+}
+
 // A 120s inactivity window leaves headroom beyond the local runtime's default 60s model timeout.
 const DEFAULT_IDLE_MS = 120_000;
+const EXTENDED_IDLE_MS = 330_000;
+const wordPattern = (terms: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}_])(?:${terms})(?![\\p{L}\\p{N}_])`, 'iu');
+const longAction = wordPattern('write|implement|generate|create|build|design|provide|show|give|produce|develop|rewrite|fix|complete|continue|likho|banao');
+const longArtifact = wordPattern('code|program|script|function|class|module|implementation|query|algorithm|endpoint|worker pool|code block');
+const explicitLong = wordPattern('(?:full|complete|detailed|long|comprehensive|extended)[\\p{White_Space}\\u001c-\\u001f]+(?:answer|response|explanation|analysis|code|program)');
+const shortAnswer = wordPattern('one[- ]line|one sentence|short answer|briefly|in a few words|yes or no');
+
+function requestsExtendedIdle(prompt: string): boolean {
+  const text = prompt.replace(/[\u0130\u0131]/g, 'i');
+  return !shortAnswer.test(text) && (explicitLong.test(text) || (longAction.test(text) && longArtifact.test(text)));
+}
 
 // Use a same-origin path; the development server proxies only this route to loopback.
-export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs = DEFAULT_IDLE_MS): ChatTransport {
-  return { label, async *stream(messages, signal, retrieval) {
+export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs?: number): ChatTransport {
+  return { label, async *stream(messages, signal, retrieval, onContextTrim, effort) {
     let retrievalPayload = retrieval;
     if (typeof retrieval === 'object') {
       if (retrieval && 'document_attachment' in retrieval) {
@@ -78,6 +124,11 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         retrievalPayload = { visual_observation: checked };
       }
     }
+    if (effort !== undefined && endpoint !== '/v1/chat/stream') throw new TransportError('Response effort is available only on the local chat endpoint.', false);
+    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload, effort);
+    if (omittedTurns) onContextTrim?.(omittedTurns);
+    const requestIdleMs = idleMs ?? (endpoint === '/v1/chat/stream' && typeof retrievalPayload !== 'object'
+      && (effort ? effort !== 'low' : requestsExtendedIdle(messages.at(-1)!.content)) ? EXTENDED_IDLE_MS : DEFAULT_IDLE_MS);
     const controller = new AbortController();
     const abortFromUser = () => controller.abort(signal.reason);
     if (signal.aborted) abortFromUser();
@@ -88,7 +139,7 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
       clearTimeout(timer);
       if (!controller.signal.aborted) timer = setTimeout(() => {
         timedOut = true; controller.abort(new DOMException('Runtime idle timeout', 'TimeoutError'));
-      }, idleMs);
+      }, requestIdleMs);
     };
     try {
       arm();
@@ -97,7 +148,7 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         response = await fetch(endpoint, {
           method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
           headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-          body: JSON.stringify({ retrieval: retrievalPayload, messages: messages.map(({ role, content }) => ({ role, content })) }),
+          body,
         });
       } catch (error) {
         if (controller.signal.aborted) throw error;
@@ -154,4 +205,4 @@ const fixtureMode = import.meta.env.DEV && import.meta.env.MODE === 'fixture';
 const fixtureIdleMs = fixtureMode ? Number(import.meta.env.VITE_FIXTURE_IDLE_MS) : NaN;
 export const runtimeTransport = createRuntimeTransport('/v1/chat/stream',
   fixtureMode ? 'Fixture preview · no model calls' : 'Runtime · local endpoint',
-  Number.isFinite(fixtureIdleMs) && fixtureIdleMs > 0 ? fixtureIdleMs : DEFAULT_IDLE_MS);
+  fixtureMode ? (Number.isFinite(fixtureIdleMs) && fixtureIdleMs > 0 ? fixtureIdleMs : DEFAULT_IDLE_MS) : undefined);

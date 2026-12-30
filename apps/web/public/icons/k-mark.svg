@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="porcelain" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff9ed"/><stop offset=".6" stop-color="#f6ead7"/><stop offset="1" stop-color="#dcb594"/></linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2c2420"/><stop offset="1" stop-color="#594337"/></linearGradient>
+  </defs>
+  <path fill="url(#porcelain)" d="M32 2C48 2 62 10 62 31C62 50 53 62 31 62C10 62 2 51 2 31C2 12 13 2 32 2Z"/>
+  <path fill="none" stroke="#fff9f0" stroke-opacity=".72" stroke-width="1.2" d="M31 4C46 4 59 12 60 31C60 49 50 60 31 60" stroke-linecap="round"/>
+  <path fill="url(#ink)" d="M17 14Q23 12 25 19L25 45Q24 53 17 50Q13 49 13 43L13 21Q13 16 17 14Z"/>
+  <path fill="url(#ink)" d="M27 29L41 15Q46 10 51 16Q54 20 49 25L37 32L50 42Q55 46 50 51Q46 55 41 50L27 36Q24 32 27 29Z"/>
+  <path fill="none" stroke="#fff9ed" stroke-opacity=".2" stroke-width="1.4" d="M17 20L17 42M43 17Q47 14 49 18" stroke-linecap="round"/>
+</svg>

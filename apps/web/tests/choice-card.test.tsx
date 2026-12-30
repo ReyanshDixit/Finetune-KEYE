@@ -16,9 +16,12 @@ describe('explicit choice fence', () => {
     expect(within(card).getByRole('heading', { name: 'Which language?' })).toBeTruthy();
     expect(onChoice).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole('button', { name: 'B. Rust' }));
-    expect(onChoice).toHaveBeenCalledExactlyOnceWith('Rust');
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith('Rust', 0, false);
+    fireEvent.click(within(card).getByRole('button', { name: 'A. Python' }));
+    expect(onChoice).toHaveBeenCalledTimes(1);
+    expect(within(card).getAllByRole('button').every(button => (button as HTMLButtonElement).disabled)).toBe(true);
     expect(within(card).getByRole('button', { name: 'B. Rust' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(card).getByRole('status').textContent).toContain('Review your draft');
+    expect(within(card).getByRole('status').textContent).toContain('Answer selected');
   });
 
   it('allows a custom answer with explicit confirmation and cancels without a callback', () => {
@@ -32,7 +35,31 @@ describe('explicit choice fence', () => {
     expect((screen.getByRole('textbox', { name: 'Custom answer' }) as HTMLInputElement).value).toBe('');
     fireEvent.change(screen.getByRole('textbox', { name: 'Custom answer' }), { target: { value: ' Kotlin ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use answer' }));
-    expect(onChoice).toHaveBeenCalledExactlyOnceWith('Kotlin');
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith('Kotlin', 0, true);
+    expect(screen.getByRole('button', { name: 'B. Rust' })).toHaveProperty('disabled', false);
+  });
+
+  it('keeps completed historical cards visible but inert and restores only the matching selected card', () => {
+    const text = valid + '\n\n' + valid;
+    const { rerender } = render(<MarkdownMessage text={text} showChoices />);
+    const cards = screen.getAllByRole('region', { name: 'Choose an answer' });
+    expect(cards).toHaveLength(2);
+    expect(cards.every(card => within(card).getAllByRole('button').every(button => (button as HTMLButtonElement).disabled))).toBe(true);
+    expect(screen.queryByRole('region', { name: 'keye-choice code block' })).toBeNull();
+    rerender(<MarkdownMessage text={text} showChoices choiceSelection={{ offset: valid.length + 2, answer: 'Rust' }} />);
+    const selected = screen.getAllByRole('button', { name: 'B. Rust' });
+    expect(selected[0]?.getAttribute('aria-pressed')).toBe('false');
+    expect(selected[1]?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('allows another choice if a callback rejects a stale click', () => {
+    const onChoice = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(<MarkdownMessage text={valid} onChoice={onChoice} />);
+    fireEvent.click(screen.getByRole('button', { name: 'A. Python' }));
+    expect(screen.getByRole('button', { name: 'A. Python' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'C. Go' }));
+    expect(onChoice).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'C. Go' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps streaming, incomplete and ordinary look-alike fences as code', () => {
@@ -81,7 +108,7 @@ describe('explicit choice fence', () => {
     expect(region.textContent).toBe(`${assignment}\n`);
     expect(region.getAttribute('data-language')).toBe('js');
     expect(screen.queryByText('js', { exact: true })).toBeNull();
-    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect(container.querySelector('.code-head')?.textContent).toBe('JavaScript');
     expect(container.querySelector('.code-string')?.textContent).toBe('"hello"');
     expect(container.querySelector('.code-keyword')?.textContent).toBe('const');
     fireEvent.click(screen.getByRole('button', { name: 'Copy js code' }));
@@ -89,14 +116,14 @@ describe('explicit choice fence', () => {
     await screen.findByText('Copied', { selector: '.sr-only' });
     expect(screen.getByRole('button', { name: 'Copy js code' }).getAttribute('title')).toBe('Copied');
   });
-  it('keeps unlabeled code free of visible headings and reports clipboard refusal accessibly', async () => {
+  it('labels unlabeled code generically and reports clipboard refusal accessibly', async () => {
     const writeText = vi.fn().mockRejectedValue(new Error('Clipboard blocked'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { container } = render(<MarkdownMessage text={'```\nhello\n```'} />);
     const code = screen.getByRole('region', { name: 'Code block' });
     expect(code.textContent).toBe('hello\n');
-    expect(screen.queryByText('Code', { exact: true })).toBeNull();
-    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect(screen.getByText('Code', { exact: true })).toBeTruthy();
+    expect(container.querySelector('.code-head')?.textContent).toBe('Code');
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     await screen.findByText('Copy unavailable', { selector: '.sr-only' });
     expect(screen.getByRole('button', { name: 'Copy code' }).getAttribute('title')).toBe('Copy unavailable');
