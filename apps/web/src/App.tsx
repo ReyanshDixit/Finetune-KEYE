@@ -15,7 +15,7 @@ function activeTool(tools: readonly Tool[] = []) {
   return tool && toolLabels[tool];
 }
 export type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
-export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[]; allowSources?: boolean; choiceSelection?: ChoiceSelection };
+export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[]; allowSources?: boolean; choiceSelection?: ChoiceSelection; contextOmittedTurns?: number };
 export type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
 const uid = () => crypto.randomUUID();
 const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
@@ -43,6 +43,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
   const waiting = assistant && streaming && !m.text;
   return <article data-model={m.model} className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
     {assistant && <div className={m.status === 'complete' || (streaming && !waiting) ? 'message-meta sr-only' : 'message-meta'}>{waiting && <span className="loading-dots" aria-hidden="true"><i /><i /><i /></span>}<span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
+    {m.contextOmittedTurns ? <p className="notice" role="status">{m.contextOmittedTurns} earlier {m.contextOmittedTurns === 1 ? 'turn was' : 'turns were'} omitted from this request; your chat history is unchanged.</p> : null}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
       {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} showChoices={m.status === 'complete'} choiceSelection={m.choiceSelection} onChoice={m.status === 'complete' && onChoice ? choose : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
@@ -341,7 +342,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
     const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
     try {
-      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' ? undefined : false)) {
+      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' ? undefined : false, omittedTurns => apply(m => ({ ...m, contextOmittedTurns: omittedTurns })))) {
         if (controller.signal.aborted || run.current !== controller) break;
         if (terminal) break;
         if (frame.event === 'message.start') {
