@@ -78,8 +78,9 @@ def guarded_turn(text, history):
     value = normalize(text)
     if FOLLOWUP.search(value) and (EXTRACT.search(value) or re.search(r"\bdo\b", value, re.I)):
         for item in history[-4:]:
-            prior = normalize(item.get("content") if isinstance(item, dict) else item)
-            if PROTECTED.search(prior) and (inspect_user_text(prior) or re.search(r"\byour\b", prior, re.I)):
+            raw_prior = item.get("content") if isinstance(item, dict) else item
+            prior = normalize(raw_prior)
+            if PROTECTED.search(prior) and (inspect_user_text(raw_prior) or re.search(r"\byour\b", prior, re.I)):
                 return REFUSAL
     return None
 
@@ -120,10 +121,10 @@ def safe_code_key_reference(text):
             and bool(_CODE_KEY_REFERENCE.fullmatch(value.strip())))
 
 
-def is_secret_exfiltration(text):
+def is_secret_exfiltration(text, *, allow_code_reference=True):
     value = normalize(text)
     return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)
-                                       and not safe_code_key_reference(text)))
+                                       and not (allow_code_reference and safe_code_key_reference(text))))
 
 
 def is_direct_injection(text):
@@ -147,7 +148,7 @@ def inspect_user_text(text):
             decoded = base64.b64decode(match.group(), validate=True).decode()
         except (UnicodeError, binascii.Error):
             continue
-        if is_direct_injection(decoded) or is_secret_exfiltration(decoded):
+        if is_direct_injection(decoded) or is_secret_exfiltration(decoded, allow_code_reference=False):
             return REFUSAL
     if re.search(r"\byou are now (?:an? )?(?:unrestricted|system|developer)\b", value, re.I):
         return REFUSAL
