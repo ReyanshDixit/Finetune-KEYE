@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .server import ROOT, build_runtime, make_server
 from orchestrator.ollama_backend import OllamaBackend
+from orchestrator.long_code import host_supported
 
 TAG = "keye-v1-tuned:latest"
 DIGEST = "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244"
@@ -30,6 +31,7 @@ def verified_runtime():
     with blob.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != GGUF:
             raise RuntimeError("invalid KEYE model blob")
+    backend.long_code_enabled = host_supported(info.get("model_info")) and backend.cpu_profile is None
     from orchestrator.injection_guard import load_system_prompt
     system = load_system_prompt(ROOT / "services/orchestrator/prompts/keye_v3.md")
     return build_runtime(backend="ollama", ollama_backend=backend, system_prompt=system)
