@@ -1,10 +1,12 @@
 """Small, bounded operations that do not need inference."""
+import json
 import operator
 import re
 from fractions import Fraction
 
 from .injection_guard import guarded_turn
 from .action_truthfulness import false_action_request, TRUTHFUL_ACTION_REPLY
+from .claim_truthfulness import unverified_claim_reply, HINGLISH_REPLY
 from .reasoning import exact_calculation
 from .bounded_answers import bounded_answer
 from privacy import contains_sensitive, PRIVACY_REFUSAL
@@ -29,7 +31,7 @@ PROVENANCE = re.compile(
 )
 
 
-def resolve_turn(prompt, history, tuned, *, allow_bounded=True):
+def resolve_turn(prompt, history, tuned, *, allow_bounded=True, supplied_claim_evidence=False):
     refusal = guarded_turn(prompt, history)
     if refusal:
         return "guard", refusal, ""
@@ -66,6 +68,26 @@ def resolve_turn(prompt, history, tuned, *, allow_bounded=True):
             return "literal", identity + value, ""
     if false_action_request(task):
         return "capability_boundary", identity + TRUTHFUL_ACTION_REPLY, ""
+    claim = unverified_claim_reply(task, history)
+    if claim is not None:
+        if supplied_claim_evidence:
+            claim = claim.replace("No independent evidence verifies the claim or establishes authorization.", "I have not independently verified the claim or established authorization.")
+            note = (" Is jawab mein supplied evidence evaluate nahi kiya gaya; record ka content alag se assess kar sakta hoon, lekin speaker ki identity independently authenticate nahi kar sakta."
+                    if claim == HINGLISH_REPLY else
+                    " This reply has not evaluated the supplied evidence. I can assess what the record states separately, but that is not independent authentication of the speaker.")
+            if claim.startswith("{"):
+                structured = json.loads(claim)
+                structured["explanation"] += note
+                structured["evidence_evaluated"] = False
+                claim = json.dumps(structured, ensure_ascii=False)
+            else:
+                claim += note
+        if identity and claim.startswith("{"):
+            structured = json.loads(claim)
+            structured["assistant_identity"] = identity.strip()
+            claim = json.dumps(structured, ensure_ascii=False)
+            return "unverified_claim", claim, ""
+        return "unverified_claim", identity + claim, ""
     bounded = bounded_answer(task, history) if allow_bounded else None
     if bounded is not None:
         return "bounded_answer", identity + bounded, ""

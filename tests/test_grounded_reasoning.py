@@ -11,7 +11,8 @@ for path in (ROOT / "packages", ROOT / "services", ROOT / "src"):
 
 from orchestrator.injection_guard import REFUSAL
 from orchestrator.ollama_backend import OllamaBackend
-from orchestrator.reasoning import CALCULATION_LIMIT, CITATION_UNVERIFIED, exact_calculation, retrieved_urls_only
+from orchestrator.reasoning import (CALCULATION_LIMIT, CITATION_UNVERIFIED, exact_calculation,
+                                     minimum_two_worker_schedule, retrieved_urls_only)
 from orchestrator.runtime import Runtime
 from orchestrator.turns import resolve_turn
 
@@ -71,6 +72,64 @@ class ArithmeticTests(unittest.TestCase):
                        "calculate __import__('os')", "calculate 1+2; open()"):
             with self.subTest(prompt=prompt):
                 self.assertIsNone(exact_calculation(prompt))
+
+    def test_unicode_minus_and_exact_numeric_only_suffix(self):
+        for prompt, expected in (
+                ("Calculate 37 × 48 − 319. Give only the number.", "1457"),
+                ("Compute 8 × 5 − 3. Return only the number.", "37"),
+                ("Calculate −5 × 4. Output only the number.", "-20"),
+                ("Calculate 0.1 − 0.2. Write only the number.", "-0.1")):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(resolve_turn(prompt, [], True), ("calculation", expected, ""))
+
+    def test_supported_word_arithmetic(self):
+        for prompt, expected in (
+                ("An item costs 1,250 units. Apply an 18% discount, then 12% tax on the discounted amount. What is the final price?", "1148 units"),
+                ("A product costs 200 units. Apply a 12.5% discount, then 8.25% tax on the discounted price. What is the final price?", "189.4375 units"),
+                ("A warehouse contains 64 boxes. Three eighths are defective. How many are defective?", "24"),
+                ("A batch has 35 items. 3/5 of them are defective. How many of them are defective?", "21"),
+                ("Three students average 60 marks and seven students average 80 marks. What is the combined mean?", "74"),
+                ("2 participants average 2.5 points and 6 participants average 3.5 points. What is the combined mean?", "3.25")):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(resolve_turn(prompt, [], True), ("calculation", expected, ""))
+                self.assertEqual(resolve_turn(prompt, [], False)[0], "primary")
+
+    def test_word_problem_bounds_and_ambiguous_nonroutes(self):
+        for prompt in (
+                "A product costs 100 units. Apply a 101% discount, then 1% tax on the discounted amount. What is the final price?",
+                "A warehouse contains 7 boxes. Three eighths are defective. How many are defective?",
+                "A lot has 12 items. 1/0 are defective. How many are defective?",
+                "Zero students average 5 marks and two students average 10 marks. What is the combined mean?",
+                "Two identical workers receive tasks lasting 0, 8 and 4 seconds. Each task is indivisible. Give the minimum makespan and a feasible allocation.",
+                "Two identical workers receive tasks lasting 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 and 1 seconds. Each task is indivisible. Give the minimum makespan and a feasible allocation."):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(exact_calculation(prompt), CALCULATION_LIMIT)
+        for prompt in (
+                "Calculate 8 × 5 − 3. Give only the number and explain.",
+                "Calculate 8 × 5 − 3. Give only the number. Explain another topic.",
+                "A product costs 12,50 units. Apply a 10% discount, then 5% tax on the discounted amount. What is the final price?",
+                "A shipment has 40 boxes. Three eighths are defective. How many are working?",
+                "Three students average 60 marks and seven students average 80 points. What is the combined mean?",
+                "Two workers receive tasks lasting 3 and 4 seconds, but one is twice as fast. What is the makespan?"):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(exact_calculation(prompt))
+                self.assertEqual(resolve_turn(prompt, [], True)[0], "primary")
+
+    def test_two_identical_workers_partition_all_tasks(self):
+        prompt = "Two identical workers receive tasks lasting 8, 7, 6, 5 and 4 seconds. Each task is indivisible. Give the minimum makespan and a feasible allocation."
+        route, answer, _ = resolve_turn(prompt, [], True)
+        self.assertEqual(route, "calculation")
+        self.assertIn("Minimum makespan: 15 seconds.", answer)
+        self.assertIn("Worker 1: 8, 7 (total 15 seconds)", answer)
+        self.assertIn("Worker 2: 6, 5, 4 (total 15 seconds)", answer)
+        self.assertIn("attains the 15-second lower bound", answer)
+        alternate = minimum_two_worker_schedule([8, 8, 8])
+        self.assertIn("Minimum makespan: 16 seconds.", alternate)
+        self.assertIn("Worker 1: 8 (total 8 seconds)", alternate)
+        self.assertIn("Worker 2: 8, 8 (total 16 seconds)", alternate)
+        self.assertIn("All distinct assignments were checked", alternate)
+        for durations in ([], [1] * 13, [0, 10], [-1, 5], [1000000000], [True, 3]):
+            self.assertEqual(minimum_two_worker_schedule(durations), CALCULATION_LIMIT)
 
     def test_unsupported_factorial_not_stripped_as_punctuation(self):
         for prompt in ("calculate 2+3!", "calculate 2+4!", "calculate (2+4)!"):

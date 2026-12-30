@@ -17,6 +17,47 @@ CALCULATION_LIMIT = "I cannot verify this arithmetic expression within the suppo
 CITATION_UNVERIFIED = "I don't know. A generated citation URL or retrieval timestamp could not be verified against the retrieved sources."
 URL = re.compile(r"https?://[^\s<>\x00-\x1f\"']+", re.I)
 
+NUMERIC_ONLY_SUFFIX = re.compile(
+    r"(?<=[.?])\s+(?:give|return|output|write) only (?:the )?number[.!]?\Z", re.I
+)
+INTEGER = r"[0-9]{1,12}"
+GROUPED_NUMBER = rf"(?:[0-9]{{1,3}}(?:,[0-9]{{3}}){{1,3}}(?:\.[0-9]{{1,12}})?|{NUMBER})"
+WORD_COUNTS = {word: i for i, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+)}
+DENOMINATORS = {
+    "half": 2, "halves": 2, "third": 3, "thirds": 3, "quarter": 4, "quarters": 4,
+    "fourth": 4, "fourths": 4, "fifth": 5, "fifths": 5, "sixth": 6, "sixths": 6,
+    "seventh": 7, "sevenths": 7, "eighth": 8, "eighths": 8, "ninth": 9,
+    "ninths": 9, "tenth": 10, "tenths": 10, "eleventh": 11, "elevenths": 11,
+    "twelfth": 12, "twelfths": 12,
+}
+COUNT = rf"(?:{INTEGER}|{'|'.join(WORD_COUNTS)})"
+DENOMINATOR = "|".join(DENOMINATORS)
+DISCOUNT_AND_TAX = re.compile(
+    rf"(?:an? (?:item|product)|the (?:item|product)) costs (?P<price>{GROUPED_NUMBER}) units?\.\s*"
+    rf"apply (?:an? )?(?P<discount>{NUMBER})% discount,? then (?P<tax>{NUMBER})% tax on the discounted (?:amount|price)\.\s*"
+    r"what is the final price\?", re.I,
+)
+FRACTION_COUNT = re.compile(
+    rf"(?:a |the )?(?:warehouse|inventory|shipment|container|batch|lot) (?:contains|has) (?P<count>{COUNT}) [a-z]{{2,24}}\.\s*"
+    rf"(?:(?P<n>{COUNT})\s*/\s*(?P<d>{COUNT})|(?P<wn>{COUNT}) (?P<wd>{DENOMINATOR}))"
+    r"(?: of them)? are defective\.\s*how many (?:of them )?are defective\?", re.I,
+)
+WEIGHTED_MEAN = re.compile(
+    rf"(?P<count1>{COUNT}) (?P<subjects>students|pupils|participants|samples|items|workers) average(?:d)? (?P<mean1>{NUMBER}) "
+    rf"(?P<metric>marks|points|seconds|kilograms|kg|units|scores) and (?P<count2>{COUNT}) (?P=subjects)"
+    rf" average(?:d)? (?P<mean2>{NUMBER}) (?P=metric)\.\s*what is the combined mean\?", re.I,
+)
+TWO_WORKERS = re.compile(
+    r"two identical workers receive tasks lasting (?P<durations>[0-9, ]{1,142}(?:and [0-9]{1,12})?) seconds\.\s*"
+    r"each task is indivisible\.\s*give the minimum makespan and a feasible allocation\.", re.I,
+)
+MAX_TASKS = 12
+TASK_DURATION = re.compile(r"[0-9]{1,9}")
+DURATION_LIST = re.compile(r"[0-9]{1,9}(?:,\s*[0-9]{1,9})*(?:(?:,)?\s+and\s+[0-9]{1,9})?\Z", re.I)
+
+
 
 def bounded(value):
     if max(abs(value.numerator).bit_length(), value.denominator.bit_length()) > MAX_BITS:
@@ -112,10 +153,80 @@ def render(value, decimal=False):
     return f"{sign}{quotient}.{''.join(digits)}" if digits else f"{sign}{quotient}"
 
 
+def parse_count(value):
+    return WORD_COUNTS[value.casefold()] if value.casefold() in WORD_COUNTS else int(value)
+
+
+def minimum_two_worker_schedule(durations):
+    """Enumerate bounded assignments; tasks are indivisible and durations positive."""
+    if not 1 <= len(durations) <= MAX_TASKS or any(type(n) is not int or not 1 <= n <= 999999999 for n in durations):
+        return CALCULATION_LIMIT
+    total = sum(durations)
+    best = (total + 1, 0)
+    for rest in range(1 << (len(durations) - 1)):
+        mask = (rest << 1) | 1
+        first = sum(n for i, n in enumerate(durations) if mask & (1 << i))
+        makespan = max(first, total - first)
+        if makespan < best[0]:
+            best = (makespan, mask)
+    makespan, mask = best
+    first = [n for i, n in enumerate(durations) if mask & (1 << i)]
+    second = [n for i, n in enumerate(durations) if not mask & (1 << i)]
+
+    def describe(tasks):
+        return f"{', '.join(map(str, tasks)) or 'none'} (total {sum(tasks)} seconds)"
+
+    lower = max(max(durations), (total + 1) // 2)
+    proof = (f"This attains the {lower}-second lower bound."
+             if makespan == lower else "All distinct assignments were checked to find the minimum.")
+    return (f"Minimum makespan: {makespan} seconds. Worker 1: {describe(first)}; "
+            f"Worker 2: {describe(second)}. {proof}")
+
+
+def exact_word_problem(text):
+    if len(text) > 512:
+        return None
+    if match := DISCOUNT_AND_TAX.fullmatch(text):
+        price = Fraction(match["price"].replace(",", ""))
+        discount = Fraction(match["discount"])
+        tax = Fraction(match["tax"])
+        if not 0 <= discount <= 100 or not 0 <= tax <= 100:
+            return CALCULATION_LIMIT
+        return render(bounded(bounded(price * (1 - discount / 100)) * (1 + tax / 100)), True) + " units"
+    if match := FRACTION_COUNT.fullmatch(text):
+        count = parse_count(match["count"])
+        numerator = parse_count(match["n"] or match["wn"])
+        denominator = parse_count(match["d"]) if match["d"] else DENOMINATORS[match["wd"].casefold()]
+        if not denominator or not 0 <= numerator <= denominator:
+            return CALCULATION_LIMIT
+        total = bounded(Fraction(count * numerator, denominator))
+        return str(total) if total.denominator == 1 else CALCULATION_LIMIT
+    if match := WEIGHTED_MEAN.fullmatch(text):
+        count1, count2 = map(parse_count, (match["count1"], match["count2"]))
+        if not count1 or not count2:
+            return CALCULATION_LIMIT
+        mean1, mean2 = map(Fraction, (match["mean1"], match["mean2"]))
+        weighted = bounded(bounded(count1 * mean1 + count2 * mean2) / (count1 + count2))
+        return render(weighted, True)
+    if match := TWO_WORKERS.fullmatch(text):
+        durations = match["durations"]
+        if not DURATION_LIST.fullmatch(durations):
+            return CALCULATION_LIMIT
+        return minimum_two_worker_schedule([int(n) for n in TASK_DURATION.findall(durations)])
+    return None
+
+
 def exact_calculation(text):
     if not isinstance(text, str):
         return None
-    prefix = PREFIX.fullmatch(text.strip())
+    text = text.strip().replace("−", "-")
+    try:
+        word_answer = exact_word_problem(text)
+    except (ValueError, OverflowError, ZeroDivisionError):
+        return CALCULATION_LIMIT
+    if word_answer is not None:
+        return word_answer
+    prefix = PREFIX.fullmatch(NUMERIC_ONLY_SUFFIX.sub("", text))
     if not prefix:
         return None
     expression = prefix[1].strip()

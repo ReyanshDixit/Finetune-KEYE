@@ -597,7 +597,12 @@ class Runtime:
         if self.tuned and (type(limit) is not int or not 0 < limit < self.model_context_window):
             raise ValueError("output budget must be positive and fit the local window")
         allow_bounded = not any(request.get(key) for key in ("retrieval", "snippets", "visual_observation", "document_attachment"))
-        route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded)
+        flag = request.get("retrieval")
+        supplied_claim_evidence = bool(request.get("snippets") or request.get("visual_observation") or request.get("document_attachment")
+                                       or (isinstance(flag, list) and flag)
+                                       or (isinstance(flag, dict) and flag.get("snippets")))
+        route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded,
+                                           supplied_claim_evidence=supplied_claim_evidence)
         self.last_injection_detected = route == "guard"
         if route != "guard" and is_search_followup(prompt):
             candidate = None
