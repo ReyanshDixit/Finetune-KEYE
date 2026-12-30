@@ -108,7 +108,7 @@ describe('explicit choice fence', () => {
     expect(region.textContent).toBe(`${assignment}\n`);
     expect(region.getAttribute('data-language')).toBe('js');
     expect(screen.queryByText('js', { exact: true })).toBeNull();
-    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect(container.querySelector('.code-head')?.textContent).toBe('JavaScript');
     expect(container.querySelector('.code-string')?.textContent).toBe('"hello"');
     expect(container.querySelector('.code-keyword')?.textContent).toBe('const');
     fireEvent.click(screen.getByRole('button', { name: 'Copy js code' }));
@@ -116,14 +116,14 @@ describe('explicit choice fence', () => {
     await screen.findByText('Copied', { selector: '.sr-only' });
     expect(screen.getByRole('button', { name: 'Copy js code' }).getAttribute('title')).toBe('Copied');
   });
-  it('keeps unlabeled code free of visible headings and reports clipboard refusal accessibly', async () => {
+  it('labels unlabeled code generically and reports clipboard refusal accessibly', async () => {
     const writeText = vi.fn().mockRejectedValue(new Error('Clipboard blocked'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { container } = render(<MarkdownMessage text={'```\nhello\n```'} />);
     const code = screen.getByRole('region', { name: 'Code block' });
     expect(code.textContent).toBe('hello\n');
-    expect(screen.queryByText('Code', { exact: true })).toBeNull();
-    expect(container.querySelector('.code-head')?.textContent).toBe('');
+    expect(screen.getByText('Code', { exact: true })).toBeTruthy();
+    expect(container.querySelector('.code-head')?.textContent).toBe('Code');
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     await screen.findByText('Copy unavailable', { selector: '.sr-only' });
     expect(screen.getByRole('button', { name: 'Copy code' }).getAttribute('title')).toBe('Copy unavailable');
