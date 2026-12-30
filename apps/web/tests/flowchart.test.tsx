@@ -1,8 +1,10 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import MarkdownMessage from '../src/MarkdownMessage';
 import { StreamingMessage } from '../src/CodeBlock';
 import { parseFlow } from '../src/FlowChart';
+import { App } from '../src/App';
+import type { ChatTransport } from '../src/transport';
 
 afterEach(cleanup);
 const fence = (value: unknown) => `\`\`\`keye-flow\n${JSON.stringify(value)}\n\`\`\``;
@@ -12,7 +14,7 @@ const valid = fence({ nodes, edges });
 
 describe('native flowchart', () => {
   it('renders bounded directed graph with accessible equivalent and no links, scripts, code or images', () => {
-    const { container } = render(<MarkdownMessage text={'## Policy flow\n\n' + valid} />);
+    const { container } = render(<MarkdownMessage showFlows text={'## Policy flow\n\n' + valid} />);
     const figure = screen.getByRole('figure', { name: 'Flowchart' });
     const graph = within(figure).getByRole('region', { name: 'Visual flowchart' });
     expect(graph.tabIndex).toBe(0);
@@ -30,7 +32,7 @@ describe('native flowchart', () => {
 
   it('renders a cycle deterministically without unbounded traversal', () => {
     const cycle = fence({ nodes: nodes.slice(0, 2), edges: [{ from: 'start', to: 'check' }, { from: 'check', to: 'start', label: 'Retry' }] });
-    const { container } = render(<MarkdownMessage text={cycle} />);
+    const { container } = render(<MarkdownMessage showFlows text={cycle} />);
     expect(screen.getByRole('figure', { name: 'Flowchart' })).toBeTruthy();
     expect(container.querySelector('svg')?.getAttribute('height')).toMatch(/^\d+$/);
     expect(container.querySelectorAll('g.keye-flowchart-edge')).toHaveLength(2);
@@ -40,7 +42,7 @@ describe('native flowchart', () => {
   it('renders a multilingual label without dropping code points', () => {
     const label = 'प्राप्त निर्देशを検証する 처리 결과';
     const chart = fence({ nodes: [{ id: 'a', label }, { id: 'b', label: 'Stop' }], edges: [{ from: 'a', to: 'b' }] });
-    const { container } = render(<MarkdownMessage text={chart} />);
+    const { container } = render(<MarkdownMessage showFlows text={chart} />);
     expect(container.querySelectorAll('rect')).toHaveLength(2);
     expect(container.querySelector('details ol')?.textContent).toContain(label);
   });
@@ -49,16 +51,48 @@ describe('native flowchart', () => {
     const { rerender } = render(<StreamingMessage text={valid} />);
     expect(screen.queryByRole('figure', { name: 'Flowchart' })).toBeNull();
     expect(screen.getByRole('region', { name: 'keye-flow code block' })).toBeTruthy();
-    rerender(<MarkdownMessage text={valid.slice(0, -3)} />);
+    rerender(<MarkdownMessage showFlows text={valid.slice(0, -3)} />);
     expect(screen.queryByRole('figure', { name: 'Flowchart' })).toBeNull();
     expect(screen.getByRole('region', { name: 'keye-flow code block' })).toBeTruthy();
-    rerender(<MarkdownMessage text={valid.replace('keye-flow', 'json')} />);
+    rerender(<MarkdownMessage showFlows text={valid.replace('keye-flow', 'json')} />);
     expect(screen.queryByRole('figure', { name: 'Flowchart' })).toBeNull();
     expect(screen.getByRole('region', { name: 'json code block' })).toBeTruthy();
   });
 
+
+  it.each(['stop', 'length', 'error', 'aborted'] as const)('only renders a native graph after a successful live finish (%s)', async terminal => {
+    const transport: ChatTransport = {
+      label: 'Flowchart fixture',
+      async *stream(_messages, signal) {
+        yield { event: 'message.start', data: { request_id: 'r', message_id: 'm', role: 'assistant', model: 'fixture' } };
+        yield { event: 'message.delta', data: { message_id: 'm', delta: valid } };
+        if (terminal === 'aborted') {
+          if (!signal.aborted) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+          return;
+        }
+        if (terminal === 'error') yield { event: 'error', data: { code: 'fixture', message: 'Fixture failure', retryable: true } };
+        else yield { event: 'message.completed', data: { message_id: 'm', finish_reason: terminal } };
+      },
+    };
+    render(<App transport={transport} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Draw a flowchart' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    if (terminal === 'stop') {
+      expect(await screen.findByRole('figure', { name: 'Flowchart' })).toBeTruthy();
+    } else {
+      if (terminal === 'aborted') {
+        await screen.findByRole('region', { name: 'keye-flow code block' });
+        fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+        await screen.findByText('Stopped');
+      } else if (terminal === 'length') await screen.findByText('Response cut off');
+      else await screen.findByRole('alert');
+      expect(await screen.findByRole('region', { name: 'keye-flow code block' })).toBeTruthy();
+      expect(screen.queryByRole('figure', { name: 'Flowchart' })).toBeNull();
+    }
+  });
+
   it('preserves a neighboring choice card and code block', () => {
-    render(<MarkdownMessage text={valid + '\n\n```keye-choice\n{"question":"Next?","options":["RAG","Fine-tuning"]}\n```\n\n```python\nprint(42)\n```'} showChoices />);
+    render(<MarkdownMessage showFlows text={valid + '\n\n```keye-choice\n{"question":"Next?","options":["RAG","Fine-tuning"]}\n```\n\n```python\nprint(42)\n```'} showChoices />);
     expect(screen.getByRole('figure', { name: 'Flowchart' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Choose an answer' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'python code block' }).textContent).toBe('print(42)\n');
@@ -87,7 +121,7 @@ describe('native flowchart', () => {
   ])('keeps malformed and over-limit objects as code (%j)', value => {
     const text = fence(value);
     expect(parseFlow(text)).toBeUndefined();
-    render(<MarkdownMessage text={text} />);
+    render(<MarkdownMessage showFlows text={text} />);
     expect(screen.queryByRole('figure', { name: 'Flowchart' })).toBeNull();
     expect(screen.getByRole('region', { name: 'keye-flow code block' })).toBeTruthy();
   });

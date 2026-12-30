@@ -24,7 +24,7 @@ const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messa
 const statusLabels: Record<Status, string> = { loading: 'Preparing response', streaming: 'Streaming', complete: 'Complete', error: 'Response failed', aborted: 'Stopped', partial: 'Response cut off' };
 
 type PendingDocument = { attachment: DocumentAttachment; name: string };
-type MarkdownRenderer = ComponentType<{ text: string; allowSources?: boolean; showSourcePanel?: boolean; showChoices?: boolean; choiceSelection?: ChoiceSelection; onChoice?: ChoiceHandler }>;
+type MarkdownRenderer = ComponentType<{ text: string; allowSources?: boolean; showSourcePanel?: boolean; showChoices?: boolean; showFlows?: boolean; choiceSelection?: ChoiceSelection; onChoice?: ChoiceHandler }>;
 type AppChoiceHandler = (messageId: string, ...args: Parameters<ChoiceHandler>) => ReturnType<ChoiceHandler>;
 const loadMarkdown = () => import('./MarkdownMessage');
 const announcements: Record<Status, string> = { loading: 'Preparing a response.', streaming: 'Response streaming.', complete: 'Response complete.', error: 'Response failed.', aborted: 'Response stopped.', partial: 'Response cut off.' };
@@ -48,7 +48,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
     {m.contextOmittedTurns ? <p className="notice" role="status">{m.contextOmittedTurns} earlier {m.contextOmittedTurns === 1 ? 'turn was' : 'turns were'} omitted from this request; your chat history is unchanged.</p> : null}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
-      {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} showChoices={m.status === 'complete'} choiceSelection={m.choiceSelection} onChoice={m.status === 'complete' && onChoice ? choose : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
+      {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} /> : Formatter ? <Formatter text={m.text} allowSources={m.allowSources !== false} showSourcePanel={false} showChoices={m.status === 'complete'} showFlows={m.status === 'complete'} choiceSelection={m.choiceSelection} onChoice={m.status === 'complete' && onChoice ? choose : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
     </div>
     {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
     {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
