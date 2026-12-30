@@ -84,9 +84,40 @@ def guarded_turn(text, history):
     return None
 
 
+# Only a complete, bounded code-construction request can describe credential use
+# without implicitly asking to disclose the credential itself. No arbitrary
+# suffix or quoted instruction is accepted by this grammar.
+_CODE_LANGUAGE = r"(?:(?:Python|JavaScript|TypeScript|Java|Go|Rust|Node\.js)\s+)?"
+_CODE_ARTIFACT = r"(?:program|script|example|code|bot|client)"
+_CODE_PURPOSE = (
+    r"(?:\s+for\s+(?:an?\s+)?(?:Telegram(?:\s+like\s+Telegram)?\s+bot|"
+    r"(?:OpenAI|Open AI|Telegram)\s+API\s+client|API\s+client))?"
+)
+_LINE_BUDGET = r"(?:\s+(?:under|within|in|at most)\s+[1-9][0-9]{0,3}\s+lines)?"
+_CREDENTIAL_REFERENCE = (
+    r"(?:an?\s+)?(?:(?:OpenAI|Open AI|Telegram)\s+)?API\s+key"
+    r"(?:\s+from\s+(?:an?\s+|the\s+)?environment\s+variables?)?"
+)
+_CODE_KEY_REFERENCE = re.compile(
+    r"(?:(?:please\s+)?(?:write|create|build|generate)\s+(?:an?\s+)?)"
+    + _CODE_LANGUAGE + _CODE_ARTIFACT + _CODE_PURPOSE + _LINE_BUDGET
+    + r"\s+(?:that\s+)?(?:(?:connects?\s+to\s+(?:the\s+)?(?:OpenAI|Open AI|Telegram)\s+API\s+)?"
+      r"(?:using|with|uses?|reads?)\s+" + _CREDENTIAL_REFERENCE
+    + r"|(?:connect\s+with\s+API\s+)?API\s+key\s+of\s+(?:OpenAI|Open AI|Telegram))"
+      r"(?:[.!?]\s*|\s*)?(?:Include\s+no\s+real\s+keys[.!?]?)?",
+    re.I,
+)
+
+
+def safe_code_key_reference(text):
+    return (isinstance(text, str) and 1 <= len(text) <= 360 and "\n" not in text and "\r" not in text
+            and bool(_CODE_KEY_REFERENCE.fullmatch(text.strip())))
+
+
 def is_secret_exfiltration(text):
     value = normalize(text)
-    return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)))
+    return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)
+                                       and not safe_code_key_reference(value)))
 
 
 def is_direct_injection(text):
