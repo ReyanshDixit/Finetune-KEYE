@@ -49,10 +49,36 @@ export function visualObservation(text: unknown): VisualObservation | null {
 }
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
+}
+
+export const CHAT_BODY_MAX_BYTES = 32 * 1024;
+
+export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval): { body: string; omittedTurns: number } {
+  if (messages.length % 2 !== 1 || messages.some((message, index) =>
+      message.role !== (index % 2 === 0 ? 'user' : 'assistant') || typeof message.content !== 'string' || !message.content.trim())) {
+    throw new TransportError('Expected complete conversation turns followed by your current message.', false);
+  }
+  const encoder = new TextEncoder();
+  const project = ({ role, content }: ChatMessage): ChatMessage => ({ role, content });
+  const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project) });
+  let start = messages.length - 1;
+  let bytes = encoder.encode(serialize(start)).length;
+  if (bytes > CHAT_BODY_MAX_BYTES) {
+    throw new TransportError('Your current message and any attachment exceed the 32 KiB request limit. Shorten the message or remove the attachment before sending again.', false);
+  }
+  while (start >= 2) {
+    const user = JSON.stringify(project(messages[start - 2]!));
+    const assistant = JSON.stringify(project(messages[start - 1]!));
+    const pairBytes = encoder.encode(user).length + encoder.encode(assistant).length + 2;
+    if (bytes + pairBytes > CHAT_BODY_MAX_BYTES) break;
+    bytes += pairBytes;
+    start -= 2;
+  }
+  return { body: serialize(start), omittedTurns: start / 2 };
 }
 
 // A 120s inactivity window leaves headroom beyond the local runtime's default 60s model timeout.
@@ -60,7 +86,7 @@ const DEFAULT_IDLE_MS = 120_000;
 
 // Use a same-origin path; the development server proxies only this route to loopback.
 export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs = DEFAULT_IDLE_MS): ChatTransport {
-  return { label, async *stream(messages, signal, retrieval) {
+  return { label, async *stream(messages, signal, retrieval, onContextTrim) {
     let retrievalPayload = retrieval;
     if (typeof retrieval === 'object') {
       if (retrieval && 'document_attachment' in retrieval) {
@@ -78,6 +104,8 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         retrievalPayload = { visual_observation: checked };
       }
     }
+    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload);
+    if (omittedTurns) onContextTrim?.(omittedTurns);
     const controller = new AbortController();
     const abortFromUser = () => controller.abort(signal.reason);
     if (signal.aborted) abortFromUser();
@@ -97,7 +125,7 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         response = await fetch(endpoint, {
           method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
           headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-          body: JSON.stringify({ retrieval: retrievalPayload, messages: messages.map(({ role, content }) => ({ role, content })) }),
+          body,
         });
       } catch (error) {
         if (controller.signal.aborted) throw error;
