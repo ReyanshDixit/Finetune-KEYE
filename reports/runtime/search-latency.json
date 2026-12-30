@@ -200,5 +200,108 @@
       "baseline_status": "search_unavailable",
       "comparison": "paired same provider delay; timeout may change availability"
     }
-  ]
+  ],
+  "continuation_live": {
+    "classification": "live public provider retrieval only; no model generation",
+    "provider": "wikipedia",
+    "captured_at": "2026-12-30T03:45:00.900969+00:00",
+    "p50_ms": 995.268,
+    "p95_ms": 1433.991,
+    "trigger_fraction": 0.5555555555555556,
+    "attempted": 9,
+    "triggered": 5,
+    "successes": 4,
+    "rows": [
+      {
+        "case_id": "smalltalk",
+        "prompt_sha256": "185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969",
+        "triggered": false,
+        "search_ms": 0.001,
+        "status": "local",
+        "reason": null,
+        "sources_count": 0,
+        "cached": false
+      },
+      {
+        "case_id": "local-code",
+        "prompt_sha256": "4e18fb55e08a8f2c8dec06e2aad59d2d28317b4ac59d45613f316e074aa47a26",
+        "triggered": false,
+        "search_ms": 0.002,
+        "status": "local",
+        "reason": null,
+        "sources_count": 0,
+        "cached": false
+      },
+      {
+        "case_id": "local-algorithm",
+        "prompt_sha256": "ad1f30a43c4cdbbc793038f808ea3dbba149e69e62f6f8eb4d594481984afb04",
+        "triggered": false,
+        "search_ms": 0.001,
+        "status": "local",
+        "reason": null,
+        "sources_count": 0,
+        "cached": false
+      },
+      {
+        "case_id": "local-concept",
+        "prompt_sha256": "18d2c898e3f27ef649c17be634c7b0eaa150cd2897219ade422f72322ce7d0ea",
+        "triggered": false,
+        "search_ms": 0.001,
+        "status": "local",
+        "reason": null,
+        "sources_count": 0,
+        "cached": false
+      },
+      {
+        "case_id": "current-fact",
+        "prompt_sha256": "ad982e087e114e3b9c66555a551c1eecdbbfbd398a6e6710ed5198e88ca216d0",
+        "triggered": true,
+        "search_ms": 1433.991,
+        "status": "search_unavailable",
+        "reason": "deadline",
+        "sources_count": 0,
+        "cached": false
+      },
+      {
+        "case_id": "freshness",
+        "prompt_sha256": "d2ebe0877d3ea47b5dbc5d8218d482f98e188d98b4f61132fb10ed50586f29b1",
+        "triggered": true,
+        "search_ms": 1066.067,
+        "status": "ok",
+        "reason": null,
+        "sources_count": 3,
+        "cached": false
+      },
+      {
+        "case_id": "explicit-public",
+        "prompt_sha256": "bc5f3425478d0a318c4cba7eaf2e05fb22c2db9ab49eb54bcbb5196f34e7154b",
+        "triggered": true,
+        "search_ms": 739.564,
+        "status": "ok",
+        "reason": null,
+        "sources_count": 3,
+        "cached": false
+      },
+      {
+        "case_id": "cached-public",
+        "prompt_sha256": "bc5f3425478d0a318c4cba7eaf2e05fb22c2db9ab49eb54bcbb5196f34e7154b",
+        "triggered": true,
+        "search_ms": 1.92,
+        "status": "ok",
+        "reason": null,
+        "sources_count": 3,
+        "cached": true
+      },
+      {
+        "case_id": "public-fact",
+        "prompt_sha256": "e4b0536e95b3d90fa440481469a952ddabe431e1bcecc408b3081beb200478a8",
+        "triggered": true,
+        "search_ms": 995.268,
+        "status": "ok",
+        "reason": null,
+        "sources_count": 3,
+        "cached": false
+      }
+    ]
+  }
 }

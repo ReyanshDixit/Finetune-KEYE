@@ -123,6 +123,26 @@ class FastPublicSearchTests(unittest.TestCase):
                 self.assertFalse(search_runtime_web("CEO Synthetic Company",fake_mode=False)["cached"])
             self.assertEqual(fixture.call_count,4)
 
+    def test_fast_cache_hour_and_default_cache_isolated(self):
+        with search_providers._lock:
+            search_providers._cache.clear()
+            search_providers._calls.clear()
+        self.addCleanup(lambda: search_providers._cache.clear())
+        self.addCleanup(lambda: search_providers._calls.clear())
+        with patch("search_providers.wikipedia", return_value={"sources":[row()]}) as fixture:
+            start = time.monotonic()
+            self.assertFalse(search_runtime_web("Python guide",fake_mode=False)["cached"])
+            key = ("wikipedia", "", __import__("hashlib").sha256(b"Python guide").digest(), "en")
+            self.assertGreaterEqual(search_providers._cache[key+("fast",)][0], start+3600)
+            with patch.dict(os.environ, {"KEYE_FAST_SEARCH":"0"}):
+                self.assertFalse(search_runtime_web("Python guide",fake_mode=False)["cached"])
+                self.assertLess(search_providers._cache[key][0], start+605)
+            self.assertTrue(search_runtime_web("Python   guide",fake_mode=False)["cached"])
+            with search_providers._lock:
+                search_providers._cache[key+("fast",)] = (time.monotonic()-1,[row()])
+            self.assertFalse(search_runtime_web("Python guide",fake_mode=False)["cached"])
+            self.assertEqual(fixture.call_count,3)
+
     def test_invalid_empty_expired_and_preexisting_invalid_cache_never_reused(self):
         with search_providers._lock: search_providers._cache.clear(); search_providers._calls.clear()
         self.addCleanup(lambda: search_providers._cache.clear())
@@ -133,7 +153,7 @@ class FastPublicSearchTests(unittest.TestCase):
                     self.assertEqual(search_runtime_web("Python guide",fake_mode=False)["status"],"search_unavailable")
                 self.assertEqual(provider.call_count,2)
                 self.assertFalse(search_providers._cache)
-        key=("wikipedia", "", __import__("hashlib").sha256(b"Python guide").digest(), "en")
+        key=("wikipedia", "", __import__("hashlib").sha256(b"Python guide").digest(), "en", "fast")
         with search_providers._lock: search_providers._cache[key]=(time.monotonic()+60,[row("http://127.0.0.1/private")])
         with patch("search_providers.wikipedia",return_value={"sources":[row()]}) as provider:
             self.assertFalse(search_runtime_web("Python guide",fake_mode=False)["cached"])
@@ -173,7 +193,11 @@ class FastPublicSearchTests(unittest.TestCase):
             events="".join(runtime.stream_sse({"prompt":"Who is the CEO of Synthetic Company right now?","retrieval":True},"r","m"))
             text = "".join(json.loads(block.split("data: ", 1)[1])["delta"] for block in events.strip().split("\n\n") if block.startswith("event: message.delta\n"))
             self.assertIn("within the fast search budget",text)
-            self.assertIn("cannot verify",text)
+            self.assertIn("I could not verify this within the time budget",text)
+            self.assertNotIn("https://", text)
+            statuses=[json.loads(block.split("data: ",1)[1]) for block in events.strip().split("\n\n") if block.startswith("event: tool.status\n")]
+            self.assertIn({"name":"web_search","state":"started"},statuses)
+            self.assertIn({"name":"web_search","state":"completed"},statuses)
             self.assertIn("event: message.completed",events)
             self.assertEqual(provider.call_count,1)
             events="".join(runtime.stream_sse({"prompt":"Who is the CEO of Synthetic Company right now?","retrieval":False},"r","m"))

@@ -25,6 +25,7 @@ from web_search import MAX_BYTES, MAX_SOURCES, USER_AGENT, SearchError, clean_te
 from web_search import search as wikipedia
 
 TTL = 600
+FAST_TTL = 3600
 RATE = 20
 TIMEOUT = 5
 _cache = {}
@@ -57,7 +58,7 @@ def checked_query(query):
     return query
 
 
-def cached(key, load, *, use_cache=True, cache_if=bool, validate_cached=False):
+def cached(key, load, *, use_cache=True, cache_if=bool, validate_cached=False, ttl=TTL):
     budget_checkpoint()
     with _lock:
         now = time.monotonic()
@@ -80,7 +81,7 @@ def cached(key, load, *, use_cache=True, cache_if=bool, validate_cached=False):
             budget_checkpoint()
             if len(_cache) >= 128:
                 del _cache[next(iter(_cache))]
-            _cache[key] = (time.monotonic() + TTL, copy.deepcopy(value))
+            _cache[key] = (time.monotonic() + ttl, copy.deepcopy(value))
     return value, False
 
 
@@ -231,9 +232,12 @@ def _lookup(query, language, provider, *, use_cache=True):
     from retrieval import plan_runtime_query
     use_cache = use_cache and not plan_runtime_query(query)["search"] and not (language == "en" and _role_question(query))
     fast = budget_active()
-    rows, hit = cached((name, base, hashlib.sha256(query.encode()).digest(), language), load, use_cache=use_cache,
+    key = (name, base, hashlib.sha256(query.encode()).digest(), language)
+    if fast:
+        key += ("fast",)
+    rows, hit = cached(key, load, use_cache=use_cache,
                        cache_if=(lambda rows: valid_payload({"status": "ok", "results": rows})) if fast else bool,
-                       validate_cached=fast)
+                       validate_cached=fast, ttl=FAST_TTL if fast else TTL)
     return name, rows, hit
 
 
