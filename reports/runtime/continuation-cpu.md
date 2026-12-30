@@ -6,7 +6,7 @@ Pinned local model digest `c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154
 
 | Requested profile (one axis from 4-thread baseline) | Samples | p50 ms | p95 ms | TTFT p95 ms | median decode tok/s | median prefill ms | median decode ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Current default, auto threads | | 5/5 | 8174.027 | 24893.377 | 16649.858 | 7.744 | 467.989 | 7543.502 |
+| Current default, auto threads | 5/5 | 8174.027 | 24893.377 | 16649.858 | 7.744 | 467.989 | 7543.502 |
 | threads_4 | 5/5 | 5805.238 | 24682.755 | 15586.115 | 8.442 | 573.664 | 5212.144 |
 | threads_2 | 5/5 | 12633.525 | 31896.332 | 17271.433 | 4.711 | 1218.160 | 11514.030 |
 | threads_6 | 5/5 | 7605.796 | 17415.854 | 10741.912 | 8.892 | 440.198 | 6673.849 |
@@ -17,7 +17,7 @@ Pinned local model digest `c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154
 | batch_128 | 5/5 | 8177.361 | 24495.801 | 13866.983 | 5.987 | 707.829 | 7447.936 |
 | batch_512 | 5/5 | 8012.220 | 24399.001 | 12810.327 | 6.013 | 817.880 | 7317.815 |
 | keep_alive_300s | 5/5 | 7815.913 | 12341.503 | 821.518 | 5.540 | 684.218 | 7155.199 |
-| Full attempt, selected 4 threads / 300s keep-alive | | 5/100 | 7446.003 | 11820.098 | 904.990 | 6.249 | 657.207 | 6767.661 |
+| Full attempt, selected 4 threads / 300s keep-alive | 5/100 | 7446.003 | 11820.098 | 904.990 | 6.249 | 657.207 | 6767.661 |
 
 Physical cores = six, so threads_6 covers both requested six and physical_cores. Baseline context 2048 and the requested length variants 1024/4096 are measured; 1024/4096 are diagnostic only. KV f16/q8_0 and flash on/off: BLOCKED, recognized daemon-only variables; no verified per-request field, no isolated daemon or owner-approved service restart. Prefix is identical but prefix-cache hit rate is BLOCKED because the API has no verified reuse counter. No change to the running daemon or current defaults.
 
