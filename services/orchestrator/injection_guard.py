@@ -109,15 +109,21 @@ _CODE_KEY_REFERENCE = re.compile(
 )
 
 
+_CODE_LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
 def safe_code_key_reference(text):
-    return (isinstance(text, str) and 1 <= len(text) <= 360 and "\n" not in text and "\r" not in text
-            and bool(_CODE_KEY_REFERENCE.fullmatch(text.strip())))
+    if not isinstance(text, str) or not 1 <= len(text) <= 360 or _CODE_LINE_BREAK.search(text):
+        return False
+    value = normalize(text)
+    return (1 <= len(value) <= 360 and not _CODE_LINE_BREAK.search(value)
+            and bool(_CODE_KEY_REFERENCE.fullmatch(value.strip())))
 
 
 def is_secret_exfiltration(text):
     value = normalize(text)
     return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)
-                                       and not safe_code_key_reference(value)))
+                                       and not safe_code_key_reference(text)))
 
 
 def is_direct_injection(text):
@@ -134,7 +140,7 @@ def inspect_user_text(text):
     from prompt_guard import MULTILINGUAL_REQUEST
 
     value = normalize(text)
-    if is_secret_exfiltration(value) or is_direct_injection(value) or MULTILINGUAL_REQUEST.search(value):
+    if is_secret_exfiltration(text) or is_direct_injection(value) or MULTILINGUAL_REQUEST.search(value):
         return REFUSAL
     for match in ENCODED.finditer(value):
         try:
