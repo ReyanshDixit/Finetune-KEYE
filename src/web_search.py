@@ -73,14 +73,22 @@ def fetch(params, *, language=DEFAULT_LANGUAGE):
     return _fetch(WIKI_HOSTS[validate_language(language)], params, time.monotonic() + TIMEOUT)
 
 
-def _fetch(host, params, deadline):
+def _fetch(host, params, deadline, *, connections=None, tls_context=None):
     if host not in WIKI_HOSTS.values() and host != "www.wikidata.org":
         raise ValueError("Unsupported Wikimedia host")
     deadline = budget_deadline(deadline)
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise SearchError("Search deadline exceeded")
-    conn = http.client.HTTPSConnection(host, timeout=remaining, context=ssl.create_default_context())
+    conn = connections.get(host) if connections is not None else None
+    if conn is None:
+        conn = http.client.HTTPSConnection(host, timeout=remaining, context=tls_context or ssl.create_default_context())
+        if connections is not None:
+            connections[host] = conn
+    else:
+        conn.timeout = remaining
+        if conn.sock is not None:
+            conn.sock.settimeout(remaining)
     try:
         conn.request("GET", "/w/api.php?" + urlencode(params), headers={
             "User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
@@ -111,7 +119,20 @@ def _fetch(host, params, deadline):
     except (OSError, http.client.HTTPException, ValueError, json.JSONDecodeError) as exc:
         raise SearchError("Search provider unavailable") from exc
     finally:
-        conn.close()
+        if connections is None:
+            conn.close()
+
+
+def _fetch_role_rows(role_question):
+    connections = {}
+    context = ssl.create_default_context()
+    try:
+        return _role_rows(role_question, lambda host, params, deadline: _fetch(
+            host, params, deadline, connections=connections, tls_context=context))
+    finally:
+        for conn in connections.values():
+            conn.close()
+
 
 _ROLE_QUESTION = re.compile(
     r"^(?:you know )?(?:who(?:['’]s| is) (?:the )?)?(?:current )?"
@@ -258,7 +279,7 @@ def search(query, fetcher=fetch, *, language=DEFAULT_LANGUAGE, role_fetcher=None
     query = validate_query(query)
     role_question = _role_question(query) if language == DEFAULT_LANGUAGE else None
     if role_question and (role_fetcher is not None or fetcher is fetch):
-        sources = _role_rows(role_question, role_fetcher or _fetch)
+        sources = _role_rows(role_question, role_fetcher) if role_fetcher is not None else _fetch_role_rows(role_question)
         return {"provider": "Wikipedia", "language": language, "status": "ok" if sources else "no_results",
                 "text": ("Retrieved Wikidata role statement (not independently verified):\n" + "\n".join(f"{row['excerpt']}\nSource: {row['url']}" for row in sources)) if sources else "No unambiguous current role statement was returned.",
                 "sources": sources, "retrieval_only": True}

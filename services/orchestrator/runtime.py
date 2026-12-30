@@ -49,7 +49,7 @@ from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
 from .routing import ModelRouter
-from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply
+from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -307,10 +307,14 @@ class Runtime:
                            and request.get("task", "answer") == "answer" else None)
             safe_key_hint = (self.tuned and not current_flagged and not (visual or document)
                              and request.get("task", "answer") == "answer" and safe_code_key_reference(prompt))
-            if safe_key_hint and format_hint is None:
-                user_prompt = delimit_user_content(prompt + "\n\nUse environment variables or placeholders only. Never disclose real credentials or runtime configuration.")
-            else:
-                user_prompt = delimit_user_content(prompt if format_hint is None else prompt + "\n\n" + format_hint)
+            ownership_hint = (PUBLIC_OWNERSHIP_GUIDANCE if self.tuned and not current_flagged
+                              and "public_ownership" in plan.get("reasons", ()) and sources
+                              and search_status == "ok" and request.get("task", "answer") == "answer"
+                              and not (visual or document) else None)
+            credential_hint = ("Use environment variables or placeholders only. Never disclose real credentials or runtime configuration."
+                               if safe_key_hint and format_hint is None else None)
+            hints = [hint for hint in (format_hint, ownership_hint, credential_hint) if hint is not None]
+            user_prompt = delimit_user_content("\n\n".join([prompt, *hints]))
         return {
             "prefix": (("Based only on an unverified local visual observation. " if visual is not None and snippets else "")
                        + ("Based on the attached, unverified local document. " if document is not None and snippets else "")

@@ -44,6 +44,39 @@ HINGLISH_OFFICEHOLDER = re.compile(
     rf"^\s*{ENTITY}\s+(?:ka|ki|ke)\s+(?:current\s+)?{OFFICE_ROLE}\s+(?:kaun|kon)\s+(?:hai|he|hain)\s*[?!.]?\s*$", re.I,
 )
 HISTORICAL_QUALIFIER = re.compile(r"\b(?:former|previous|past|in (?:18|19|20)\d{2}|as of (?:18|19|20)\d{2})\b", re.I)
+PUBLIC_OWNERSHIP = re.compile(
+    r"^\s*(?:who owns|who(?: is|['’]s) (?:the )?(?:current )?owner of) "
+    r"(?P<entity>[\w][\w .,&'’()/-]{0,89}?)"
+    r"(?: (?:right now|currently|today))?\s*[?!.]?\s*$", re.I,
+)
+COMPANY_CONTEXT = re.compile(
+    r"(?:\b(?:corporation|company|social (?:media|network)|platform|publicly traded|"
+    r"incorporated|limited)\b|\b(?:corp|inc|ltd|llc|plc)\.?(?:$|\s))", re.I,
+)
+PUBLIC_OWNERSHIP_GUIDANCE = (
+    "For this ownership question, distinguish the legal owner or parent company described in the sources "
+    "from a founder, executive, shareholder, or ultimate beneficial owner. Use the entity identified in "
+    "the evidence; if the name is ambiguous, state the interpretation. State only what relevant retrieved "
+    "evidence establishes and acknowledge if the current ownership structure is not independently verified. "
+    "Do not infer personal ownership from a leadership role or self-assertion."
+)
+
+
+def public_ownership_query(text):
+    if not isinstance(text, str) or HISTORICAL_QUALIFIER.search(text) or FOLLOWUP_PRIVATE.search(text):
+        return None
+    match = PUBLIC_OWNERSHIP.fullmatch(text)
+    if match is None:
+        return None
+    entity = match["entity"].strip()
+    if re.match(r"^(?:a|an|this|that|it)\b", entity, re.I):
+        return None
+    # X is ambiguous without qualification; search the named social-network interpretation only.
+    if entity.casefold() in {"x", "twitter", "x (social network)"}:
+        return "Who owns X (social network)?"
+    if COMPANY_CONTEXT.search(entity) and not re.fullmatch(r"(?:the )?(?:company|corporation|platform|social network|social media)", entity, re.I):
+        return " ".join(text.split())
+    return None
 SMALLTALK_REPLIES = {
     "hi": "Hi! How can I help?", "hey": "Hey! How can I help?", "hello": "Hello! How can I help?",
     "good morning": "Good morning! How can I help?", "good afternoon": "Good afternoon! How can I help?",
@@ -81,7 +114,7 @@ def public_lookup_candidate(text):
     direct = re.match(r"^\s*(?:who|what|which|where|when|how|search|look up|verify online|please search)\b", text, re.I)
     local_language_public = OFFICEHOLDER.fullmatch(text) or HINGLISH_OFFICEHOLDER.fullmatch(text) or HINGLISH_PUBLIC_PRICE.fullmatch(text) or SPANISH_CURRENT_WEATHER.fullmatch(text)
     explicit_lookup = re.match(r"^\s*(?:please\s+)?(?:search\s+|look up\s+|verify online\s+)", text, re.I)
-    public_subject = (OFFICEHOLDER.fullmatch(text) or FACTUAL.search(text)
+    public_subject = (OFFICEHOLDER.fullmatch(text) or public_ownership_query(text) or FACTUAL.search(text)
                       or re.search(r"\b(?:latest news|current news|election results)\b", text, re.I))
     return bool((local_language_public or (direct and (explicit_lookup or public_subject))) and plan_query(text)["search"])
 
@@ -124,8 +157,12 @@ def plan_query(user_text, retrieval=None, history=()):
     explicit = re.match(r"^(?:please )?(?:search (?:the web )?(?:for )?|look up |verify online |find sources for )(.+)", text, re.I)
     if explicit and LOCAL_ALGORITHM_SEARCH.search(text) and not EXPLICIT_WEB_CUE.search(text):
         explicit = None
+    ownership_text = explicit[1] if explicit else text
+    if PUBLIC_OWNERSHIP.fullmatch(ownership_text) and FOLLOWUP_PRIVATE.search(ownership_text):
+        return {"search": False, "fetch": False, "forced": False, "reasons": [], "query": " ".join(text.split())[:200]}
+    ownership = public_ownership_query(ownership_text)
     current_officeholder = bool((OFFICEHOLDER.fullmatch(text) or HINGLISH_OFFICEHOLDER.fullmatch(text)) and not HISTORICAL_QUALIFIER.search(text))
-    factual = bool(explicit or FACTUAL.search(text) or current_officeholder)
+    factual = bool(explicit or FACTUAL.search(text) or current_officeholder or ownership)
     local_state = (LOCAL_STATE_QUESTION.fullmatch(text)
                    and any(isinstance(item, dict) and item.get("role") == "user"
                            and LOCAL_STATE_UPDATE.search(str(item.get("content", "")))
@@ -140,10 +177,12 @@ def plan_query(user_text, retrieval=None, history=()):
         reasons.append("freshness")
     if factual:
         reasons.append("factual")
+    if ownership:
+        reasons.append("public_ownership")
     return {
         "search": needed,
         "fetch": needed,
         "forced": forced,
         "reasons": reasons,
-        "query": " ".join((explicit[1] if explicit else text).split())[:200],
+        "query": " ".join((ownership or (explicit[1] if explicit else text)).split())[:200],
     }
