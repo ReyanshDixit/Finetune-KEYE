@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import http.client
 import os
 from dataclasses import dataclass
 from contextlib import contextmanager
 from contextvars import ContextVar
 import re
 import socket
+import time
+import threading
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -15,6 +18,8 @@ from urllib.parse import urlsplit
 from .paths import PACKAGES  # noqa: F401
 from context.tokens import count_tokens
 from .backend import DEFAULT_OLLAMA_HOST, ollama_host, ollama_model, ollama_timeout_seconds
+from .long_code import (CONTEXT_WINDOW, OUTPUT_TOKENS, DEADLINE_SECONDS, MAX_RESPONSE_BYTES,
+                        MAX_PROBE_BYTES, MAX_WIRE_BYTES)
 
 ENVELOPES = ("assistant_content", "assistant_response", "response_content")
 REASONING_MARKERS = ("<think>", "</think>")
@@ -219,6 +224,7 @@ class OllamaBackend:
         catalog=None,
         expected_digest=None,
     ):
+        self.long_code_enabled = False
         self.expected_digest = expected_digest
         self.host = (host or ollama_host() or DEFAULT_OLLAMA_HOST).rstrip("/")
         self.model = model or ollama_model(catalog)
@@ -235,13 +241,17 @@ class OllamaBackend:
         if self.cpu_profile is not None and not visual_backend_supported(self):
             raise ModelUnavailableError("CPU profile requires the pinned local KEYE model", retryable=False)
 
-    def probe(self):
+    def probe(self, *, long_code=False, deadline=None):
         """Return tag payload or raise ModelUnavailableError."""
-        protected = _VISUAL_LOCAL.get() or self.cpu_profile is not None
+        if long_code and deadline is None:
+            deadline = time.monotonic() + DEADLINE_SECONDS
+        protected = _VISUAL_LOCAL.get() or self.cpu_profile is not None or long_code
         if protected and not visual_backend_supported(self):
-            message = "visual chat requires the pinned local KEYE model" if _VISUAL_LOCAL.get() else "CPU profile requires the pinned local KEYE model"
+            profile = "extended local profile" if long_code else "visual chat" if _VISUAL_LOCAL.get() else "CPU profile"
+            message = f"{profile} requires the pinned local KEYE model"
             raise ModelUnavailableError(message, retryable=False)
-        payload = self._request_json("GET", "/api/tags")
+        extra = {"local_only": True, "deadline": deadline} if long_code else {}
+        payload = self._request_json("GET", "/api/tags", **extra)
         models = payload.get("models") if isinstance(payload, dict) else None
         if not isinstance(models, list):
             raise ModelUnavailableError("local model inventory is unavailable", retryable=True)
@@ -249,10 +259,17 @@ class OllamaBackend:
             matches = [item for item in models if isinstance(item, dict) and item.get("name") == self.model]
             if (len(matches) != 1 or matches[0].get("digest") != self.expected_digest
                     or matches[0].get("remote_model") or matches[0].get("remote_host")):
-                raise ModelUnavailableError("pinned local visual chat model unavailable" if _VISUAL_LOCAL.get() else "pinned local CPU profile model unavailable", retryable=False)
-            info = self._request_json("POST", "/api/show", {"model": self.model})
+                profile = "extended" if long_code else "visual chat" if _VISUAL_LOCAL.get() else "CPU profile"
+                raise ModelUnavailableError(f"pinned local {profile} model unavailable", retryable=False)
+            info = self._request_json("POST", "/api/show", {"model": self.model}, **extra)
+            if long_code:
+                metadata = info.get("model_info")
+                native = metadata.get("qwen3.context_length") if isinstance(metadata, dict) else None
+                if type(native) is not int or native < CONTEXT_WINDOW:
+                    raise ModelUnavailableError("extended local context is unavailable", retryable=False)
             if info.get("remote_model") or info.get("remote_host"):
-                raise ModelUnavailableError("remote visual chat model rejected" if _VISUAL_LOCAL.get() else "remote CPU profile model rejected", retryable=False)
+                profile = "extended" if long_code else "visual chat" if _VISUAL_LOCAL.get() else "CPU profile"
+                raise ModelUnavailableError(f"remote {profile} model rejected", retryable=False)
         for item in models:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
                 if item["name"] in (self.model, self.model + ":latest"):
@@ -264,10 +281,11 @@ class OllamaBackend:
             retryable=False,
         )
 
-    def generate(self, prompt, max_output_tokens, task="answer", messages=None):
+    def generate(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False):
         text_parts = []
         usage_counts = {"prompt_tokens": 0, "completion_tokens": 0}
-        for event in self.stream(prompt, max_output_tokens, task=task, messages=messages):
+        for event in self.stream(prompt, max_output_tokens, task=task, messages=messages,
+                                 **({"long_code": True} if long_code else {})):
             if event["kind"] == "delta":
                 text_parts.append(event["text"])
             elif event["kind"] == "done":
@@ -285,12 +303,17 @@ class OllamaBackend:
             "task": task,
         }
 
-    def stream(self, prompt, max_output_tokens, task="answer", messages=None):
+    def stream(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False):
         if type(max_output_tokens) is not int or max_output_tokens < 0:
             raise ValueError("max_output_tokens must be a non-negative integer")
+        if long_code and (not self.long_code_enabled or not visual_backend_supported(self)
+                          or self.cpu_profile is not None or _VISUAL_LOCAL.get()
+                          or not 0 < max_output_tokens <= OUTPUT_TOKENS):
+            raise ModelUnavailableError("extended profile requires the verified local model and bounded output", retryable=False)
         chat_messages = list(messages) if messages else self._messages_from_prompt(prompt)
         self.call_count += 1
-        self.probe()
+        deadline = time.monotonic() + DEADLINE_SECONDS if long_code else None
+        self.probe(**({"long_code": True, "deadline": deadline} if long_code else {}))
         payload = {
             "model": self.model,
             "messages": chat_messages,
@@ -300,7 +323,7 @@ class OllamaBackend:
         }
         tuned = self.model in {"keye-v1-tuned", "keye-v1-tuned:latest"}
         if tuned:
-            payload["options"].update(num_ctx=2048, temperature=0, seed=42)
+            payload["options"].update(num_ctx=CONTEXT_WINDOW if long_code else 2048, temperature=0, seed=42)
         if self.cpu_profile is not None:
             self.cpu_profile.apply(payload)
         final = None
@@ -309,7 +332,13 @@ class OllamaBackend:
         envelope = ResponseEnvelope(tuned and not re.search(
             r"</?(?:assistant_content|assistant_response|response_content)>", chat_messages[-1]["content"], re.I
         ))
-        for chunk in self._stream_chat(payload):
+        received_bytes = 0
+        frames = 0
+        options = {"deadline": deadline} if long_code else {}
+        for chunk in self._stream_chat(payload, **options):
+            frames += 1
+            if long_code and frames > OUTPUT_TOKENS * 8 + 32:
+                raise ModelUnavailableError("extended local response frame limit exceeded", retryable=False)
             if final is not None or not isinstance(chunk, dict):
                 raise ModelUnavailableError("unexpected local stream frame")
             if chunk.get("error"):
@@ -324,6 +353,10 @@ class OllamaBackend:
             delta = message.get("content")
             if not isinstance(delta, str) or any(0xD800 <= ord(c) <= 0xDFFF for c in delta):
                 raise ModelUnavailableError("invalid local message text")
+            if long_code:
+                received_bytes += len(delta.encode("utf-8"))
+                if received_bytes > MAX_RESPONSE_BYTES:
+                    raise ModelUnavailableError("extended local response byte limit exceeded", retryable=False)
             if chunk["done"]:
                 final = chunk
             delta, reasoning_pending = final_answer_delta(reasoning_pending + delta, chunk["done"])
@@ -339,6 +372,15 @@ class OllamaBackend:
             for field in ("prompt_eval_count", "eval_count")
         ):
             raise ModelUnavailableError("invalid local completion metadata")
+        if long_code:
+            actual_output = final.get("eval_count")
+            actual_prompt = final.get("prompt_eval_count")
+            if type(actual_output) is not int or type(actual_prompt) is not int or min(actual_output, actual_prompt) <= 0:
+                raise ModelUnavailableError("extended local completion metadata missing or invalid", retryable=False)
+            if actual_output > max_output_tokens:
+                raise ModelUnavailableError("extended local output token limit exceeded", retryable=False)
+            if actual_prompt > CONTEXT_WINDOW - max_output_tokens - 16:
+                raise ModelUnavailableError("extended local prompt token reserve exceeded", retryable=False)
         text = "".join(parts)
         if not text.strip():
             raise ModelUnavailableError("local model returned no readable answer")
@@ -356,20 +398,75 @@ class OllamaBackend:
         text = prompt if isinstance(prompt, str) else ""
         return [{"role": "user", "content": text}]
 
-    def _request_json(self, method, path, payload=None):
+    @contextmanager
+    def _deadline_response(self, method, path, body, accept, deadline):
+        if not visual_backend_supported(self):
+            raise ModelUnavailableError("extended profile requires the pinned loopback model", retryable=False)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ModelUnavailableError("extended local generation deadline exceeded", retryable=True)
+        connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=min(self.timeout_seconds, remaining))
+        watchdog = None
+        started = False
+        expired = threading.Event()
+        try:
+            connection.connect()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ModelUnavailableError("extended local generation deadline exceeded", retryable=True)
+            wire = connection.sock
+            wire.settimeout(min(self.timeout_seconds, remaining))
+
+            def abort():
+                expired.set()
+                try:
+                    wire.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+            watchdog = threading.Timer(remaining, abort)
+            watchdog.daemon = True
+            watchdog.start()
+            started = True
+            connection.request(method, path, body=body, headers={"Content-Type": "application/json", "Accept": accept})
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise ModelUnavailableError("extended local host returned an HTTP error",
+                                                retryable=response.status >= 500 or response.status == 429)
+                yield response
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ModelUnavailableError("extended local generation deadline exceeded", retryable=True)
+        except Exception as exc:
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ModelUnavailableError("extended local generation deadline exceeded", retryable=True) from exc
+            raise self._map_transport_error(exc) from exc
+        finally:
+            if watchdog is not None:
+                watchdog.cancel()
+                if started:
+                    watchdog.join()
+            connection.close()
+
+    def _request_json(self, method, path, payload=None, *, local_only=False, deadline=None):
         self.network_calls += 1
         body = None if payload is None else json.dumps(payload).encode("utf-8")
-        request = urllib.request.Request(
-            _join(self.host, path),
-            data=body,
-            method=method,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
-        )
-        try:
-            with _opener(local_only=self.cpu_profile is not None).open(request, timeout=self.timeout_seconds) as response:
-                raw = response.read()
-        except Exception as exc:
-            raise self._map_transport_error(exc) from exc
+        if deadline is not None:
+            with self._deadline_response(method, path, body, "application/json", deadline) as response:
+                raw = response.read(MAX_PROBE_BYTES + 1)
+                if len(raw) > MAX_PROBE_BYTES:
+                    raise ModelUnavailableError("extended local probe response too large", retryable=False)
+        else:
+            request = urllib.request.Request(
+                _join(self.host, path),
+                data=body,
+                method=method,
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+            )
+            try:
+                with _opener(local_only=local_only or self.cpu_profile is not None).open(request, timeout=self.timeout_seconds) as response:
+                    raw = response.read()
+            except Exception as exc:
+                raise self._map_transport_error(exc) from exc
         try:
             decoded = json.loads(raw.decode("utf-8"))
         except (UnicodeError, ValueError) as exc:
@@ -378,11 +475,58 @@ class OllamaBackend:
             raise ModelUnavailableError("local model returned an unexpected payload", retryable=True)
         return decoded
 
-    def _stream_chat(self, payload):
+    @staticmethod
+    def _decode_frame(raw):
+        if len(raw) > 1048576:
+            raise ModelUnavailableError("oversized local stream frame")
+        line = raw.decode("utf-8").strip()
+        if not line:
+            return None
+        try:
+            chunk = json.loads(line)
+        except ValueError as exc:
+            raise ModelUnavailableError("local model returned invalid NDJSON", retryable=True) from exc
+        if not isinstance(chunk, dict):
+            raise ModelUnavailableError("unexpected local stream frame")
+        return chunk
+
+    def _extended_frames(self, response, deadline):
+        pending = b""
+        received = 0
+        while True:
+            if time.monotonic() >= deadline:
+                raise ModelUnavailableError("extended local generation deadline exceeded", retryable=True)
+            data = response.read1(65536)
+            if time.monotonic() >= deadline:
+                raise ModelUnavailableError("extended local generation deadline exceeded", retryable=True)
+            if not data:
+                break
+            received += len(data)
+            if received > MAX_WIRE_BYTES:
+                raise ModelUnavailableError("extended local wire byte limit exceeded", retryable=False)
+            lines = (pending + data).split(b"\n")
+            pending = lines.pop()
+            if len(pending) > 1048576:
+                raise ModelUnavailableError("oversized local stream frame")
+            for line in lines:
+                chunk = self._decode_frame(line)
+                if chunk is not None:
+                    yield chunk
+        if pending:
+            chunk = self._decode_frame(pending)
+            if chunk is not None:
+                yield chunk
+
+    def _stream_chat(self, payload, *, deadline=None):
         self.network_calls += 1
+        body = json.dumps(payload).encode("utf-8")
+        if deadline is not None:
+            with self._deadline_response("POST", "/api/chat", body, "application/x-ndjson", deadline) as response:
+                yield from self._extended_frames(response, deadline)
+            return
         request = urllib.request.Request(
             _join(self.host, "/api/chat"),
-            data=json.dumps(payload).encode("utf-8"),
+            data=body,
             method="POST",
             headers={"Content-Type": "application/json", "Accept": "application/x-ndjson"},
         )
@@ -394,19 +538,17 @@ class OllamaBackend:
             with response:
                 while True:
                     raw = response.readline(1048577)
-                    if len(raw) > 1048576:
-                        raise ModelUnavailableError("oversized local stream frame")
                     if not raw:
                         break
+                    if len(raw) > 1048576:
+                        raise ModelUnavailableError("oversized local stream frame")
                     line = raw.decode("utf-8").strip()
                     if not line:
                         continue
                     try:
                         chunk = json.loads(line)
                     except ValueError as exc:
-                        raise ModelUnavailableError(
-                            "local model returned invalid NDJSON", retryable=True
-                        ) from exc
+                        raise ModelUnavailableError("local model returned invalid NDJSON", retryable=True) from exc
                     yield chunk
         except ModelUnavailableError:
             raise
