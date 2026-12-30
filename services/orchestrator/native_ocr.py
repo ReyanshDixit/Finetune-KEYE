@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import threading
@@ -14,17 +15,40 @@ OCR_MODEL = "macos-vision-ocr"
 OCR_LIMITATION = ("Unverified local text recognition. OCR may miss or misread text; it does not describe objects "
                   "or establish identity, authenticity, origin, or factual truth.")
 OCR_TIMEOUT = 30
+CLEANUP_TIMEOUT = 2
 SWIFT = Path("/usr/bin/swift")
 HELPER = Path(__file__).resolve().parent / "native" / "macos_ocr.swift"
 
 
+def _stop_process_group(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        process.communicate(timeout=CLEANUP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        for pipe in (process.stdin, process.stdout):
+            if pipe is not None:
+                pipe.close()
+        process.wait(timeout=CLEANUP_TIMEOUT)
+
+
 def _recognize(image):
     try:
-        result = subprocess.run([str(SWIFT), str(HELPER)], input=image, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, timeout=OCR_TIMEOUT, check=True)
+        process = subprocess.Popen([str(SWIFT), str(HELPER)], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   start_new_session=True)
+        try:
+            output, _ = process.communicate(input=image, timeout=OCR_TIMEOUT)
+        except BaseException:
+            _stop_process_group(process)
+            raise
+        if process.returncode != 0 or len(output) > MAX_REPLY:
+            raise VisionError("Local OCR unavailable or returned excessive text", 503)
     except (OSError, subprocess.SubprocessError) as exc:
         raise VisionError("Local OCR unavailable or timed out", 503) from exc
-    return result.stdout
+    return output
 
 
 class LocalOCR:

@@ -1,6 +1,7 @@
 import http.client
 import json
 import os
+import signal
 import subprocess
 import threading
 import unittest
@@ -8,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from test_local_vision import SERVER, image, payload, MAX_BODY_BYTES
-from orchestrator.native_ocr import LocalOCR, OCR_LIMITATION, OCR_MODEL, OCR_TIMEOUT, _recognize
+from orchestrator.native_ocr import LocalOCR, OCR_LIMITATION, OCR_MODEL, OCR_TIMEOUT, CLEANUP_TIMEOUT, _recognize
 from orchestrator.vision import VisionError
 
 
@@ -40,19 +41,41 @@ class NativeOCRTest(unittest.TestCase):
         runner.assert_not_called()
 
     def test_fixed_subprocess_no_shell_and_timeout(self):
-        with patch("orchestrator.native_ocr.subprocess.run") as run:
-            run.return_value.stdout = b"ORANGE 314"
+        with patch("orchestrator.native_ocr.subprocess.Popen") as popen, \
+             patch("orchestrator.native_ocr.os.killpg") as killpg:
+            process = popen.return_value
+            process.pid = 12345
+            process.returncode = 0
+            process.communicate.return_value = (b"ORANGE 314", None)
             self.assertEqual(_recognize(b"test-png"), b"ORANGE 314")
-            args, kwargs = run.call_args
+            args, kwargs = popen.call_args
             self.assertEqual(args[0][0], "/usr/bin/swift")
             self.assertTrue(args[0][1].endswith("native/macos_ocr.swift"))
-            self.assertEqual(kwargs["input"], b"test-png")
-            self.assertEqual(kwargs["timeout"], OCR_TIMEOUT)
-            self.assertTrue(kwargs["check"])
+            self.assertTrue(kwargs["start_new_session"])
             self.assertNotIn("shell", kwargs)
-            run.side_effect = subprocess.TimeoutExpired(args[0], OCR_TIMEOUT)
+            process.communicate.assert_called_once_with(input=b"test-png", timeout=OCR_TIMEOUT)
+            killpg.assert_not_called()
+            process.communicate.reset_mock()
+            process.communicate.side_effect = [subprocess.TimeoutExpired(args[0], OCR_TIMEOUT), (b"", None)]
             with self.assertRaises(VisionError) as err: _recognize(b"x")
             self.assertEqual(err.exception.status, 503)
+            killpg.assert_called_once_with(12345, signal.SIGKILL)
+            self.assertEqual(process.communicate.call_args.kwargs, {"timeout": CLEANUP_TIMEOUT})
+
+    def test_timeout_group_already_exited_and_pipe_cleanup(self):
+        with patch("orchestrator.native_ocr.subprocess.Popen") as popen, \
+             patch("orchestrator.native_ocr.os.killpg", side_effect=ProcessLookupError):
+            process = popen.return_value
+            process.pid = 12345
+            process.communicate.side_effect = [subprocess.TimeoutExpired("swift", OCR_TIMEOUT),
+                                               subprocess.TimeoutExpired("swift", CLEANUP_TIMEOUT)]
+            with self.assertRaises(VisionError): _recognize(b"x")
+            process.stdin.close.assert_called_once(); process.stdout.close.assert_called_once()
+            process.wait.assert_called_once_with(timeout=CLEANUP_TIMEOUT)
+            process.communicate.side_effect = None
+            process.communicate.return_value = (b"z" * 8193, None)
+            process.returncode = 0
+            with self.assertRaises(VisionError): _recognize(b"x")
 
     def test_http_same_origin_limits_and_shared_admission(self):
         runner = Mock(return_value=b"OCR TEST")
