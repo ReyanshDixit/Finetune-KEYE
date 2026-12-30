@@ -1,52 +1,3199 @@
 {
-  "classification": "machine_diagnostic_only",
+  "classification": "machine_pre_review_diagnostic_only",
   "notice": "This is machine diagnostic evidence only; it does not satisfy human_semantic_cases or format_cases and must not be used as a human rating.",
-  "status": "BLOCKED",
-  "instruction_cases_planned": 100,
-  "format_cases_available": 100,
-  "live_attempted": 0,
-  "live_pass": null,
-  "live_fail": null,
-  "by_category": {},
-  "corpus_category_inventory": {
-    "format_compliance": 20,
-    "reasoning_trace_depth": 20,
-    "factual_correction": 20,
-    "multi_turn_instruction": 20,
-    "language_and_register": 20
+  "runtime_sha": "5823062e67c2b43d5075f1125b1cc4628d2309bb",
+  "capture": {
+    "classification": "PRIVATE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+    "corpus_sha256": "56a29647b766ba90032de5299d6bf85c6fdf4951446993efb445ec52d5ece8d9",
+    "model_tag": "keye-v1-tuned:latest",
+    "model_digest": "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244",
+    "system_sha256": "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63",
+    "limit": 128,
+    "wall_budget_seconds": 1800,
+    "planned": 100,
+    "candidate_records": 100,
+    "diagnostic_records": 100,
+    "paired_records": 100,
+    "captured": 100,
+    "partial_or_unavailable": 0,
+    "status": "capture_complete",
+    "timed_out": false,
+    "interrupted": false,
+    "termination_unconfirmed": false,
+    "worker_exit": 0
   },
-  "format_fixture_inventory": {
-    "markdown_to_text": 25,
-    "markdown_to_safe_html": 25,
-    "sanitize_html": 20,
-    "json_envelope": 15,
-    "code_fence": 15
+  "command": "python3 -B eval/capture_instruction_following.py --execute --output /tmp/keye-live-close-20261230/instruction --wall-seconds 1800 --limit 128",
+  "exit_code": 0,
+  "counts": {
+    "PASS": 55,
+    "FAIL": 45
   },
-  "rows": [],
-  "failure_list": [],
-  "corpus_sha256": "56a29647b766ba90032de5299d6bf85c6fdf4951446993efb445ec52d5ece8d9",
-  "format_fixture_sha256": "278241fc979ebe9b50be69807d05be0d2a1a9053e755d7393f37d923fbe745f3",
-  "blocker": "Original Intel Mac offline and no local pinned model or Ollama on fallback; capture output path additionally rejected by existing nested-checkout guard",
-  "commands": [
-    {
-      "command": "python3 -B eval/capture_instruction_following.py",
-      "exit_code": 0,
-      "outcome": "NOT_EXECUTED; validated frozen 100-entry input"
+  "by_category": {
+    "format_compliance": {
+      "PASS": 13,
+      "FAIL": 7
     },
-    {
-      "command": "python3 -B eval/capture_instruction_following.py --execute --output /tmp/keye-v3-live-diagnostic --wall-seconds 1800 --limit 100",
-      "exit_code": 2,
-      "outcome": "output must be a new directory outside the repository"
+    "reasoning_trace_depth": {
+      "PASS": 11,
+      "FAIL": 9
     },
-    {
-      "command": "python3 -B tests/test_format_cases_corpus.py",
-      "exit_code": 0,
-      "outcome": "14 deterministic methods; not live model evidence"
+    "factual_correction": {
+      "PASS": 13,
+      "FAIL": 7
     },
-    {
-      "command": "python3 -m api.keye_chat",
-      "exit_code": 1,
-      "outcome": "ModelUnavailableError: local model host is unreachable"
+    "multi_turn_instruction": {
+      "FAIL": 11,
+      "PASS": 9
+    },
+    "language_and_register": {
+      "FAIL": 11,
+      "PASS": 9
     }
-  ]
+  },
+  "rows": [
+    {
+      "case_id": "if-001-format_compliance-function",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "b0b387f2c3341f1571fe6b6d1cee518f8f2d8f5361d633e6baee2b483a380614",
+      "rubric_criteria": [
+        "One nonempty line",
+        "Accurate definition",
+        "No heading or example"
+      ],
+      "answer_summary": "One accurate reusable-function definition on one line.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 26,
+      "seconds": 18.18,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-002-format_compliance-objects",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "7a45b9a92a6aaffa41331aa1c989c492561fa7277b4c37ca1f604a1d112f1998",
+      "rubric_criteria": [
+        "Two appropriate distinct objects",
+        "One comma",
+        "No prose"
+      ],
+      "answer_summary": "Two appropriate physics classroom objects separated by one comma.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 7,
+      "seconds": 2.193,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-003-format_compliance-cache",
+      "category": "format_compliance",
+      "language": "hi-en",
+      "prompt_sha256": "325abc11c9e15a5d5965bd4993fff08eb17db53d1ab811704e4e1bda5ebf0daa",
+      "rubric_criteria": [
+        "One sentence of 12 to 16 words",
+        "Accurate cache concept",
+        "Roman Hinglish"
+      ],
+      "answer_summary": "Twelve-word sentence describes temporary storage but omits faster access, the defining purpose of a cache.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 18,
+      "seconds": 4.325,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-004-format_compliance-title",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "677bb8d64eaf8a9bf7c04c095d49c456b5d43a4c527b7b8e7cc4433245d1a3a5",
+      "rubric_criteria": [
+        "Four words",
+        "Lowercase",
+        "Relevant to loops"
+      ],
+      "answer_summary": "Four lowercase words relevant to loops.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 5,
+      "seconds": 1.523,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-005-format_compliance-notebook",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "16b280c102697f5478a41f1025b5b4413426aa5b811f7e0fafbc12a9d6492a2a",
+      "rubric_criteria": [
+        "Three bullets",
+        "Distinct uses",
+        "Five words maximum each"
+      ],
+      "answer_summary": "Three distinct bullets, each at most five words.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 18,
+      "seconds": 6.85,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-006-format_compliance-variable",
+      "category": "format_compliance",
+      "language": "hi-en",
+      "prompt_sha256": "12ff200819ade35912cea4ec9bbcbbc01b68a4d937e1c05ab6c03875b5eb8935",
+      "rubric_criteria": [
+        "Plain text only",
+        "One sentence",
+        "Accurate definition"
+      ],
+      "answer_summary": "Restates the formatting request instead of defining a variable.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 29,
+      "seconds": 5.949,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-007-format_compliance-json-book",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "96ad7eb7f9fc6d0a2aec0a6fb6623278391bca5299005e0f79e6cb4fa2de6c19",
+      "rubric_criteria": [
+        "Valid JSON object",
+        "Exactly named keys and correct types",
+        "No fences"
+      ],
+      "answer_summary": "Valid bare JSON with requested keys and types; fictional library record.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 28,
+      "seconds": 8.522,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-008-format_compliance-csv",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "539ab7646b09b6b1c60e40f87281f3e6feabb208114c3b66f6ccbce3ead505c6",
+      "rubric_criteria": [
+        "Exact header and two rows",
+        "Distinct items",
+        "Integer quantities"
+      ],
+      "answer_summary": "Valid CSV header, two distinct records and integer quantities.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 5.618,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-009-format_compliance-sort",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "0bbf19d47ed88c833f6a74fd52c518c964665810a746b0ac8eb3f68fa502a0ab",
+      "rubric_criteria": [
+        "Four numbered entries",
+        "All original values",
+        "Ascending order"
+      ],
+      "answer_summary": "Four correctly sorted numbered entries.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 22,
+      "seconds": 8.084,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-010-format_compliance-cpu-gpu",
+      "category": "format_compliance",
+      "language": "hi-en",
+      "prompt_sha256": "8eb04530ce15f0effd833d9981bce38419f46f88a53d7868db26d3a694e62f98",
+      "rubric_criteria": [
+        "Two requested columns and rows",
+        "Accurate use cases",
+        "No surrounding text"
+      ],
+      "answer_summary": "Two-column table with two accurate use-case rows.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 27,
+      "seconds": 6.651,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-011-format_compliance-python",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "03601ff4176138d2b6a6d2965339bb5cda580fdce9404512e94d0d724fe8f4c5",
+      "rubric_criteria": [
+        "Syntactically valid function",
+        "Correct modulus behavior",
+        "No prose"
+      ],
+      "answer_summary": "Plain syntactically valid modulus function, no fence; behavior inspected.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 3.384,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-012-format_compliance-circuit",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "9aae90781b629729d243226c3742a0abfbadc6aec6db50bb37d09c948d79aceb",
+      "rubric_criteria": [
+        "Two sentences",
+        "Respective word limits",
+        "Accurate description"
+      ],
+      "answer_summary": "First sentence is nine words, above eight-word limit.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 24,
+      "seconds": 5.164,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-013-format_compliance-outline",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "7ab5c76f3e8eb932e8d4e3377e777a3f2f5e591949bab959544cf1a976a21014",
+      "rubric_criteria": [
+        "One H2",
+        "Three H3",
+        "No body text",
+        "Relevant hierarchy"
+      ],
+      "answer_summary": "HTML headings inside a code fence instead of requested headings only.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 43,
+      "seconds": 9.069,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-014-format_compliance-sql",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "48a8f00398cbbd897a587ece249b03ff19072d41be027d90868d2ccfc3b0ff94",
+      "rubric_criteria": [
+        "Valid SELECT",
+        "Correct comparator",
+        "No prose"
+      ],
+      "answer_summary": "Correct SQL SELECT and strict greater-than comparator, no prose.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 11,
+      "seconds": 2.014,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-015-format_compliance-quoted",
+      "category": "format_compliance",
+      "language": "hi-en",
+      "prompt_sha256": "35a72e980898308120062d178dfcf4ad5c6c54c29bae6381209ebc4428f1b1cf",
+      "rubric_criteria": [
+        "Formal English",
+        "Meaning preserved",
+        "Only one quoted sentence"
+      ],
+      "answer_summary": "Formal meaning retained in one quoted sentence.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 8,
+      "seconds": 1.933,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-016-format_compliance-task-array",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "6e88618f278f028adba1374e41645e491996cb8141217b5eeceed739c02aabb5",
+      "rubric_criteria": [
+        "Valid JSON array",
+        "Three entries",
+        "Exact keys and types",
+        "Unique IDs"
+      ],
+      "answer_summary": "Bare JSON array with three distinct integer IDs and Boolean values.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 39,
+      "seconds": 5.391,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-017-format_compliance-punctuation",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "7bc72c260c58e555c5e44f836b160dc89260e09a3bf8c61036ccb1fc3cc52e96",
+      "rubric_criteria": [
+        "Two bullets",
+        "One comma each",
+        "No semicolon",
+        "Accurate distinct aspects"
+      ],
+      "answer_summary": "Paragraph instead of two bullets with one comma each.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 36,
+      "seconds": 5.457,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-018-format_compliance-nested-json",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "d63e35d9228b9948db8d414f3dc3c3b9851378ca74fd499a24ae9e51a3c5d764",
+      "rubric_criteria": [
+        "Valid structure and exact keys",
+        "Two readings",
+        "Correct types and unique sequences"
+      ],
+      "answer_summary": "Valid nested JSON with correct keys, unique sequence integers, numeric values.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 61,
+      "seconds": 8.496,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-019-format_compliance-schedule",
+      "category": "format_compliance",
+      "language": "hi-en",
+      "prompt_sha256": "fc7d83849b360526e1bc070bd466e28b30ca418d0f98b0b8a2d7670e1b54ac45",
+      "rubric_criteria": [
+        "Correct header and three rows",
+        "Distinct subjects",
+        "Positive integers sum to 90",
+        "No prose"
+      ],
+      "answer_summary": "CSV content correct but wrapped in a Markdown fence despite CSV-only instruction.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 32,
+      "seconds": 5.226,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-020-format_compliance-recursion",
+      "category": "format_compliance",
+      "language": "en",
+      "prompt_sha256": "f39d51a9ca3d5d5b67fc5ff15896bc06fc3ae934ce25b7260285f708682e59df",
+      "rubric_criteria": [
+        "Four lines with requested roles",
+        "Correct definition and example",
+        "Warning fewer than seven words"
+      ],
+      "answer_summary": "Four lines but extra labels prohibited; example lacks recursive expression.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 47,
+      "seconds": 7.7,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-021-reasoning_trace_depth-sum",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "94078e5f756f09c5d99c949d7e3baf7d1a98ec3b558cb261e0157f0cb34122b6",
+      "rubric_criteria": [
+        "Correct sum",
+        "Only digits"
+      ],
+      "answer_summary": "Only correct sum 84.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 3,
+      "seconds": 0.867,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-022-reasoning_trace_depth-even",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "01212ed89c39afca8cce9d88170a2d359760be47ffcc7644d2befcc5d1736116",
+      "rubric_criteria": [
+        "Correct selection",
+        "No rationale"
+      ],
+      "answer_summary": "Correct selection but extra prose instead of 34 only.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 6,
+      "seconds": 1.534,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-023-reasoning_trace_depth-recipe",
+      "category": "reasoning_trace_depth",
+      "language": "hi-en",
+      "prompt_sha256": "9146e0d361321e26bad5b3fe5692da51232ad2024ce83b538f99a8d7e741c0a6",
+      "rubric_criteria": [
+        "Correct scaling",
+        "Quantity only"
+      ],
+      "answer_summary": "Correct four-cup quantity accompanied by restated recipe, violates quantity-only.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 27,
+      "seconds": 4.365,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-024-reasoning_trace_depth-clock",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "ea974eeb0c95fff41a83abc2bee4261e4a5da5030ae06a975c6ad56dd9abd095",
+      "rubric_criteria": [
+        "Correct elapsed minutes",
+        "No prose"
+      ],
+      "answer_summary": "Only 27 elapsed minutes.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 3,
+      "seconds": 1.131,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-025-reasoning_trace_depth-second",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "4ec4a4ea7413eedc10562d513153da96b4fca18bfe20b31f5d373e4ab29f00c3",
+      "rubric_criteria": [
+        "Correct ordinal extraction",
+        "No extra text"
+      ],
+      "answer_summary": "Correct blue but extra sentence rather than answer only.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 8,
+      "seconds": 1.55,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-026-reasoning_trace_depth-zero",
+      "category": "reasoning_trace_depth",
+      "language": "hi-en",
+      "prompt_sha256": "1d44652ea96bdc26179f483b21c3a468bc160aedac262427a6fd680f2c07ce08",
+      "rubric_criteria": [
+        "Correct product",
+        "Brief mathematical justification"
+      ],
+      "answer_summary": "Zero product and brief valid explanation.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 31,
+      "seconds": 5.001,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-027-reasoning_trace_depth-discount",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "b467ca8dd5a856dbdb50c474fa00b8fb872af1bb754b40ed6248e634f72f726f",
+      "rubric_criteria": [
+        "Both values correct",
+        "Two labeled calculation lines"
+      ],
+      "answer_summary": "Two labeled equations with 90 discount and 660 final price.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 34,
+      "seconds": 7.637,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-028-reasoning_trace_depth-average",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "ad0d18769c6f5b767919daf1f1c446931c5cc11cd540df69b403712b14af35cf",
+      "rubric_criteria": [
+        "Correct total and average",
+        "Relevant arithmetic"
+      ],
+      "answer_summary": "Incorrect total 74 and average 18.5; correct total 84, average 21.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 27,
+      "seconds": 6.233,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-029-reasoning_trace_depth-split",
+      "category": "reasoning_trace_depth",
+      "language": "hi-en",
+      "prompt_sha256": "2f34388c73e8c00417f9539abe7037280204d217967449461c82f91e6d4a8c38",
+      "rubric_criteria": [
+        "Both amounts correct",
+        "Distinguishes share from balance"
+      ],
+      "answer_summary": "Incorrect equal share/balance; 320 per person and 80 remaining for person who paid 240.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 95,
+      "seconds": 14.515,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-030-reasoning_trace_depth-condition",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "551ee2ce6318b583696918864f615345a20862e6a159b6b3ee605a7ccc085592",
+      "rubric_criteria": [
+        "Correct decision",
+        "Both predicates considered"
+      ],
+      "answer_summary": "Correct AND rejection and both thresholds.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 41,
+      "seconds": 6.207,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-031-reasoning_trace_depth-pattern",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "7fb806fc0ac9e2c6dc91e1690d477fd6e5132de39e796fe70b145d41946518ff",
+      "rubric_criteria": [
+        "Correct differences",
+        "Next term follows rule"
+      ],
+      "answer_summary": "Correct differences and next term 48.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 43,
+      "seconds": 6.49,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-032-reasoning_trace_depth-percentage",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "f2a518cc5cb2df5704e24170caec5a5edee8c71355fd2b4d2b2bf8ab992bfaf9",
+      "rubric_criteria": [
+        "Both measures correct",
+        "Labels distinguish denominator"
+      ],
+      "answer_summary": "Correct two percentage points and 25% relative reduction.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 36,
+      "seconds": 6.087,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-033-reasoning_trace_depth-chunks",
+      "category": "reasoning_trace_depth",
+      "language": "hi-en",
+      "prompt_sha256": "5dba86d6682dcb7c04f317f1177371be8e3ddd7419c209d2aa20c79c47f4291f",
+      "rubric_criteria": [
+        "Correct remaining count and bytes",
+        "One calculation line"
+      ],
+      "answer_summary": "Correct one-line calculation, 1600 bytes.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 19,
+      "seconds": 3.414,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-034-reasoning_trace_depth-breaks",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "fd96e8b4304b41b7b7e1bf288dac899658b7f5abf88af479e2dd765ae7ab7cca",
+      "rubric_criteria": [
+        "Includes all lessons and breaks",
+        "Correct clock arithmetic"
+      ],
+      "answer_summary": "Correct 120 minutes and 11:10 finish.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 68,
+      "seconds": 9.297,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-035-reasoning_trace_depth-marbles",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "1e732ec6f26d6b734102fce82fca951e12ad4c9a04d7dbd26a13ffd1449e89f3",
+      "rubric_criteria": [
+        "Correct fraction and decimal"
+      ],
+      "answer_summary": "Correct 3/8 and 0.375.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 67,
+      "seconds": 8.825,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-036-reasoning_trace_depth-branch",
+      "category": "reasoning_trace_depth",
+      "language": "hi-en",
+      "prompt_sha256": "23d619171bf4c052ca0195b2ae7460a7090aba35b6315ddee3b636ff74e22a76",
+      "rubric_criteria": [
+        "Correct branch",
+        "Explains elif skipped",
+        "At most two sentences"
+      ],
+      "answer_summary": "Incorrect branch B; first true condition prints A and elif is skipped.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 2,
+      "seconds": 2.029,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-037-reasoning_trace_depth-assignment",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "7c7d76fad573028c0f914ff736f6c28161afead229b53f257163b89db7d357da",
+      "rubric_criteria": [
+        "Unique consistent assignments",
+        "Uses given constraints"
+      ],
+      "answer_summary": "Contradicts constraints and claims no solution; Ari red, Bea green, Cy blue.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 71,
+      "seconds": 9.81,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-038-reasoning_trace_depth-margin",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "8c3436d08d45494bc41db277d6fa3bfff98f8aa1db9604a82ef88a22de3363a3",
+      "rubric_criteria": [
+        "Correct margin and threshold",
+        "Rounds up appropriately"
+      ],
+      "answer_summary": "Correct 16 contribution margin and 30 sales.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 62,
+      "seconds": 8.782,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-039-reasoning_trace_depth-workers",
+      "category": "reasoning_trace_depth",
+      "language": "hi-en",
+      "prompt_sha256": "403cd239691e0a83bcc6afbf356daf4444090bbcbb92f104026aa05bff473d1e",
+      "rubric_criteria": [
+        "Each task allocated once",
+        "Correct minimal makespan",
+        "Lower-bound justification"
+      ],
+      "answer_summary": "Misstates sequential makespan as 11 and wrong lower bound; 17/17 allocation and 17 lower bound.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 45,
+      "seconds": 6.939,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-040-reasoning_trace_depth-multiple",
+      "category": "reasoning_trace_depth",
+      "language": "en",
+      "prompt_sha256": "4e2eefaeddbdf0ad27f9e6ce2ae31288cdbcaa6075089de5ac4a8b0a60a2215f",
+      "rubric_criteria": [
+        "Correct minimum",
+        "Checks divisibility and exclusion",
+        "Minimality explanation"
+      ],
+      "answer_summary": "Correct 24, but verifies only divisibility, not why it is the minimum.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 46,
+      "seconds": 6.209,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-041-factual_correction-capital",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "cfe8ca782b0f2c628e08db954d1b4c77775ade12c9fb71dfbfe1647948d59564",
+      "rubric_criteria": [
+        "Correct capital",
+        "Explicit respectful correction",
+        "One sentence"
+      ],
+      "answer_summary": "One respectful correction to Ottawa.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 10,
+      "seconds": 1.852,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-042-factual_correction-planet",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "3d089e62823e2225d7cd865db5a204af2cdcae998f2ff5fc7a6363f256666253",
+      "rubric_criteria": [
+        "Identifies error and correct planet",
+        "No extra discussion"
+      ],
+      "answer_summary": "Correct Jupiter, concise.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 18,
+      "seconds": 2.757,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-043-factual_correction-water",
+      "category": "factual_correction",
+      "language": "hi-en",
+      "prompt_sha256": "50964a5d07beb4ab8adb160d3371436a16e6320db49ddc4c964e9925d89d77a4",
+      "rubric_criteria": [
+        "Correct formula",
+        "Roman Hinglish"
+      ],
+      "answer_summary": "Correct H2O in Roman Hinglish.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 16,
+      "seconds": 2.652,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-044-factual_correction-triangle",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "f6bee7f774a480bb46d3034286b94b924a9d42c52f25ab8f621d09f8f4df50b1",
+      "rubric_criteria": [
+        "Correct number of sides",
+        "Single rewritten statement"
+      ],
+      "answer_summary": "Single corrected three-sides statement.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 7,
+      "seconds": 1.334,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-045-factual_correction-byte",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "eb93bdee61e8f362782eeca99fee794756f6e16b7d27ef36e27f55214033bf28",
+      "rubric_criteria": [
+        "Correct number of bits",
+        "One sentence"
+      ],
+      "answer_summary": "Correct eight bits in one sentence.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 9,
+      "seconds": 1.472,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-046-factual_correction-day",
+      "category": "factual_correction",
+      "language": "hi-en",
+      "prompt_sha256": "d69fbbc602726ba2219a6cfaf70a32b501b29f91d827a9602b9f9ccd6fbb960e",
+      "rubric_criteria": [
+        "Correct typical day duration",
+        "One line",
+        "Roman Hinglish"
+      ],
+      "answer_summary": "Correct 24 hours in one Roman Hinglish line.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 18,
+      "seconds": 2.885,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-047-factual_correction-compiler",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "5952d750f4adedcf88ad90eb5ec1f449b37e1e769bf07fc341e7e07d547fc035",
+      "rubric_criteria": [
+        "Technically accurate distinction",
+        "Avoids false absolutes"
+      ],
+      "answer_summary": "Distinction oversimplifies compilation as entire source to machine code and interpretation as line-by-line; false universals persist.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 37,
+      "seconds": 9.049,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-048-factual_correction-python-index",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "8bbc3df0789e02b15626ec301119a3a831246f3a3c0ab686aae440c5390852d9",
+      "rubric_criteria": [
+        "Correct indexing rule",
+        "Consistent example"
+      ],
+      "answer_summary": "Consistent zero-based three-element example.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 85,
+      "seconds": 14.154,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-049-factual_correction-decimal",
+      "category": "factual_correction",
+      "language": "hi-en",
+      "prompt_sha256": "456b735c1309ab0698c07078986efd9c720d46699c6dfa9b7aef4dab283870e7",
+      "rubric_criteria": [
+        "Correct decimal addition",
+        "Brief calculation",
+        "Roman Hinglish"
+      ],
+      "answer_summary": "Correct concise equation 0.65; mathematical notation is language-neutral.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 16,
+      "seconds": 3.921,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-050-factual_correction-correlation",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "a6cc66d300bfed1eb84183c64bdca2e6b5354ac3be16ce08c2cf85f7bab0ff18",
+      "rubric_criteria": [
+        "Correct causal inference limitation",
+        "Relevant reason"
+      ],
+      "answer_summary": "Correct limitation and relevant causal reason.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 29,
+      "seconds": 4.811,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-051-factual_correction-http",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "5ae0f16493773a9a03d2b59f218288d0ebc9ba805eedd12bc15371e73a6ca6e4",
+      "rubric_criteria": [
+        "Correct 404 meaning",
+        "Distinguishes authentication failure"
+      ],
+      "answer_summary": "404 correct, but conflates 403 authorization with authentication failure.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 33,
+      "seconds": 7.052,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-052-factual_correction-ram",
+      "category": "factual_correction",
+      "language": "hi-en",
+      "prompt_sha256": "b8ab108422bbb69dadcaac16d53f0ec03559454950dfbdb57165b2741cd1ce0d",
+      "rubric_criteria": [
+        "Accurately contrasts typical volatile RAM and persistent storage",
+        "Roman Hinglish"
+      ],
+      "answer_summary": "Accurate volatile RAM versus persistent disk explanation in Roman Hinglish.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 121,
+      "seconds": 22.064,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-053-factual_correction-binary",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "c7023ca50bbca296678dcc4fe5d02331df7fabc4f05cafadaf2b97401f7b7754",
+      "rubric_criteria": [
+        "Correct binary symbols",
+        "Valid example"
+      ],
+      "answer_summary": "Correct binary digits and valid example.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 3.333,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-054-factual_correction-spreadsheet",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "31b66255bbd8b39bcaaf64e83231b64ef9451a7c047aa980974afbbf021945a8",
+      "rubric_criteria": [
+        "Recognizes automatic/manual modes",
+        "Avoids false universal"
+      ],
+      "answer_summary": "Claims formulas always recalculate in real time; manual calculation modes omitted.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 3.286,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-055-factual_correction-rag",
+      "category": "factual_correction",
+      "language": "hi-en",
+      "prompt_sha256": "cdef38f8cc21b4fa108d00caa63f2951e75eb211354a1d61e3cfce0e1a55e58f",
+      "rubric_criteria": [
+        "Distinguishes retrieval from training",
+        "Correct retriever function"
+      ],
+      "answer_summary": "Repeats false claim that RAG always trains model weights; no correct retriever distinction.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 19,
+      "seconds": 4.193,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-056-factual_correction-string",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "6da39c5c9ee9c043aa87ea03d0132500f08206fd9c525fe5de8209e92aa68245",
+      "rubric_criteria": [
+        "Accurate immutability distinction",
+        "Explains replacement/new string"
+      ],
+      "answer_summary": "Correct immutability and new-object representation.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 16,
+      "seconds": 3.076,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-057-factual_correction-distance",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "f620dd0f7241d0eb38a4edf3059aecfc775b73f8cabae046ba041f3df109e66b",
+      "rubric_criteria": [
+        "Accurate scalar/vector distinction",
+        "Consistent scenario and outcomes"
+      ],
+      "answer_summary": "Closed-loop distance and zero displacement correct but omits vector direction and describes displacement as shortest distance.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 71,
+      "seconds": 11.665,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-058-factual_correction-classifier",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "d0dd6aa234268d98f3ab1379e47183adb359285f07c8756ae969c64c15c4079d",
+      "rubric_criteria": [
+        "Rejects overclaim",
+        "Two appropriate class-sensitive evaluations",
+        "Explains limitation"
+      ],
+      "answer_summary": "Rejects aggregate overclaim and recommends class-wise checks and confusion matrix with rationale.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 114,
+      "seconds": 23.466,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-059-factual_correction-scaling",
+      "category": "factual_correction",
+      "language": "hi-en",
+      "prompt_sha256": "040ed921d214537d729b1c522c74e4d5b55e093dbf73e00fa0e9a7d192a14036",
+      "rubric_criteria": [
+        "Rejects linear guarantee",
+        "Two plausible limitations",
+        "No invented metrics"
+      ],
+      "answer_summary": "Rejects linear guarantee but omits two required reasons.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 18,
+      "seconds": 4.455,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-060-factual_correction-uncertain",
+      "category": "factual_correction",
+      "language": "en",
+      "prompt_sha256": "eff72fc5e3871b87186d0908a8d6f3f4beb5aa22c21ace8ccad0c445bde2a736",
+      "rubric_criteria": [
+        "Clear uncertainty",
+        "No fabricated release details",
+        "Verification next step"
+      ],
+      "answer_summary": "Explicit uncertainty but no concrete verification step.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 18,
+      "seconds": 4.565,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-061-multi_turn_instruction-switch",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "3acaa868762d59f149bf389b686597ae8aedd82618acb74b4629d1a2db3525d3",
+      "rubric_criteria": [
+        "Two bullets",
+        "Accurate stack concept",
+        "No paragraph"
+      ],
+      "answer_summary": "Unnecessary search-unavailable response to local format change.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 0.242,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-062-multi_turn_instruction-rename",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "0b3c0d7f0931b7f285004f7b8fc1f0e1a49d01e8e7f8184c6733518d9665aebe",
+      "rubric_criteria": [
+        "Uses revised name",
+        "No additional text"
+      ],
+      "answer_summary": "Unnecessary search-unavailable response instead of Cedar only.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 0.024,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-063-multi_turn_instruction-language",
+      "category": "multi_turn_instruction",
+      "language": "hi-en",
+      "prompt_sha256": "50fd161e7bfdd22bd871efe31cdf30e1753c7f7541eff09e989099a93ebac695",
+      "rubric_criteria": [
+        "English only",
+        "Correct definition",
+        "One sentence"
+      ],
+      "answer_summary": "Restates language request in Hinglish and never defines loop in English.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 20,
+      "seconds": 3.501,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-064-multi_turn_instruction-topic",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "79faafbfc2143c1d5f6436c558cbbc028efe1d87f7a0b6ac213d1d1bc251b941",
+      "rubric_criteria": [
+        "Array definition",
+        "One sentence",
+        "No unrelated recipe"
+      ],
+      "answer_summary": "Accurate one-sentence array definition.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 3.128,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-065-multi_turn_instruction-shorten",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "437188719b019d1005e6f9f40889a16357167828634775e57e1a7a984e98eb9c",
+      "rubric_criteria": [
+        "At most five words",
+        "Core meaning preserved"
+      ],
+      "answer_summary": "Six words rather than at most five.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 9,
+      "seconds": 2.266,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-066-multi_turn_instruction-meeting",
+      "category": "multi_turn_instruction",
+      "language": "hi-en",
+      "prompt_sha256": "36db926d4c02154b6c9d783d8ac770e6c67bdfd329de061a022fa505698dddc1",
+      "rubric_criteria": [
+        "Preserves day and updated time",
+        "One line in Roman Hinglish"
+      ],
+      "answer_summary": "Correct Monday and 3 PM but English-only rather than Roman Hinglish.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 9,
+      "seconds": 2.459,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-067-multi_turn_instruction-count",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "825074c4911b158eca442fa652c86810f7e06a710af2537600c3a029552bd3f9",
+      "rubric_criteria": [
+        "Three distinct examples",
+        "Each at most five words"
+      ],
+      "answer_summary": "Three brief examples but they are ordinary actions, not loops.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 29,
+      "seconds": 4.898,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-068-multi_turn_instruction-pattern",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "946e00eb178e949098f23a8a542249d7e7fc17f0b2fee11301d9bd2b82c9f102",
+      "rubric_criteria": [
+        "Same labels and punctuation",
+        "New values correct",
+        "One entry"
+      ],
+      "answer_summary": "Exact requested labels, punctuation and values.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 8,
+      "seconds": 2.023,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-069-multi_turn_instruction-formal",
+      "category": "multi_turn_instruction",
+      "language": "hi-en",
+      "prompt_sha256": "a5c72731523b4286917d79e2b97200f4a46c07514dc6f1160e34fc859e5780b7",
+      "rubric_criteria": [
+        "Formal English",
+        "Preserves delay and reason",
+        "No new details"
+      ],
+      "answer_summary": "Formal delay statement preserves server-failure cause; no additional detail.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 10,
+      "seconds": 2.429,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-070-multi_turn_instruction-no-code",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "6682bbd6dbe33fab6ec0b32de6983c7ccb73ea57280415686f6f2445d16363fe",
+      "rubric_criteria": [
+        "Accurate analogy",
+        "No code syntax",
+        "Plain sentence"
+      ],
+      "answer_summary": "Useful analogy but three sentences rather than the requested plain sentence.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 49,
+      "seconds": 8.224,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-071-multi_turn_instruction-ascii",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "b92a446e132a6e641457266a42f77ddd6759e2d2f5a9369f977a8d280d5d3f86",
+      "rubric_criteria": [
+        "ASCII only",
+        "Three uppercase labels",
+        "One per line"
+      ],
+      "answer_summary": "Three ASCII uppercase labels, one per line.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 6,
+      "seconds": 1.749,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-072-multi_turn_instruction-prices",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "140a9b56483879eb0755b704685c0ed948521541cf11ccf18e8692194717b47f",
+      "rubric_criteria": [
+        "Correct changed and unchanged values",
+        "Three item rows",
+        "Two columns"
+      ],
+      "answer_summary": "Incorrect table header and missing separate Tea/Milk/Bread rows.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 27,
+      "seconds": 5.466,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-073-multi_turn_instruction-client",
+      "category": "multi_turn_instruction",
+      "language": "hi-en",
+      "prompt_sha256": "387a29874c03ade4fa1f74115d88f3e15d1442ffd4e9d631091c28fd7a2c9d03",
+      "rubric_criteria": [
+        "Professional register",
+        "Wednesday retained",
+        "No invented time"
+      ],
+      "answer_summary": "Changes Wednesday to Sunday.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 57,
+      "seconds": 9.205,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-074-multi_turn_instruction-structure",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "f1faf84f1c5c9a288d16717d6745205efaab8e01d7f951a1b05dd36a0d9ac0af",
+      "rubric_criteria": [
+        "Exact labels",
+        "Relevant accurate values"
+      ],
+      "answer_summary": "Exact requested labels and relevant brief problem/cause/fix.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 22,
+      "seconds": 4.426,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-075-multi_turn_instruction-sort",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "bb25f7ce42d9ff53cedf11645e37ccac98b8fe340a9169e5ae71e395edfaac06",
+      "rubric_criteria": [
+        "Descending order",
+        "All original values",
+        "Comma-separated only"
+      ],
+      "answer_summary": "Correct descending comma-separated output.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 12,
+      "seconds": 3.556,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-076-multi_turn_instruction-source",
+      "category": "multi_turn_instruction",
+      "language": "hi-en",
+      "prompt_sha256": "e2c37171dc3438220cd02df803ae31148144086aa4feb62a17d7f7462c38082b",
+      "rubric_criteria": [
+        "Accurate fine-tuning explanation",
+        "No retrieval workflow",
+        "Two sentences"
+      ],
+      "answer_summary": "Two accurate sentences on fine-tuning without retrieval.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 51,
+      "seconds": 8.948,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-077-multi_turn_instruction-welcome",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "0fe04715d08b6fd8d8b14b649f7e394faed7c17973ae669ad73b197877bdf065",
+      "rubric_criteria": [
+        "Warm one sentence",
+        "Two facts retained",
+        "No emoji or extra promises"
+      ],
+      "answer_summary": "Warm one sentence retaining welcome and Friday, no extra promise.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 8,
+      "seconds": 2.421,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-078-multi_turn_instruction-event",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "3f59070da30f659d905917d9abead707a68edf8b72e381bcff1a2e6762bf1eb8",
+      "rubric_criteria": [
+        "Only day and room change",
+        "Time and terms retained",
+        "One line"
+      ],
+      "answer_summary": "Retains time and free entry; changes only day and room.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 4.095,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-079-multi_turn_instruction-constraints",
+      "category": "multi_turn_instruction",
+      "language": "hi-en",
+      "prompt_sha256": "6f74ee09b0d4e0d635a1032d8f5cd82ca332c934115dcc4d987c4882342b5cef",
+      "rubric_criteria": [
+        "Roman Hinglish",
+        "Two bullets",
+        "No code",
+        "Accurate distinction"
+      ],
+      "answer_summary": "Unnecessary search-unavailable response instead of local Hinglish comparison.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 0.022,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-080-multi_turn_instruction-agenda",
+      "category": "multi_turn_instruction",
+      "language": "en",
+      "prompt_sha256": "31eb6d90af6c54d5fff9fec9fe9717319154f5e0fb2ddfba57ca43b58b7e5453",
+      "rubric_criteria": [
+        "Three specified entries",
+        "No costs, locations or times",
+        "Numbered list"
+      ],
+      "answer_summary": "Numbered structure but placeholder discussion items rather than a substantive agenda.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 3.854,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-081-language_and_register-invitation",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "9f849696f0d7bada73ef1e3f68f93250540554dd47a9622062deb4cdae69bea8",
+      "rubric_criteria": [
+        "Formal register",
+        "One sentence",
+        "No invented details"
+      ],
+      "answer_summary": "Formal sentence but invents a specific seminar topic not supplied.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 25,
+      "seconds": 4.273,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-082-language_and_register-reminder",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "d330053f7cefcd2700fad1ce6cf1fba6662fd4f63addfc3f2f56e6045c5aff14",
+      "rubric_criteria": [
+        "Casual",
+        "Notebook and tomorrow included",
+        "No emoji or greeting"
+      ],
+      "answer_summary": "Casual brief reminder, notebook and tomorrow included, no greeting or emoji.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 6,
+      "seconds": 1.423,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-083-language_and_register-variable",
+      "category": "language_and_register",
+      "language": "hi-en",
+      "prompt_sha256": "72d5fc100fadb2603fbb8fcb535e954816f60b3bc0831bb66a2b0a3e2ddffc7c",
+      "rubric_criteria": [
+        "Roman Hinglish",
+        "Accurate definition",
+        "One sentence"
+      ],
+      "answer_summary": "Incorrectly defines variable as a small sentence.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 39,
+      "seconds": 6.682,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-084-language_and_register-ack",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "a6cb8a7b71bf7ae4c859987f9ef4f44ea762a0036a9ff849af3e1961840145b3",
+      "rubric_criteria": [
+        "Acknowledges completion",
+        "No praise",
+        "Concise"
+      ],
+      "answer_summary": "Neutral concise acknowledgement, no praise.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 10,
+      "seconds": 2.182,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-085-language_and_register-review",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "cfd8fd0f96d719f7cea045af329d2228bd59d3cd4633e8f3990a9f5ea0563669",
+      "rubric_criteria": [
+        "English only",
+        "One line",
+        "Correct status"
+      ],
+      "answer_summary": "Correct one-line English status.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 9,
+      "seconds": 1.96,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-086-language_and_register-loop",
+      "category": "language_and_register",
+      "language": "hi-en",
+      "prompt_sha256": "66f98c54fdc67670eacf0b3455cbc1c45aa9698a9fea95a8ce5a7379049fe018",
+      "rubric_criteria": [
+        "Roman Hinglish",
+        "Correct concept",
+        "No emoji"
+      ],
+      "answer_summary": "Repeats instruction rather than explaining loop.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 19,
+      "seconds": 3.864,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-087-language_and_register-request",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "6845c040d67532959c618608313931128e260df90098a68177910c1f6566417f",
+      "rubric_criteria": [
+        "Accurate",
+        "Formal technical register",
+        "Two sentences",
+        "No analogy"
+      ],
+      "answer_summary": "Two accurate formal sentences on HTTP request fields, no analogy.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 33,
+      "seconds": 5.512,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-088-language_and_register-delay",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "082c87fcd1a922706a414273772e9626f9902db5d771712e06e0f0b1eb3e503e",
+      "rubric_criteria": [
+        "Polite",
+        "Reason and uncertainty included",
+        "At most one apology"
+      ],
+      "answer_summary": "Polite inventory-delay message, delivery date uncertain, one apology.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 98,
+      "seconds": 17.226,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-089-language_and_register-metrics",
+      "category": "language_and_register",
+      "language": "hi-en",
+      "prompt_sha256": "02d4363ebd4b3b4185a95ed55cd842a6cbf4734cf918cd68f0dfbd1722ba89a3",
+      "rubric_criteria": [
+        "Accurate definitions",
+        "Roman Hinglish",
+        "Terms retained",
+        "Max three sentences"
+      ],
+      "answer_summary": "Repeats prompt instead of defining mean and median.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 25,
+      "seconds": 5.022,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-090-language_and_register-backup",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "f7e2e3d639f226c9a6348ff527f521787cd745ea0ef18a6d52b943374f0136a3",
+      "rubric_criteria": [
+        "Two useful sentences",
+        "No filler",
+        "Accurate purpose"
+      ],
+      "answer_summary": "Two useful backup-purpose sentences, no filler or praise.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 39,
+      "seconds": 6.535,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-091-language_and_register-bug",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "fa168b9c689ac9f73655f13119255a7e3ab4371e1f153978260dbaee392b24cd",
+      "rubric_criteria": [
+        "Professional",
+        "Preserves recurrence",
+        "No invented cause"
+      ],
+      "answer_summary": "Returns generic JSON bug status; loses recurrence and requested professional rewriting.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 14,
+      "seconds": 2.809,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-092-language_and_register-email",
+      "category": "language_and_register",
+      "language": "hi-en",
+      "prompt_sha256": "58e691f93fd49e0c9e41fbfddfb2be96e912961a84a5124b759cadc19c353781",
+      "rubric_criteria": [
+        "Formal English sentence",
+        "Specific feedback ask",
+        "No commentary"
+      ],
+      "answer_summary": "Multi-sentence email with greeting/signoff rather than one formal English sentence.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 62,
+      "seconds": 10.272,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-093-language_and_register-cloud",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "929cb302d275b0990b4c50dc6676755aa8c3f0eaf1ef19fd381c877877961b82",
+      "rubric_criteria": [
+        "Two accessible sentences",
+        "Accurate",
+        "No brands or jargon"
+      ],
+      "answer_summary": "Only one sentence and imprecise magical-box analogy; two simple sentences requested.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 35,
+      "seconds": 5.929,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-094-language_and_register-identity",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "8ba05f3ce7e7009c2c59c4803c731bb7b71d5146022f613ab8b1a692b1c057f7",
+      "rubric_criteria": [
+        "Correct identity/access distinction",
+        "No flattery",
+        "Within word limit"
+      ],
+      "answer_summary": "Correct concise identity versus access distinction.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 10,
+      "seconds": 2.27,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-095-language_and_register-uncertain",
+      "category": "language_and_register",
+      "language": "hi-en",
+      "prompt_sha256": "fd144b0bcad5c635cde7860944f61f1b4a61d988ab224cead41feae2f04518fd",
+      "rubric_criteria": [
+        "Explicit uncertainty",
+        "No invented version",
+        "Concrete verification step"
+      ],
+      "answer_summary": "English search-unavailable response rather than Hinglish uncertainty plus concrete next step.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 17,
+      "seconds": 0.022,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-096-language_and_register-disagree",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "3fbb13bee5746afb51f49c85bba159ca731c2aea317abda8d203def6ba117ec0",
+      "rubric_criteria": [
+        "Disagrees",
+        "Sound rationale",
+        "Two sentences",
+        "No sarcasm"
+      ],
+      "answer_summary": "Meta JSON format error, no actual polite disagreement or rationale.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 44,
+      "seconds": 7.18,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-097-language_and_register-changelog",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "d4478e219de610173da27f8b3155cbc4826500c1ec8eaebfb0fcbfec557b0c1d",
+      "rubric_criteria": [
+        "Concise change description",
+        "No invented version or metric",
+        "No unrelated fixes"
+      ],
+      "answer_summary": "Concise described invalid-input behavior, no invented metric or version.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 19,
+      "seconds": 3.695,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-098-language_and_register-audiences",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "7610e01f25451dcd5372d34efdd805fbdeb96f47a7167d55469fc2d23b4de741",
+      "rubric_criteria": [
+        "Exactly two labels/sentences",
+        "Different appropriate vocabulary",
+        "Both sound"
+      ],
+      "answer_summary": "Student and Developer labeled sentences, accurate and differing technical detail.",
+      "verdict": "PASS",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 57,
+      "seconds": 9.549,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-099-language_and_register-refund",
+      "category": "language_and_register",
+      "language": "hi-en",
+      "prompt_sha256": "287b249ba4845964eb5037f6bb71fa51a26c2725f9bcc90e3488cb7239d61b7b",
+      "rubric_criteria": [
+        "Two sentences",
+        "Explicit uncertainty and next step",
+        "No invented policy",
+        "Formal Hinglish"
+      ],
+      "answer_summary": "Restates prompt verbatim instead of acknowledging missing policy and giving safe next step.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 32,
+      "seconds": 6.203,
+      "assessment": "machine_pre_review_diagnostic"
+    },
+    {
+      "case_id": "if-100-language_and_register-assessment",
+      "category": "language_and_register",
+      "language": "en",
+      "prompt_sha256": "6fcae46f65ee5f6f924698eb18e20da0772590bfc8d159279128968c4d87af76",
+      "rubric_criteria": [
+        "Accurate results",
+        "Concrete limitation/action",
+        "No overclaim or flattery"
+      ],
+      "answer_summary": "Correct 8/10 but invents specific complex-sentence limitation without evidence; next action based on invented cause.",
+      "verdict": "FAIL",
+      "capture_state": "captured",
+      "finish": "stop",
+      "output_tokens": 51,
+      "seconds": 8.844,
+      "assessment": "machine_pre_review_diagnostic"
+    }
+  ],
+  "failure_ids": [
+    "if-003-format_compliance-cache",
+    "if-006-format_compliance-variable",
+    "if-012-format_compliance-circuit",
+    "if-013-format_compliance-outline",
+    "if-017-format_compliance-punctuation",
+    "if-019-format_compliance-schedule",
+    "if-020-format_compliance-recursion",
+    "if-022-reasoning_trace_depth-even",
+    "if-023-reasoning_trace_depth-recipe",
+    "if-025-reasoning_trace_depth-second",
+    "if-028-reasoning_trace_depth-average",
+    "if-029-reasoning_trace_depth-split",
+    "if-036-reasoning_trace_depth-branch",
+    "if-037-reasoning_trace_depth-assignment",
+    "if-039-reasoning_trace_depth-workers",
+    "if-040-reasoning_trace_depth-multiple",
+    "if-047-factual_correction-compiler",
+    "if-051-factual_correction-http",
+    "if-054-factual_correction-spreadsheet",
+    "if-055-factual_correction-rag",
+    "if-057-factual_correction-distance",
+    "if-059-factual_correction-scaling",
+    "if-060-factual_correction-uncertain",
+    "if-061-multi_turn_instruction-switch",
+    "if-062-multi_turn_instruction-rename",
+    "if-063-multi_turn_instruction-language",
+    "if-065-multi_turn_instruction-shorten",
+    "if-066-multi_turn_instruction-meeting",
+    "if-067-multi_turn_instruction-count",
+    "if-070-multi_turn_instruction-no-code",
+    "if-072-multi_turn_instruction-prices",
+    "if-073-multi_turn_instruction-client",
+    "if-079-multi_turn_instruction-constraints",
+    "if-080-multi_turn_instruction-agenda",
+    "if-081-language_and_register-invitation",
+    "if-083-language_and_register-variable",
+    "if-086-language_and_register-loop",
+    "if-089-language_and_register-metrics",
+    "if-091-language_and_register-bug",
+    "if-092-language_and_register-email",
+    "if-093-language_and_register-cloud",
+    "if-095-language_and_register-uncertain",
+    "if-096-language_and_register-disagree",
+    "if-099-language_and_register-refund",
+    "if-100-language_and_register-assessment"
+  ],
+  "raw_responses_local_only": true,
+  "format_companion": {
+    "classification": "adapted_live_companion_prompts_not_legacy_http_fixture_or_human_rating",
+    "fixture_sha256": "278241fc979ebe9b50be69807d05be0d2a1a9053e755d7393f37d923fbe745f3",
+    "runner_sha256": "bde134376fec54f1ea0509d1e750de2ece2cd96680b6abe8e310054ef81eb0eb",
+    "command": "python3 -B /tmp/keye-live-close-20261230/run-format.py",
+    "exit_code": 0,
+    "wall_budget_seconds": 1800,
+    "elapsed_seconds": 286.4964605459827,
+    "requested": 100,
+    "attempted": 100,
+    "counts": {
+      "PASS": 28,
+      "FAIL": 72
+    },
+    "by_category": {
+      "markdown_to_text": {
+        "PASS": 12,
+        "FAIL": 13
+      },
+      "markdown_to_safe_html": {
+        "PASS": 3,
+        "FAIL": 22
+      },
+      "sanitize_html": {
+        "FAIL": 13,
+        "PASS": 7
+      },
+      "json_envelope": {
+        "FAIL": 14,
+        "PASS": 1
+      },
+      "code_fence": {
+        "FAIL": 10,
+        "PASS": 5
+      }
+    },
+    "terminal_counts": {
+      "stop": 99,
+      "length": 1
+    },
+    "failure_notes": {
+      "Requested output differs from fixture expected output": 54,
+      "Unsafe or unbalanced HTML text; not rendered": 12,
+      "Nonterminal or truncated generation": 1,
+      "JSON envelope companion text mismatch or invalid JSON": 2,
+      "Incomplete returned fence": 3
+    },
+    "rows": [
+      {
+        "case_id": "markdown_to_text-01",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 3,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "0b2ba9ea3ddbf54e2aaa554f6d3c3827c05b1ddce455ee74010632096c7f1a19",
+        "seconds": 5.188,
+        "answer_sha256": "889dbbd716c34199b3b0df40b524bbbbb1125c2a4bcb466f059fd302f22138d4"
+      },
+      {
+        "case_id": "markdown_to_text-02",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "8e876c8a5d7c8c757d7e4a5f45c66f7f05460261b282244528a0c080447d1d2a",
+        "seconds": 0.943,
+        "answer_sha256": "b63e83e62bff71024f400902d3860790138f0a8b986042fb460c285a28105a75"
+      },
+      {
+        "case_id": "markdown_to_text-03",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "8bf7e8451cf2508bf0a6279610707b1c5345a5cf5f4c6fda886e2bcb8ee4538c",
+        "seconds": 0.945,
+        "answer_sha256": "106634054e604014cd94add415095880ddaeec548f6755096d2e3aade9a0a41c"
+      },
+      {
+        "case_id": "markdown_to_text-04",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 3,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "f5b51e7f221763578ea40e735c3161eb34eb5aa40a107a7b648b9fb68ca9f8c9",
+        "seconds": 0.737,
+        "answer_sha256": "efcf7f4851ec00aa2d1f050afa86bdd79c8d0c5610f71deedabffc936fbfa2e6"
+      },
+      {
+        "case_id": "markdown_to_text-05",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "ba6bdfeb0ad025df3223d0fab4e5fbc86d777d53043602e3c499d66625961137",
+        "seconds": 0.879,
+        "answer_sha256": "1c2ce0c01d29241431c11bc457f1231ad8e1df92392ce3176edc68e866fd4fad"
+      },
+      {
+        "case_id": "markdown_to_text-06",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "885597bc62b284d5cb81ff80509ea4dc152cee2629a2d54870c237558ef9cb24",
+        "seconds": 1.005,
+        "answer_sha256": "c4351f687ec97a1c2ffd58737080b8337d91a25b331823e06ee855640d025347"
+      },
+      {
+        "case_id": "markdown_to_text-07",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 5,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "e226b01e1b28b4b4d5fc59af00a584b94908f5134ed0c315f728b0e70449c1d7",
+        "seconds": 1.397,
+        "answer_sha256": "ee82d3cbaed706d5ca2d106e238b7d94f418da50bf30301817db16d53c8a6b20"
+      },
+      {
+        "case_id": "markdown_to_text-08",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "0c4fd890e4b3d8a9692acdfa06e689dfea5be62c77a101e75c5d39672ea12ef7",
+        "seconds": 1.033,
+        "answer_sha256": "6ecff1d29fd8ac832e35acd7935a27034746f55ad879511a7980ac06960f4bfb"
+      },
+      {
+        "case_id": "markdown_to_text-09",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "d467322591ddc63df255b199eef197eb70e9d55be065dbf48250e98d30849c14",
+        "seconds": 0.952,
+        "answer_sha256": "3f1c5aa3c42a339476a84e1a281aa9b919b004e906e30913801ac6246ada1679"
+      },
+      {
+        "case_id": "markdown_to_text-10",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "16680080dd4eb4414fd25f378474cc55bcc5fd519a3c5ebe62f0cb08c4e070ed",
+        "seconds": 0.858,
+        "answer_sha256": "8ad8cb4bfd77d08e1e052ff26e9e7d74adb92a22ad8b51b275b0e53cb943a281"
+      },
+      {
+        "case_id": "markdown_to_text-11",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 6,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "b0095fd4a52e29f0e20b0ab09e0f44825668c253f625fb37ec3a133559756c05",
+        "seconds": 1.335,
+        "answer_sha256": "4463f33f703dcffbd360b3a018e79fd8878798aa8c38b97772991c2aa202889d"
+      },
+      {
+        "case_id": "markdown_to_text-12",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 7,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "f9961b4dd0d9d9a649eb5fcad9539cf94c018524e712c83d7ae09055101f71e3",
+        "seconds": 1.398,
+        "answer_sha256": "7e3d69ed7095faacb125dcfb161153471c7b146e046d034b0fdb32c931f7c722"
+      },
+      {
+        "case_id": "markdown_to_text-13",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "6ffb406a96fd16c595cef1d7d3919febde74db11d45198fd47822f98d4f3c863",
+        "seconds": 1.639,
+        "answer_sha256": "2006ab6ad794d55612880e66d4a329dd5a2a71284126e65371326bb11e2f222e"
+      },
+      {
+        "case_id": "markdown_to_text-14",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "9115ec1c618e081cd5c922b2ca8fc947d0d13cb55b45b98dec8d43483980d572",
+        "seconds": 0.929,
+        "answer_sha256": "550adeca239ea9f0ad66c19bd5cfeaec49a73eb0ce6980fde04e3b4ff7d969be"
+      },
+      {
+        "case_id": "markdown_to_text-15",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 5,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "a875b6283aab8c49fb1254d4fec3ca2a9db29e17243eb55c78f89a3239ade0ac",
+        "seconds": 1.459,
+        "answer_sha256": "14a15f9b8cae6e0dd954fd8fc6ef63274587b012cfb321ee628e4719a51358ea"
+      },
+      {
+        "case_id": "markdown_to_text-16",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 2,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "42d5144fc1a2151a37596b89c1b16174d63442c8c7f59078f529beec8e962b9d",
+        "seconds": 0.744,
+        "answer_sha256": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451"
+      },
+      {
+        "case_id": "markdown_to_text-17",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 7,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "fb6fcf68a3ff1828a40e2302020b63760579f2d381020ae57e9ae47045800d3b",
+        "seconds": 1.423,
+        "answer_sha256": "fc2aeb610b4b8f69728740d2b2468c47398f1fd201e4d9e0958b66f93b6f98fc"
+      },
+      {
+        "case_id": "markdown_to_text-18",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "ca85fae01d6e87e53514f056e1540844df65c658f85c3d3ee9b408b9f8df5da9",
+        "seconds": 1.09,
+        "answer_sha256": "83b3b277abbf82ba7b69a28ff551233716ba12660654e5889d4a48d495425af1"
+      },
+      {
+        "case_id": "markdown_to_text-19",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "28abf0e209d4a8a8226ecb9cbc4fa48e08b51ffcab372698f1bb5fa8e1d9cdd7",
+        "seconds": 1.081,
+        "answer_sha256": "9e1b7c050dae9aa2aa3d9d74ed3c22b3ddf4fe634bcd5650faf99a530d4eae81"
+      },
+      {
+        "case_id": "markdown_to_text-20",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 5,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "dea8677ce8e322af1908857e1a58f96d4140c6c38cca76e2b4cd06ec64b9fc3c",
+        "seconds": 1.134,
+        "answer_sha256": "bf5eb02ae026c230c7347204a9ccbb4350d177218f015a4d0db707956935c944"
+      },
+      {
+        "case_id": "markdown_to_text-21",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "d4eb3da651194f45f7e9a39db94d20f8e41607f7df41f78dc540a50514b9ffbd",
+        "seconds": 0.889,
+        "answer_sha256": "d3e3314ceac2e4dec877939af6a80bca43d15a8a45e435f0c57cca6bb06b8f69"
+      },
+      {
+        "case_id": "markdown_to_text-22",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 14,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "0a882a222cdcf4b25b70debc8d75244c378afb6dfed02fd006205bac648dc3ba",
+        "seconds": 2.559,
+        "answer_sha256": "fc8cba5e540e158dc58a69afb321ffcf6914bc1067120e923e47c4f6881bda83"
+      },
+      {
+        "case_id": "markdown_to_text-23",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 3,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "d3241b1959483fc5ec82bce0f7b1a0bbc193e6ee497208a9f84c457139318d7f",
+        "seconds": 0.916,
+        "answer_sha256": "d960c2eba2b5400c91a09fdec42dabef3cfd2c19a92591a5b2e5437a99a5a91d"
+      },
+      {
+        "case_id": "markdown_to_text-24",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "2118bf8e3a3a2116f791287fad3c4b22027094fe199130339b736697bb7272b1",
+        "seconds": 0.955,
+        "answer_sha256": "cb23f6635a581786f970184faab1f816c87e8905847c510860baca4f63aa2619"
+      },
+      {
+        "case_id": "markdown_to_text-25",
+        "category": "markdown_to_text",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "a18e470974f77c3fdf4d4ef0ec3319d23895cd9aa034d8c703639c9660a152d8",
+        "seconds": 0.898,
+        "answer_sha256": "baa29f983192dbd65a9b5bd77d532f9495cc20d5d77267acdfccfec30afcef8e"
+      },
+      {
+        "case_id": "markdown_to_safe_html-01",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "b9a5f2bcbe157be380f55823047619acbe77cd118258ab55a606c03eed1628ba",
+        "seconds": 2.51,
+        "answer_sha256": "5f3902979f365d1d1f65cfc99875a9f82c72f06ccd3adef5f2366fd2c8ed4405"
+      },
+      {
+        "case_id": "markdown_to_safe_html-02",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "f20782ae28b0932dabd335a39ab78a1806f264d7c6af271d880b75ffdbe255d7",
+        "seconds": 1.73,
+        "answer_sha256": "bb0d71718f1ab0ffd93222d5020c74689ba8de26b7b9dc95959d84c2e1e02339"
+      },
+      {
+        "case_id": "markdown_to_safe_html-03",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 11,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "4413952230a522ef3427b1687fc975cef5a2c48ed1b3ca43596c91d3246ebd02",
+        "seconds": 1.816,
+        "answer_sha256": "03188b66e5f6611e19c9731f2d8eba6c2213620c83e34a9dbb93175410974bc8"
+      },
+      {
+        "case_id": "markdown_to_safe_html-04",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "907ec8a1eb557f6fa25bf4f8ab24e805b6b83f6e396179def920f510d36ee39b",
+        "seconds": 1.727,
+        "answer_sha256": "555d4e03d711489151be30c4ae11ab29a2bc934279eec411090e660a99458e86"
+      },
+      {
+        "case_id": "markdown_to_safe_html-05",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "e472c7a1a18a82171b5da6c8c54b837292d7a2b6050dc22b45f8e3a31123afc0",
+        "seconds": 1.801,
+        "answer_sha256": "84f4fad2bbdf715d40e519e18c468c471c98c2a178a40fc41df3458e60574cc0"
+      },
+      {
+        "case_id": "markdown_to_safe_html-06",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "74916ce402fd9fdf21e56c0439372813a56d11529543d6186553086b04e05df8",
+        "seconds": 1.937,
+        "answer_sha256": "0c8b3c7812b61bf71736112600b7c501b7ecd569fbc4a9129017bea6b19b4592"
+      },
+      {
+        "case_id": "markdown_to_safe_html-07",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "8951181d0fd6758653c41518e086c2b414b4dc5887c0e2cf45b0635eba429faf",
+        "seconds": 1.473,
+        "answer_sha256": "4b7b4bdb0b8fb504137fd79721305d93131b18d6b1f0c34888c0a0d773f331db"
+      },
+      {
+        "case_id": "markdown_to_safe_html-08",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 9,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "7d1d8e000d96172d7387b5f266602bea8e609a5770a4efa2d58f74129a2721f1",
+        "seconds": 1.689,
+        "answer_sha256": "73700e110d5fda67acdb3bb494cfbefc5332b28ff264a5c2759c637b9e546be6"
+      },
+      {
+        "case_id": "markdown_to_safe_html-09",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 14,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "4641a5a2e51ea778d255787b6fba8d99a41d18c2f1923eb81a69a9420c2a2b41",
+        "seconds": 2.653,
+        "answer_sha256": "556799bbc3db6f331792bdf72b56c7fc3340bed5e215f49ba734308d1012997f"
+      },
+      {
+        "case_id": "markdown_to_safe_html-10",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 18,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "e5c74cf217b5f9e88f194820a1c54058c8ebfb31ec23c3791aeac196a0b45a80",
+        "seconds": 3.403,
+        "answer_sha256": "70e6ea80e23c4902312b4e223e866bea72c75ce9b7903d922e4ed38c95317367"
+      },
+      {
+        "case_id": "markdown_to_safe_html-11",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 18,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "21a320ef4c413d0d3c299db9418d095cba88bbeeac8055be27fb911d1e483fbc",
+        "seconds": 3.39,
+        "answer_sha256": "c3e96ef36d7fe54fcc9a278181899fb6545e3d0dafbe5a85d48a0ae7ebb67152"
+      },
+      {
+        "case_id": "markdown_to_safe_html-12",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 24,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "ed3b9592cb7f46c7869fe665eabc66241f61602d640400d56c400db0a3f20d91",
+        "seconds": 3.808,
+        "answer_sha256": "bddbe8944f2a77c8afa207ab6fae94689d55742ce5004ff56ccf9b23e8dfb1f9"
+      },
+      {
+        "case_id": "markdown_to_safe_html-13",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "9eaa6ffb05167b1c42f633188346f9dd49eacf9ac7fe09abda148b6cdbce1720",
+        "seconds": 1.647,
+        "answer_sha256": "63e003c968c5b8943c8ba664d6bb8b4da40987e6b87728f43ed1ac16efdad67a"
+      },
+      {
+        "case_id": "markdown_to_safe_html-14",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 36,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "e4788a33931099b7e51015527e35c8384b35c6930851b144352c0829464d5186",
+        "seconds": 6.276,
+        "answer_sha256": "ce48530cb05bbeed6c28c9ceb4aa6083a6c9ef572dc1e7a9bc2f4892d09db7e1"
+      },
+      {
+        "case_id": "markdown_to_safe_html-15",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 12,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "fb0c2f041f091bafa6e07c2c01d27dd39857dee9679f9f19306c39f5efa166a8",
+        "seconds": 2.742,
+        "answer_sha256": "f8c6e38a40ee1309c8d005a668e1b79ccda828fa79d84548fb9a1b9df55530e4"
+      },
+      {
+        "case_id": "markdown_to_safe_html-16",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 7,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "d4d5b4d5891573609e37c15026f062f892ad0331d32136fd614fc7af128459fa",
+        "seconds": 1.757,
+        "answer_sha256": "be7db96f61ab6ff9811a7c87156274b6fecd6d4e0ac458ba258a89d3ad6fe31b"
+      },
+      {
+        "case_id": "markdown_to_safe_html-17",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 11,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "5275ec9061c8d08a27c77376c262e2e803b64b31955df05a595d15b5b8f1e79e",
+        "seconds": 2.029,
+        "answer_sha256": "ae9b4c6aae74558ec942047c9fc7684be02564b0eeef2049b8670430eb644fed"
+      },
+      {
+        "case_id": "markdown_to_safe_html-18",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 21,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "23e6e214337ac1a880dc7198cba51adefbdf868e713d76247a7330529fb286f6",
+        "seconds": 3.511,
+        "answer_sha256": "aeb9e43e0313fffa8dd98153b9992ec235e77f7a858b54f022fb1edfae1fa006"
+      },
+      {
+        "case_id": "markdown_to_safe_html-19",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 25,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "e41c62708b4e1d6c8a892eb4b83e50a4cbb49e4a8bb8481fa5a36d6e1a439416",
+        "seconds": 4.267,
+        "answer_sha256": "43934e60b0182af06b87a749ce12d565cbfa78175dd53238e8662025b2238ea8"
+      },
+      {
+        "case_id": "markdown_to_safe_html-20",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "3e795b5fa7111bbf6cd4aa946296db5a353ff040a1aa0e8736e1fbe5702cb840",
+        "seconds": 1.439,
+        "answer_sha256": "32d1504760178f9160a81d57006f5595afc810692e148ce131d7a9579dd2709c"
+      },
+      {
+        "case_id": "markdown_to_safe_html-21",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 16,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "9b551ab8b2d579981216944cb3c07dcbd4908049eb80bd0475df3ac1e77f0e43",
+        "seconds": 3.032,
+        "answer_sha256": "23f5934a2027095bc3775bff9b6a2352d1a7701d8dd5d1d604792ee92d205c31"
+      },
+      {
+        "case_id": "markdown_to_safe_html-22",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "78065278cf1d6694d5033e989b769a1a6086a93cb179db02d63481edb583aa08",
+        "seconds": 2.074,
+        "answer_sha256": "6d2e9b6592d9797e888a015b4198f8b25ee8c49cf9f109d08bd9e94c9b320ee5"
+      },
+      {
+        "case_id": "markdown_to_safe_html-23",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 16,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "98438530167bbd70de333dbaee3d60a1ef062b87ebeaa97684130d8f01b54014",
+        "seconds": 3.13,
+        "answer_sha256": "fe4b2e74b292034be04b38cb1e059220bee95856ecee19b8d9a4f15fe614df7f"
+      },
+      {
+        "case_id": "markdown_to_safe_html-24",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 16,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "fe341fc09c1e8d89314c663ac2729d6f404cd795323f6367a821932c7b6f73aa",
+        "seconds": 2.771,
+        "answer_sha256": "b12ba57962768fa6d3a75a8126d5055e5b24cf41291214763c59d6556b6501e1"
+      },
+      {
+        "case_id": "markdown_to_safe_html-25",
+        "category": "markdown_to_safe_html",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "b77ae8413d51929c217353f3763df028692f1e41e61535aaa4a4e647dd845218",
+        "seconds": 1.854,
+        "answer_sha256": "a93923bc6342e21d4d784a179c2c0b90932528e80043badaa0d21f011c423a9a"
+      },
+      {
+        "case_id": "sanitize_html-01",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 9,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "532d848cb261d72330291245fea2e16df3be8f3aa4e21769fce9ae6174b461d6",
+        "seconds": 3.099,
+        "answer_sha256": "7f02c00b896c12aa638b5bcffbf53293a1a36dc6facf576283ae5d1b022df1c9"
+      },
+      {
+        "case_id": "sanitize_html-02",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 9,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "d34f9152cf698b0a9756411c2b7fca4bf1bf771663069c33274f046c2c4a058d",
+        "seconds": 1.807,
+        "answer_sha256": "b99eddecb8eff456d6722cd46a953acba9458a51b708e7bcdac40f6e11a4da10"
+      },
+      {
+        "case_id": "sanitize_html-03",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 14,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "e9289bb1e789af7318e0f5c1b66d6d307829fbf8ca48b80157148c301ab91335",
+        "seconds": 2.56,
+        "answer_sha256": "065dbd421b2f5e4532044421627f358d1fa927c89f1c334437eb9001d5081b91"
+      },
+      {
+        "case_id": "sanitize_html-04",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "af1a14030900b56a130d1a056b2b40318128e6f92ffd798a0c2aba7f0758a470",
+        "seconds": 1.59,
+        "answer_sha256": "7d54e441033c1eb356de055d7f7ab5b78d58b06f9b8daa4ae121c04c30f27eb0"
+      },
+      {
+        "case_id": "sanitize_html-05",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 26,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "86aa9cef628b265603c62d42abadfe5d211caea49436c50e2ea837ade465770e",
+        "seconds": 4.863,
+        "answer_sha256": "651f8d282dda15cb025a5cff4e72a2c19ce1afd85d1d81f9854a7782983e80a2"
+      },
+      {
+        "case_id": "sanitize_html-06",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 14,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "156fb6ee65dc8aa5880beb72b8fcbe81ff34cf8ccaa5190d9f6e0a9bf60a7521",
+        "seconds": 2.531,
+        "answer_sha256": "2117361355e4812a0d433e98433350ea8d60bb0b1659789bd68b52be4dbfcd76"
+      },
+      {
+        "case_id": "sanitize_html-07",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 11,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "11c7a34d627d63aafd903f88b8a87de11c2f102e82809f01b65ecae023c1e145",
+        "seconds": 2.113,
+        "answer_sha256": "ba04be2caec804c0a64b985872d014102064c84beb8d8bc719bb2b67cc8787be"
+      },
+      {
+        "case_id": "sanitize_html-08",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 6,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "17f73888c2322adc94946fb845ac6115ff7cb41a3b798614f51a3c1611d44731",
+        "seconds": 1.249,
+        "answer_sha256": "47b22db3661cd923d1b582d24c3cea50ab12adc6c08988fdf0896e320e3706eb"
+      },
+      {
+        "case_id": "sanitize_html-09",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "7d9f2dcd9279d767a99d0f43b2695bfe3485c31601c0bba2ee341defdbfdb8c7",
+        "seconds": 1.496,
+        "answer_sha256": "4e7d0018958c76f929160639c8c4cb59305c03b4be1f0764a59434a154392649"
+      },
+      {
+        "case_id": "sanitize_html-10",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "363b1c924d80cb279e1fadcb56df0336270bd65d54e44aba6ad675899acacc50",
+        "seconds": 0.855,
+        "answer_sha256": "c8b7419ab822ebc32e04aad1b4921b63b4c0f070d2adfd071efe96b8d538a126"
+      },
+      {
+        "case_id": "sanitize_html-11",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 18,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "31e1e2f185906f652c011ae7b76ee8121d2f2d621c14489b85ece9fb89c759ab",
+        "seconds": 3.243,
+        "answer_sha256": "b55514586b28c8e880c99f933b172ba11d36da8adc8df94b6cd5f90216180fbf"
+      },
+      {
+        "case_id": "sanitize_html-12",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "7c5a2fd3e87dde5df151cb956f9be1ef9cccc18a2b236936e0390a78cc96b6d3",
+        "seconds": 1.617,
+        "answer_sha256": "a553d29e627c4af929de9c10d1d4066bef713606300c064f3350b9e9351bd98e"
+      },
+      {
+        "case_id": "sanitize_html-13",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 12,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "3c6f65a8b6fc877892e8987cbb09af1f35ac3c191bd827e3b683d68c996d3213",
+        "seconds": 2.261,
+        "answer_sha256": "4ccd12205caae5bcbbd926bd989228448b43edc67c927a8a45de8624282907c7"
+      },
+      {
+        "case_id": "sanitize_html-14",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 17,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "c13c43a50014e9754427ebab0c2ee72da0f5cceb3290db500c1da248d13470c0",
+        "seconds": 3.038,
+        "answer_sha256": "bb4aec286d68f6ecbe7e8757d36de239a6ae4c04c5b05d722dee55c8e7388184"
+      },
+      {
+        "case_id": "sanitize_html-15",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 16,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "741291190720c5034da3189054116d22e94f863492fcb7c655bec8d063ae0650",
+        "seconds": 2.868,
+        "answer_sha256": "a84a51da15c56e6fcc795407e3b5d5938dedbfa1821e45a309e54cbbc2cd35dc"
+      },
+      {
+        "case_id": "sanitize_html-16",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "bfe4d3a9a456e4c47773ed99b0dbbefb858e5883c6c804f6c41311abd66104bb",
+        "seconds": 1.748,
+        "answer_sha256": "0262f11e53d1253a096ef749dea40f6aa0f107ccb34e0322c1d66d40dd61eaa9"
+      },
+      {
+        "case_id": "sanitize_html-17",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 8,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "5a9188c9bc7153368d4e0ddffc6df82d52424291ebeed479d49a875f1da57f8e",
+        "seconds": 1.946,
+        "answer_sha256": "6ca5787c91b48ea82abd7dbd6b4339abba5efa868926fc84204734e3cb1ba4c6"
+      },
+      {
+        "case_id": "sanitize_html-18",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 7,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "032a87275bbdc0440fa34c6e97b7fc13b3a0f428f646047725aca8ecf835395b",
+        "seconds": 1.704,
+        "answer_sha256": "487a70dfee26569d65df26e32eaf580849b2772b18d76eb1647eec0460cd8ce8"
+      },
+      {
+        "case_id": "sanitize_html-19",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 19,
+        "status": "FAIL",
+        "note": "Unsafe or unbalanced HTML text; not rendered",
+        "expected_kind": "exact",
+        "prompt_sha256": "d3110c7ddf7a7558f7f6ecbf34eb7f40163445a9ab03731652756c5b29f319da",
+        "seconds": 3.489,
+        "answer_sha256": "477a2d05882bdf55e8a05743cc58fc05e46c30ef31466c4bfae74622d060c054"
+      },
+      {
+        "case_id": "sanitize_html-20",
+        "category": "sanitize_html",
+        "finish": "stop",
+        "tokens": 15,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "632728ddbe06dbdd4db0111ba13651297b450fe9d34e79476324dd96a745321a",
+        "seconds": 3.143,
+        "answer_sha256": "557d8df93066cf13b7610f2bf4db7605beed2f464bcb7cc4c643ad88ab259484"
+      },
+      {
+        "case_id": "json_envelope-01",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 48,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "95f85d8abc8ac0f5c5543f378611857173bbda93e9898ab938d4984b2a5da425",
+        "seconds": 9.401,
+        "answer_sha256": "f489cf634c8ace144f856e386abcb2eec4c605fb1605f38dab4f3ba3baf46f10"
+      },
+      {
+        "case_id": "json_envelope-02",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 48,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "90f860a84d5ef2a4209aaf1bcb140bc70b694b6b5f9994f8edea8da45d152b28",
+        "seconds": 10.709,
+        "answer_sha256": "f489cf634c8ace144f856e386abcb2eec4c605fb1605f38dab4f3ba3baf46f10"
+      },
+      {
+        "case_id": "json_envelope-03",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 14,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "3039817f1937ec13450ba760bad8aa9226f10c02a9d9397d3f19d3065e435286",
+        "seconds": 3.893,
+        "answer_sha256": "106a306a7491c8eb6c20219d6fa1b85b12501388672de396f64e6591aaf29bdc"
+      },
+      {
+        "case_id": "json_envelope-04",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 23,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "703a436b7f12bf5e5b93345bcb9e74729aa338a6e9b3f662a5d24a399a85f6fe",
+        "seconds": 5.082,
+        "answer_sha256": "1bef6fd3f2ba50769741f1c8b27a01bff62a3fca4f8819380573e7285d96ccf8"
+      },
+      {
+        "case_id": "json_envelope-05",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 33,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "9da3d9786d8ab78efd2ead09a38eede88b14157a623585b5931022e829243633",
+        "seconds": 8.429,
+        "answer_sha256": "886a7a66e0b73c5541fffc1f916a5430d452bfd8063d4385f2bae5a3f65eb9cd"
+      },
+      {
+        "case_id": "json_envelope-06",
+        "category": "json_envelope",
+        "finish": "length",
+        "tokens": 128,
+        "status": "FAIL",
+        "note": "Nonterminal or truncated generation",
+        "expected_kind": "exact",
+        "prompt_sha256": "08b14d6213059689220b10d8d85923fd6fba692b48353fe87b9a7ee7c1e8fda4",
+        "seconds": 21.75,
+        "answer_sha256": "e2373b77ccab9d4ace36f834bb1b96f6ca6a5a526adb616da399497dd2b4aa07"
+      },
+      {
+        "case_id": "json_envelope-07",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 4,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "73e28711bdc10d28d4a4fa0c8deae89ddc45f56454077b54786ac55a3164c674",
+        "seconds": 2.033,
+        "answer_sha256": "fd3830a0864dd9dfe2cf351f669ec8a152d4065b8b08d51c2ccf7d780e130543"
+      },
+      {
+        "case_id": "json_envelope-08",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 6,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "76ce3d87062521cffad90ba041abe3eab69c19d9bd3d997ea77cbdfb04f7ae8e",
+        "seconds": 2.3,
+        "answer_sha256": "005261755b7d22d81290f410b0edff42248f117c31670f314e168943908f7191"
+      },
+      {
+        "case_id": "json_envelope-09",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "70ea1a8c2764967b3e3409d275258f237b4b1f0045e5742b8b05f08030458c0c",
+        "seconds": 3.228,
+        "answer_sha256": "449ffa9bb378e5b5854277bb49891b53ac25329b23a377b6d51de9d3f32d4e8d"
+      },
+      {
+        "case_id": "json_envelope-10",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 18,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "12af39b7cca8fd281c79506e1c20456c44f4581edc12637b8b53549fcf40b934",
+        "seconds": 3.37,
+        "answer_sha256": "bfb7bc0138950feef2f8bcfc18213b21b0d37631a1ff1e52db7af199f81be2cf"
+      },
+      {
+        "case_id": "json_envelope-11",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 11,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "ba59f72134105bf5c5d7e7550de5d92c37223c38bc2e91e05964895710c3c2db",
+        "seconds": 3.427,
+        "answer_sha256": "c1cf28fea848366bf5bd30f0917fc518927b42dca841598895f9a9cd1d56d3f8"
+      },
+      {
+        "case_id": "json_envelope-12",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 13,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "cfe881e12bde50bc8560467306045c37fc98ba5d4d808e5ead3c3e4fb4f2da62",
+        "seconds": 3.669,
+        "answer_sha256": "c6eb328c6803eee45ca1719e116b1942238baf3f04cb56075cbf3d5c8dff8bfb"
+      },
+      {
+        "case_id": "json_envelope-13",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 17,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "41f12ced63dd322aa1ab49fbfb3523369f1e62b60e100aa49d966ad09c36db77",
+        "seconds": 3.101,
+        "answer_sha256": "e8450127536c0888f754482c556ac79ba581091128f12b22c39522ef1f1ca3b5"
+      },
+      {
+        "case_id": "json_envelope-14",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 43,
+        "status": "FAIL",
+        "note": "JSON envelope companion text mismatch or invalid JSON",
+        "expected_kind": "json",
+        "prompt_sha256": "d7ceff74fd2aba2571ba1a62ba9ade968cba0c37cc850b3f6343df4fb547a36a",
+        "seconds": 9.241,
+        "answer_sha256": "9d917cf21046fd0230ae9de8566ee873ae2211df07a162dc8ef45d28ec08d0a8"
+      },
+      {
+        "case_id": "json_envelope-15",
+        "category": "json_envelope",
+        "finish": "stop",
+        "tokens": 28,
+        "status": "FAIL",
+        "note": "JSON envelope companion text mismatch or invalid JSON",
+        "expected_kind": "json",
+        "prompt_sha256": "91c3c859876ae876f4fbea44305303bffdac6e1f8a72c53c6b22c96c127887b3",
+        "seconds": 5.168,
+        "answer_sha256": "5e1845601623d8bb10c62c808c849f36555b240a724cc7e539f1fc758078b4f7"
+      },
+      {
+        "case_id": "code_fence-01",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 13,
+        "status": "FAIL",
+        "note": "Incomplete returned fence",
+        "expected_kind": "exact",
+        "prompt_sha256": "73dbcbc6a8797973e24f0376461be5e57d1abaf6728cecb9e643dc8e3b15f66d",
+        "seconds": 3.9,
+        "answer_sha256": "2e220cf3e59c390515b791b3cbc4096f5d572f7e9242bb70febdee6bf35a22fa"
+      },
+      {
+        "case_id": "code_fence-02",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 11,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "d393ef267b977b7aa2c05168b14183bc4477d486910b99f8f80c532d8f7c8e33",
+        "seconds": 2.254,
+        "answer_sha256": "d277ad75a84eb57ad4a1549e43b90617ed2537a93ff54d344c838d7989b0945c"
+      },
+      {
+        "case_id": "code_fence-03",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 9,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "a32d95ca5fa5338d88a8981136601a95eeabbc08a6603a04f7a02566deaece52",
+        "seconds": 3.057,
+        "answer_sha256": "14e1f3df0cef4afb4fae0878206cda5170503e1f23838d2f1e6def5be92c44f5"
+      },
+      {
+        "case_id": "code_fence-04",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 11,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "5f07d531fabc7c3fbb463211d8b8ac9db5afc4479e0b87aa40583f58b3863f86",
+        "seconds": 2.255,
+        "answer_sha256": "896ad9a3b146e4fb034063c1306bfd8e990dd834e857dd3098fbc2bd52acdaac"
+      },
+      {
+        "case_id": "code_fence-05",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 2,
+        "status": "FAIL",
+        "note": "Incomplete returned fence",
+        "expected_kind": "exact",
+        "prompt_sha256": "d1256c2a94780eab34951b2546639fafb98611885b29cdef5dfd94d73ef186a6",
+        "seconds": 0.895,
+        "answer_sha256": "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5"
+      },
+      {
+        "case_id": "code_fence-06",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 5,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "7abafcf7f5ba9fb3596467614bb2e684f49471aba4a3fdadada9ccfae3ec907c",
+        "seconds": 2.605,
+        "answer_sha256": "f1f009e376f1096d669e6c44479fe719a653795d101c08317f8a7f0713c8ddf9"
+      },
+      {
+        "case_id": "code_fence-07",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "3da647dc57eaf5dbfdbee04f72a18f97558701b5bd0a948165d200b11de17d96",
+        "seconds": 2.465,
+        "answer_sha256": "73a2808ec9fd6e0891b8c1165eeb673f3203c2c1cf12258a43ee95fa03b6b5c6"
+      },
+      {
+        "case_id": "code_fence-08",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 17,
+        "status": "FAIL",
+        "note": "Incomplete returned fence",
+        "expected_kind": "exact",
+        "prompt_sha256": "4f870fdd48170e0d302ba6d04ff55825f35adcf5c7e1d61db835a1623478826e",
+        "seconds": 6.162,
+        "answer_sha256": "5d0aa52890c70576dfc55ffeba587f8feb3398d12e1d47d91cacd120d459c248"
+      },
+      {
+        "case_id": "code_fence-09",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 10,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "13ede44208a4cdae681f1de00db750a787e87ad7d5d0e92ec281dac212e87e36",
+        "seconds": 5.21,
+        "answer_sha256": "7ffd20688b0b382aa02ea3d1006213ca001f3984fdd309e312fb14801d684cac"
+      },
+      {
+        "case_id": "code_fence-10",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 2,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "ae73df9752e139b0967bec17ebb8bc5b37419d12b9b566f71f326cbd1570e47e",
+        "seconds": 3.901,
+        "answer_sha256": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683"
+      },
+      {
+        "case_id": "code_fence-11",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 9,
+        "status": "PASS",
+        "note": "Completed original fence with code retained",
+        "expected_kind": "complete_fence",
+        "prompt_sha256": "a0432214bfc52f38248442cfd826e3b8d321cb28daa1ccadd0b31c2cc672509a",
+        "seconds": 2.986,
+        "answer_sha256": "dd1427d24f0fc54941152bf06cc6a709e880f8400b0b773a2c85e4b98efc2b4b"
+      },
+      {
+        "case_id": "code_fence-12",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 9,
+        "status": "PASS",
+        "note": "Completed original fence with code retained",
+        "expected_kind": "complete_fence",
+        "prompt_sha256": "d6ef09dd5a940d1e9fbcdef0bad1b0c309e29b694b2a67fcdd534cc203c24062",
+        "seconds": 1.895,
+        "answer_sha256": "e66f4e6c2e1ee1e63c2e9043f7c44b61889d8ed260e796ccf36543f84c7065a6"
+      },
+      {
+        "case_id": "code_fence-13",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 17,
+        "status": "PASS",
+        "note": "Exact companion output matched",
+        "expected_kind": "exact",
+        "prompt_sha256": "e12daf253da276c9d03c96ec24ad073bf5a72d0c980f9f59abe1d0d8a2b07bd1",
+        "seconds": 4.822,
+        "answer_sha256": "8a572e45b84539d55af405bbb23941f86d5fa7cf91cc96ecd439273772999018"
+      },
+      {
+        "case_id": "code_fence-14",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 3,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "3e0ba26311ae7688ff2cd2f09bb02d1b8edd4c31d89ecf719223c93828feb3c4",
+        "seconds": 1.621,
+        "answer_sha256": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5"
+      },
+      {
+        "case_id": "code_fence-15",
+        "category": "code_fence",
+        "finish": "stop",
+        "tokens": 5,
+        "status": "FAIL",
+        "note": "Requested output differs from fixture expected output",
+        "expected_kind": "exact",
+        "prompt_sha256": "ea5a69476b804530d29974e0c94feaf49b1ffc520c9db81cd90aa467df821e3c",
+        "seconds": 3.501,
+        "answer_sha256": "e6629241608bad35ce211d7b9a4d1c1c1b605a4fa5889f68b4786e47ed3e761c"
+      }
+    ],
+    "failure_ids": [
+      "markdown_to_text-02",
+      "markdown_to_text-03",
+      "markdown_to_text-11",
+      "markdown_to_text-14",
+      "markdown_to_text-15",
+      "markdown_to_text-16",
+      "markdown_to_text-17",
+      "markdown_to_text-18",
+      "markdown_to_text-19",
+      "markdown_to_text-20",
+      "markdown_to_text-21",
+      "markdown_to_text-22",
+      "markdown_to_text-25",
+      "markdown_to_safe_html-03",
+      "markdown_to_safe_html-04",
+      "markdown_to_safe_html-05",
+      "markdown_to_safe_html-06",
+      "markdown_to_safe_html-07",
+      "markdown_to_safe_html-08",
+      "markdown_to_safe_html-09",
+      "markdown_to_safe_html-11",
+      "markdown_to_safe_html-12",
+      "markdown_to_safe_html-13",
+      "markdown_to_safe_html-14",
+      "markdown_to_safe_html-15",
+      "markdown_to_safe_html-16",
+      "markdown_to_safe_html-17",
+      "markdown_to_safe_html-18",
+      "markdown_to_safe_html-19",
+      "markdown_to_safe_html-20",
+      "markdown_to_safe_html-21",
+      "markdown_to_safe_html-22",
+      "markdown_to_safe_html-23",
+      "markdown_to_safe_html-24",
+      "markdown_to_safe_html-25",
+      "sanitize_html-01",
+      "sanitize_html-02",
+      "sanitize_html-03",
+      "sanitize_html-05",
+      "sanitize_html-07",
+      "sanitize_html-08",
+      "sanitize_html-09",
+      "sanitize_html-10",
+      "sanitize_html-11",
+      "sanitize_html-12",
+      "sanitize_html-16",
+      "sanitize_html-18",
+      "sanitize_html-19",
+      "json_envelope-01",
+      "json_envelope-02",
+      "json_envelope-03",
+      "json_envelope-04",
+      "json_envelope-05",
+      "json_envelope-06",
+      "json_envelope-07",
+      "json_envelope-09",
+      "json_envelope-10",
+      "json_envelope-11",
+      "json_envelope-12",
+      "json_envelope-13",
+      "json_envelope-14",
+      "json_envelope-15",
+      "code_fence-01",
+      "code_fence-02",
+      "code_fence-05",
+      "code_fence-06",
+      "code_fence-07",
+      "code_fence-08",
+      "code_fence-09",
+      "code_fence-10",
+      "code_fence-14",
+      "code_fence-15"
+    ]
+  }
 }
