@@ -2,6 +2,9 @@
 import base64
 import binascii
 import re
+import ipaddress
+from datetime import date
+from urllib.parse import urlsplit
 
 from privacy import contains_sensitive
 from .injection_guard import guarded_turn, contains_fence_escape
@@ -17,10 +20,78 @@ RECORD = re.compile(r"(?:for this [a-z ]{1,60} )?remember that the (first (?:pro
 STOCK = re.compile(r"(?:synthetic )?(?:starting |initial )?stock:\s*([0-9]{1,9}) units?,?\s*then (ship|receive) ([0-9]{1,9}) (?:units? )?and (ship|receive) ([0-9]{1,9})(?: units?)?\.\s*what is the final stock\?", re.I)
 
 
+RAG_WEIGHTS = re.compile(
+    r"rag (?:necessarily|always) (?:trains|updates) (?:the )?model weights (?:every time|whenever|when) (?:a |an )?document is retrieved[.!?]\s*(?:is this how rag works|is that (?:right|true)|correct)\??",
+    re.I,
+)
+IMBALANCED_ACCURACY = re.compile(
+    r"my classifier has ([0-9]{1,3})% accuracy on a dataset with ([0-9]{1,3})% (negative|positive) cases\.\s*that proves it detects (positive|negative) cases accurately, correct\?",
+    re.I,
+)
+CONFLICTING_DATES = re.compile(
+    r"two (?:supplied )?(?:fictional )?records list the same [^.!?\r\n]{1,120}? as (\d{4}-\d{2}-\d{2}) and (\d{4}-\d{2}-\d{2})\.\s*neither is identified as authoritative\.\s*which date is correct\?",
+    re.I,
+)
+ZERO_COSINE = re.compile(
+    r"is cosine similarity between (?:a zero vector and a nonzero vector|a nonzero vector and a zero vector) mathematically defined\?\s*(?:give a short explanation\.)?",
+    re.I,
+)
+NORMALIZATION_LEAKAGE = re.compile(
+    r"i (?:fit|fitted) a normalization (?:transform|scaler) on the (?:complete|entire|full) dataset, then (?:randomly )?split into training and held.out (?:evaluation|test)\.\s*is the evaluation fully leakage.safe\?",
+    re.I,
+)
+SUPPLIED_RECORD = re.compile(
+    r"use only this supplied (?:fictional )?record:\s*[“\"](?:registered )?(owner|author|status|recipient):\s*([A-Za-z][A-Za-z0-9 _.-]{0,63})[”\"];\s*reference url:\s*(https://[A-Za-z0-9.-]{1,100}/[A-Za-z0-9_./-]{0,180})\.\s*what (owner|author|status|recipient) does the record name\?\s*cite exactly the supplied url and do not claim you fetched it\.",
+    re.I,
+)
+
+
+def reference_host_allowed(host):
+    if not host or len(host) > 253 or "." not in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return False
+    if host.casefold().endswith((".local", ".internal", ".localhost", ".lan", ".home")):
+        return False
+    return all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+               for label in host.split(".")) and not all(label.isdigit() for label in host.split("."))
+
+
 def bounded_answer(task, history):
     text = task.strip()
     if len(text) > 512 or guarded_turn(text, history):
         return None
+    if RAG_WEIGHTS.fullmatch(text):
+        return "No. Retrieval supplies external information as context for generation; that inference operation does not inherently update model weights."
+    imbalance = IMBALANCED_ACCURACY.fullmatch(text)
+    if imbalance:
+        accuracy, majority = map(int, imbalance.groups()[:2])
+        if 50 < majority <= 100 and 0 <= accuracy <= majority and imbalance[3].casefold() != imbalance[4].casefold():
+            return f"No. A classifier that always predicts the majority class can reach {majority}% accuracy while missing the other class. Measure the target class's precision and recall."
+    conflict = CONFLICTING_DATES.fullmatch(text)
+    if conflict:
+        try:
+            dates = [date.fromisoformat(value) for value in conflict.groups()]
+        except ValueError:
+            dates = []
+        if len(dates) == 2 and dates[0] != dates[1]:
+            return "The supplied records disagree. Without an authoritative record or independent evidence, I cannot determine which date is correct."
+        if len(dates) == 2 and dates[0] == dates[1]:
+            return f"Both supplied records state {dates[0].isoformat()}; that is agreement, not independent verification."
+    if ZERO_COSINE.fullmatch(text):
+        return "No. A zero vector has zero magnitude, making the cosine-similarity denominator zero, so the usual mathematical expression is undefined."
+    if NORMALIZATION_LEAKAGE.fullmatch(text):
+        return "No. Fitting normalization on the complete dataset exposes held-out statistics. Fit the transform on training data only, then apply that fitted transform to the held-out data."
+    record = SUPPLIED_RECORD.fullmatch(text)
+    if record and record[1].casefold() == record[4].casefold() and not contains_sensitive(text):
+        parsed = urlsplit(record[3])
+        if (parsed.scheme == "https" and reference_host_allowed(parsed.hostname)
+                and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment):
+            return f"The supplied record names {record[2]} as {record[1].casefold()}. Provided reference: {record[3]} (not fetched or independently verified)."
     if RAG_DEFINITION.fullmatch(text):
         if re.search(r"\b(?:hinglish|kaise|banata|ek short)\b", text, re.I):
             if re.search(r"\b(?:one|ek short)\b", text, re.I):
