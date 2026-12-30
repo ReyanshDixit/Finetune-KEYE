@@ -140,3 +140,17 @@ class ScopedWikimediaConnectionTests(unittest.TestCase):
         self.assertEqual([host for host, _ in connections], ["en.wikipedia.org", "www.wikidata.org"])
         for _, conn in connections:
             conn.close.assert_called_once()
+
+    def test_reused_socket_failure_becomes_search_error_and_closes_scope(self):
+        factory, connections = self.factory()
+        def fail_on_reuse(host, **kwargs):
+            conn = factory(host, **kwargs)
+            if host == "www.wikidata.org":
+                conn.sock.settimeout.side_effect = [None, None, None, OSError("synthetic socket closed")]
+            return conn
+        with patch("web_search.http.client.HTTPSConnection", side_effect=fail_on_reuse):
+            with self.assertRaises(SearchError):
+                search("Who is the CEO of Synthetic Company?")
+        self.assertEqual([len(conn.requested) for _, conn in connections], [1, 1])
+        for _, conn in connections:
+            conn.close.assert_called_once()
