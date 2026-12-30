@@ -1,5 +1,11 @@
 import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
 
+export const RESPONSE_EFFORTS = ['low', 'medium', 'high'] as const;
+export type ResponseEffort = typeof RESPONSE_EFFORTS[number];
+export function isResponseEffort(value: unknown): value is ResponseEffort {
+  return RESPONSE_EFFORTS.some(effort => effort === value);
+}
+
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type VisualObservation = { kind: 'unverified_visual_observation'; text: string; verified: false };
 const DOCUMENT_FORMATS = ['txt','md','csv','json','py','js','ts','jsx','tsx','rs','go','java','c','cpp','h','hpp','sh','bash','sql','html','css','yaml','yml','toml'] as const;
@@ -49,7 +55,7 @@ export function visualObservation(text: unknown): VisualObservation | null {
 }
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void, effort?: ResponseEffort): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
@@ -57,14 +63,17 @@ export class TransportError extends Error {
 
 export const CHAT_BODY_MAX_BYTES = 32 * 1024;
 
-export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval): { body: string; omittedTurns: number } {
+export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval, effort?: ResponseEffort): { body: string; omittedTurns: number } {
   if (messages.length % 2 !== 1 || messages.some((message, index) =>
       message.role !== (index % 2 === 0 ? 'user' : 'assistant') || typeof message.content !== 'string' || !message.content.trim())) {
     throw new TransportError('Expected complete conversation turns followed by your current message.', false);
   }
+  if (effort !== undefined && (!isResponseEffort(effort) || typeof retrieval === 'object')) {
+    throw new TransportError('Response effort must be Low, Medium or High, and is available only for text messages without attachments.', false);
+  }
   const encoder = new TextEncoder();
   const project = ({ role, content }: ChatMessage): ChatMessage => ({ role, content });
-  const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project) });
+  const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project), effort });
   let start = messages.length - 1;
   let bytes = encoder.encode(serialize(start)).length;
   if (bytes > CHAT_BODY_MAX_BYTES) {
@@ -97,7 +106,7 @@ function requestsExtendedIdle(prompt: string): boolean {
 
 // Use a same-origin path; the development server proxies only this route to loopback.
 export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs?: number): ChatTransport {
-  return { label, async *stream(messages, signal, retrieval, onContextTrim) {
+  return { label, async *stream(messages, signal, retrieval, onContextTrim, effort) {
     let retrievalPayload = retrieval;
     if (typeof retrieval === 'object') {
       if (retrieval && 'document_attachment' in retrieval) {
@@ -115,10 +124,11 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
         retrievalPayload = { visual_observation: checked };
       }
     }
-    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload);
+    if (effort !== undefined && endpoint !== '/v1/chat/stream') throw new TransportError('Response effort is available only on the local chat endpoint.', false);
+    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload, effort);
     if (omittedTurns) onContextTrim?.(omittedTurns);
     const requestIdleMs = idleMs ?? (endpoint === '/v1/chat/stream' && typeof retrievalPayload !== 'object'
-      && requestsExtendedIdle(messages.at(-1)!.content) ? EXTENDED_IDLE_MS : DEFAULT_IDLE_MS);
+      && (effort ? effort !== 'low' : requestsExtendedIdle(messages.at(-1)!.content)) ? EXTENDED_IDLE_MS : DEFAULT_IDLE_MS);
     const controller = new AbortController();
     const abortFromUser = () => controller.abort(signal.reason);
     if (signal.aborted) abortFromUser();

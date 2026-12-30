@@ -32,7 +32,7 @@ it('keeps sessions private by default, restores explicitly saved chats and draft
     expect(localStorage.getItem(key)).toBeNull();
     expect(localStorage.getItem('unrelated-setting')).toBe('keep');
     restored.unmount(); render(<App />);
-    expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
   } finally { localStorage.removeItem('unrelated-setting'); }
 });
 
@@ -50,7 +50,7 @@ it('restores a previously active response as partial without restarting it', asy
 it('handles corrupt or unavailable storage without discarding the current session', async () => {
   localStorage.setItem(key, '{"version":99}');
   render(<App transport={createMockTransport('success', 0)} />);
-  expect(screen.getByRole('heading', { name: 'How can I help?' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
   expect(screen.getByText(/Saved history could not be read/)).toBeTruthy();
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Quota exceeded', 'QuotaExceededError'); });
   const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
