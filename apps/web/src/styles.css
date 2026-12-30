@@ -80,7 +80,8 @@ summary:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible {
 }
 .sidebar-profile, .sidebar-conversations { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 5px; }
 .sidebar-conversations { flex: 1; }
-.brand { padding: 0 13px 16px; color: var(--accent); font-size: 23px; font-weight: 700; letter-spacing: -.6px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 13px 16px; color: var(--accent); font-size: 23px; font-weight: 700; letter-spacing: -.6px; }
+.brand img { flex: none; display: block; width: 30px; height: 30px; border-radius: 8px; }
 .sidebar h2 { margin: 0 12px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .sidebar nav { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; padding: 3px; margin: -3px; }
 .sidebar .new-chat, .sidebar .nav-action, .sidebar nav button {
@@ -120,7 +121,12 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   display: flex; flex-direction: column; gap: 7px; padding: 14px;
   border-radius: 24px; background: var(--surface); box-shadow: 0 8px 36px #0002;
   color: var(--muted); font-size: 12px; line-height: 1.5;
+  max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain;
 }
+.greeting-setting { display: grid; gap: 7px; margin: 0 0 5px; padding: 4px 3px; min-width: 0; }
+.greeting-setting label { font-size: 13px; font-weight: 600; color: var(--accent); }
+.greeting-setting input { width: 100%; min-width: 0; padding: 9px 10px; border: 0; border-radius: 9px; background: var(--soft); color: var(--accent); font-size: 16px; }
+.greeting-setting-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
 .history-menu button { justify-content: flex-start; min-height: 38px; }
 .history-menu button[aria-pressed="true"] { background: var(--box); font-weight: 600; }
 .history-menu span { padding: 2px 5px; overflow-wrap: anywhere; }
@@ -140,7 +146,11 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; min-height: 100%; padding: 16px; margin: auto;
 }
-.empty h2 { margin: 0 0 20px; color: var(--accent); font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4vw, 38px); line-height: 1.15; letter-spacing: -.75px; font-weight: 400; }
+.home-greeting { display: grid; justify-items: center; gap: 9px; min-width: 0; max-width: min(100%, 680px); margin: 0 0 20px; }
+.home-greeting p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
+.empty h2 { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; margin: 0; color: var(--accent); font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4vw, 38px); line-height: 1.15; letter-spacing: -.75px; font-weight: 400; }
+.home-mark { flex: none; width: 52px; height: 52px; object-fit: contain; border-radius: 14px; box-shadow: 0 5px 18px #0003; }
+.empty h2 span { min-width: 0; }
 .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .empty button { padding: 7px 13px; min-height: 34px; border-radius: 9px; background: var(--subtle); color: var(--muted); font-weight: 500; }
 .empty button:hover { background: var(--soft); color: var(--accent); }
@@ -335,7 +345,9 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   .open-drawer { display: grid; flex: none; }
   .transcript { padding: 12px var(--gutter); scrollbar-gutter: auto; }
   .empty { padding: 12px 8px; }
-  .empty h2 { font-size: 28px; letter-spacing: -.5px; margin-bottom: 12px; }
+  .empty h2 { font-size: 28px; letter-spacing: -.5px; gap: 9px; }
+  .home-greeting { margin-bottom: 14px; }
+  .home-mark { width: 42px; height: 42px; border-radius: 11px; }
   .message { font-size: 15px; }
   .message-row, .virtual-row { padding-bottom: 20px; }
   .message.user { max-width: 90%; padding: 12px 16px; }
