@@ -1,0 +1,20 @@
+{
+  "classification": "LOCAL_SYNTHETIC_IMAGE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+  "model": "moondream:1.8b",
+  "model_digest": "55fc3abd386771e5b5d1bbcc732f3c3f4df6e9f9f08f1131f9cc27ba2d1eec5b",
+  "image_sha256": "1c8bed001809ffd620bec5e6907f12545a55322179f76e6129683de5b8598570",
+  "width": 256,
+  "height": 128,
+  "status": "BLOCKED",
+  "error": "Invalid local vision observation",
+  "http_status": 503,
+  "seconds": 16.416064571007155,
+  "provider": {
+    "model": "moondream:1.8b",
+    "done": true,
+    "done_reason": "stop",
+    "eval_count": 1,
+    "content_length": 0,
+    "response_sha256": "9ee7e848859522f854264a2936246ca93156465e061be8c525de80f191549287"
+  }
+}
