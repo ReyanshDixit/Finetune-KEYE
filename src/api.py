@@ -226,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.searcher is None:
                 self.reply(503,{"error":"search_disabled"})
                 return
+            if not self.server.search_slot.acquire(blocking=False):
+                self.reply(503,{"error":"search_busy"})
+                return
             try:
                 from retrieval import grounded_user_prompt
                 retrieval=self.server.searcher(prompt)
@@ -235,6 +238,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.reply(503,{"error":"search_unavailable"})
                 return
+            finally:
+                self.server.search_slot.release()
         if not self.server.model_slot.acquire(blocking=False):
             self.reply(503,{"error":"model_busy"})
             return
