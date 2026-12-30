@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { CodeBlock } from './CodeBlock';
 import Markdown from 'react-markdown';
 import { ChoiceCard, parseChoice, type ChoiceHandler, type ChoiceSelection } from './ChoiceCard';
+import { FlowChart, parseFlow } from './FlowChart';
 import { pipeTables } from './pipeTables';
 import { extractRuntimeSources, webSource, type Source } from './sources';
 
@@ -25,6 +26,8 @@ export default function MarkdownMessage({ text, allowSources = true, showSourceP
     pre: ({ children, node }) => {
       const start = node?.position?.start.offset, end = node?.position?.end.offset;
       const choice = showChoices && start !== undefined && end !== undefined ? parseChoice(body.slice(start, end)) : undefined;
+      const flow = start !== undefined && end !== undefined ? parseFlow(body.slice(start, end)) : undefined;
+      if (flow) return <FlowChart flow={flow} />;
       return choice && start !== undefined ? <ChoiceCard choice={choice} selected={choiceSelection?.offset === start ? choiceSelection.answer : undefined} onChoice={onChoice && !choiceSelection ? (answer, custom) => onChoice(answer, start, custom) : undefined} /> : <CodeBlock>{children}</CodeBlock>;
     },
     table: ({ children }) => <div className="table-scroll" role="region" aria-label="Response table" tabIndex={0}><table>{children}</table></div>,

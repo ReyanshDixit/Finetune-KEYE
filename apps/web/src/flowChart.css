@@ -1,0 +1,11 @@
+.keye-flowchart { margin: 16px 0; padding: 12px; min-width: 0; max-width: 100%; border-radius: var(--box-radius); background: var(--subtle); color: var(--accent); }
+.keye-flowchart-scroll { max-width: 100%; overflow: auto; overscroll-behavior-inline: contain; }
+.keye-flowchart-scroll svg { display: block; margin-inline: auto; max-width: none; font-family: inherit; }
+.keye-flowchart-scroll:focus-visible { outline-offset: -3px; }
+.keye-flowchart-node rect { fill: var(--soft); stroke: var(--line); stroke-width: 1px; }
+.keye-flowchart-node text { fill: var(--accent); font-size: 14px; font-weight: 600; }
+.keye-flowchart-edge > path { stroke: var(--muted); stroke-width: 1.5px; stroke-linejoin: round; }
+.keye-flowchart-edge .keye-flowchart-arrow { fill: var(--muted); }
+.keye-flowchart-edge-label { fill: var(--accent); font-size: 12px; paint-order: stroke; stroke: var(--subtle); stroke-width: 4px; stroke-linejoin: round; }
+.keye-flowchart-details { padding: 6px 10px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.keye-flowchart-details summary { cursor: pointer; }
