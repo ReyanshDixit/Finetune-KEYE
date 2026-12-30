@@ -54,6 +54,14 @@ const StreamingCodeBlock = memo(function StreamingCodeBlock({ language, text }: 
   return <CodeBlock pending><code className={language ? `language-${language}` : undefined}>{text}</code></CodeBlock>;
 });
 
+function fenceLanguage(info: string) {
+  return /^([a-z0-9_+.#-]{1,32})(?:\s|$)/i.exec(info.trim())?.[1];
+}
+
+function validOpeningFence(marker: string, info: string) {
+  return marker.length <= 64 && (marker[0] !== '`' || !info.includes('`'));
+}
+
 export function StreamingMessage({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   const opener = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n/gm;
@@ -62,9 +70,9 @@ export function StreamingMessage({ text }: { text: string }) {
   while ((match = opener.exec(text)) !== null) {
     const marker = match[1]!;
     const info = match[2]!.trim();
-    if (marker.length > 64 || (marker[0] === '`' && info.includes('`'))) continue;
+    if (!validOpeningFence(marker, info)) continue;
     if (match.index > offset) parts.push(<p className="stream-text" key={`text-${offset}`}>{text.slice(offset, match.index)}</p>);
-    const language = /^(?:[a-z0-9_+.#-]{1,32})(?:\s|$)/i.exec(info)?.[0].trim();
+    const language = fenceLanguage(info);
     const start = opener.lastIndex;
     const close = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\r?\\n|$)`, 'gm');
     close.lastIndex = start;
@@ -77,10 +85,10 @@ export function StreamingMessage({ text }: { text: string }) {
   if (offset < text.length) {
     const tail = text.slice(offset);
     const lineStart = tail.lastIndexOf('\n') + 1;
-    const partial = /^ {0,3}(`{3,64}|~{3,64})[ \t]*([a-z0-9_+.#-]{0,32})[ \t]*\r?$/i.exec(tail.slice(lineStart));
-    if (partial) {
+    const partial = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(tail.slice(lineStart));
+    if (partial && validOpeningFence(partial[1]!, partial[2]!)) {
       if (lineStart > 0) parts.push(<p className="stream-text" key={`text-${offset}`}>{tail.slice(0, lineStart)}</p>);
-      parts.push(<StreamingCodeBlock key={`code-${offset + lineStart}`} language={partial[2] || undefined} text="" />);
+      parts.push(<StreamingCodeBlock key={`code-${offset + lineStart}`} language={fenceLanguage(partial[2]!)} text="" />);
     } else parts.push(<p className="stream-text" key={`text-${offset}`}>{tail}</p>);
   }
   return <>{parts}</>;

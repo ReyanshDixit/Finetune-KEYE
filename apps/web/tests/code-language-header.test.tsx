@@ -44,3 +44,25 @@ it('never emits the opening language fence as visible prose while streaming', ()
   expect(region.textContent).toBe('print(42)');
   expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe('/icons/lang-python.svg');
 });
+
+
+it.each([
+  ['python linenums', 'Python', 'python code block', '/icons/lang-python.svg'],
+  ['python data-src=https://example.invalid/logo.svg', 'Python', 'python code block', '/icons/lang-python.svg'],
+  ['https://example.invalid/logo.svg', 'Code', 'Code block', undefined],
+  ['<img src=x onerror=alert(1)>', 'Code', 'Code block', undefined],
+] as const)('ignores fence info metadata before and after the newline: %s', (info, name, regionName, src) => {
+  const opener = 'Intro\n\n```' + info;
+  const { container, rerender } = render(<StreamingMessage text={opener} />);
+  const region = screen.getByRole('region', { name: regionName });
+  expect(region.textContent).toBe('');
+  expect(container.querySelector('.code-head')?.textContent).toBe(name);
+  expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe(src);
+  expect(container.textContent).not.toContain(info);
+  expect(screen.getByRole('button', { name: /Copy.*code/ })).toHaveProperty('disabled', true);
+  rerender(<StreamingMessage text={opener + '\nexample'} />);
+  expect(screen.getByRole('region', { name: regionName })).toBe(region);
+  expect(region.textContent).toBe('example');
+  expect(container.querySelector('.code-head img')?.getAttribute('src')).toBe(src);
+  expect(container.textContent).not.toContain(info);
+});
