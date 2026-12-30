@@ -105,6 +105,17 @@ class CacheDiagnosticTests(unittest.TestCase):
             with patch.object(kv.cpu, "DIGEST", hashlib.sha256(raw).hexdigest()), self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
                 kv.stage_models(source, source / "target")
 
+    def test_stage_rejects_manifest_resolving_outside_store(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = Path(root) / "source"
+            external = Path(root) / "external"
+            external.write_bytes(b"{}")
+            manifest = source / kv.MANIFEST_V2
+            manifest.parent.mkdir(parents=True)
+            manifest.symlink_to(external)
+            with self.assertRaisesRegex(ValueError, "invalid local manifest path"):
+                kv.stage_models(source, source / "target")
+
     def test_stage_missing_manifest_reports_exact_blocker(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaisesRegex(ValueError, "manifest missing"):
