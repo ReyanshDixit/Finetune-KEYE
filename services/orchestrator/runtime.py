@@ -717,7 +717,7 @@ class Runtime:
         )
 
     def _unavailable(self, req):
-        text = req["prefix"] + ("I don't know. Web search is unavailable within the fast search budget, so I cannot verify a current answer from retrieved sources." if req.get("plan", {}).get("search_budget_unavailable") else SEARCH_UNAVAILABLE_COMPLETION)
+        text = req["prefix"] + ("I don't know. Web search is unavailable within the fast search budget. I could not verify this within the time budget." if req.get("plan", {}).get("search_budget_unavailable") else SEARCH_UNAVAILABLE_COMPLETION)
         usage = dict(prompt_tokens=count_tokens(req["prompt"]), completion_tokens=count_tokens(text),
                      cached_tokens=0, retrieval_tokens=0, compression_ratio=1.0)
         return RuntimeResult(text, usage, "search_unavailable", False, None)
