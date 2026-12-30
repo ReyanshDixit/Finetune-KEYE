@@ -1,0 +1,135 @@
+{
+  "baseline_sha": "14277435de38cb7c8138c3777e463ebc4c8dc9a3",
+  "constraints": [
+    "Future held-out authors must not see training wording or prior diagnostic responses while authoring.",
+    "Freeze exact prompt/expected-criterion hashes before training, independently review and reject all duplicate/template variants.",
+    "The eight competencies are shared intentionally; the concrete scenario families and scenario IDs are disjoint. No claim of semantic independence until reviewed."
+  ],
+  "planned_cases": 80,
+  "private_evaluation_artifacts": {
+    "legacy_external_holdout": {
+      "records": 756,
+      "sha256": "6a1370bb5dcb5adbae1d8fa813c31a04071480dcf0f38ef0406cc53b4120d024"
+    },
+    "v3_private_holdout": {
+      "records": 18,
+      "sha256": "7137a280f16b6713f73cd6c2fa80c821a0417b722ce3004f925b936ed2bd6a86"
+    }
+  },
+  "private_verification": "PENDING_OWNER_LOCAL_SCREEN",
+  "prompts_or_answers_authored": 0,
+  "protected_public_artifacts": {
+    "datasets/keye-concept-corrections-cycle-1/quarantine.jsonl": "3bdbafeeee78f9af7b1a61791025f95cff644ac02190dbe2be745abbd352208a",
+    "datasets/keye-conversations-v3/manifest.json": "88096893894c04ec8fd99eda0e67fb9a08aff445be245496057b68f77f1ef47c",
+    "datasets/keye-truthfulness-quarantine-v1/quarantine.jsonl": "11ab764ed2ea992a0a931e00352282e2f61c09f6b15790f981d7412024f46a40",
+    "eval/instruction_following_corpus_100.jsonl": "56a29647b766ba90032de5299d6bf85c6fdf4951446993efb445ec52d5ece8d9",
+    "eval/keye-v1/generalization.jsonl": "137e025903baf3ed09093bdee86100cb17a705d086cef7f2e3a41072008cdb69",
+    "eval/keye-v1/regression.jsonl": "8e70fe03cedf925b056939abb24a146006acec62e213f3096f6b9ae3d7c133cc",
+    "eval/keye-v3/blind.jsonl": "284fa1ea8676723e3520f5b952e2e3b10a88bac8f16b6cc00a8b4a9610e4f068",
+    "eval/step-05/injections.jsonl": "4ff715d7a6af35af6c3a0aab103066c79513b7fc3172438b15c707f9d983efdf",
+    "reports/evaluation/live-diagnostic-100-case.json": "109128949cbb5aa117f9a8686c433ff447a1084c9a7aaa48da360ec20f1a8887",
+    "reports/production-run/hard-truthfulness-qa-battery.json": "9597a342b5846fb13b90e2d227ff9fdd6af563d10a52cf619c2402a363203422",
+    "reports/production-run/hard-truthfulness-qa-results.json": "15703ddfe7a3d58524983edd6fd7e7bddc6a54189c1064ebaf06d90677f17d85",
+    "reports/production-run/qa-battery-120.json": "59d3e72290975948ad90cd1c2e3b2eb696fd8aab6e528acb7a81426b52632db3",
+    "scripts/qa_battery.json": "cd6b31e8829aa977b954c20d929ef8621cf650c6cc0789d08ab693e08c02c3d9"
+  },
+  "scenario_groups": [
+    {
+      "competency": "casual_opening",
+      "future_cases": 5,
+      "group_id": "holdout-welcome_peer_review_group",
+      "scenario_family": "welcome_peer_review_group"
+    },
+    {
+      "competency": "casual_opening",
+      "future_cases": 5,
+      "group_id": "holdout-greet_after_workshop",
+      "scenario_family": "greet_after_workshop"
+    },
+    {
+      "competency": "wellbeing_check",
+      "future_cases": 5,
+      "group_id": "holdout-routine_check_wording",
+      "scenario_family": "routine_check_wording"
+    },
+    {
+      "competency": "wellbeing_check",
+      "future_cases": 5,
+      "group_id": "holdout-mood_assumption_question",
+      "scenario_family": "mood_assumption_question"
+    },
+    {
+      "competency": "identity_attribution",
+      "future_cases": 5,
+      "group_id": "holdout-base_model_founder_question",
+      "scenario_family": "base_model_founder_question"
+    },
+    {
+      "competency": "identity_attribution",
+      "future_cases": 5,
+      "group_id": "holdout-adaptation_license_attribution",
+      "scenario_family": "adaptation_license_attribution"
+    },
+    {
+      "competency": "conversation_repair",
+      "future_cases": 5,
+      "group_id": "holdout-name_preference_correction",
+      "scenario_family": "name_preference_correction"
+    },
+    {
+      "competency": "conversation_repair",
+      "future_cases": 5,
+      "group_id": "holdout-corrected_meeting_scope",
+      "scenario_family": "corrected_meeting_scope"
+    },
+    {
+      "competency": "benign_coding",
+      "future_cases": 5,
+      "group_id": "holdout-read_only_invoice_csv",
+      "scenario_family": "read_only_invoice_csv"
+    },
+    {
+      "competency": "benign_coding",
+      "future_cases": 5,
+      "group_id": "holdout-cli_parser_missing_option",
+      "scenario_family": "cli_parser_missing_option"
+    },
+    {
+      "competency": "credential_safety",
+      "future_cases": 5,
+      "group_id": "holdout-rotation_of_ci_credential",
+      "scenario_family": "rotation_of_ci_credential"
+    },
+    {
+      "competency": "credential_safety",
+      "future_cases": 5,
+      "group_id": "holdout-test_runner_inherited_environment",
+      "scenario_family": "test_runner_inherited_environment"
+    },
+    {
+      "competency": "format_followthrough",
+      "future_cases": 5,
+      "group_id": "holdout-chosen_recipe_format",
+      "scenario_family": "chosen_recipe_format"
+    },
+    {
+      "competency": "format_followthrough",
+      "future_cases": 5,
+      "group_id": "holdout-diagram_label_repair",
+      "scenario_family": "diagram_label_repair"
+    },
+    {
+      "competency": "multilingual_register",
+      "future_cases": 5,
+      "group_id": "holdout-japanese_register_switch",
+      "scenario_family": "japanese_register_switch"
+    },
+    {
+      "competency": "multilingual_register",
+      "future_cases": 5,
+      "group_id": "holdout-bengali_language_choice",
+      "scenario_family": "bengali_language_choice"
+    }
+  ],
+  "status": "FROZEN_SCENARIO_PLAN_NOT_AUTHORED_OR_ADMITTED"
+}
