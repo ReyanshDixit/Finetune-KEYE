@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import json
 
 from .injection_guard import REMOVED_INSTRUCTION
 
@@ -97,3 +98,34 @@ class LeadingPresentation:
         if done:
             return _EMPTY_ANSWER if self.removed else text
         return ""
+
+
+_JSON_ONLY = re.compile(
+    r"\b(?:return|output|write|give|respond with)\s+(?:(?:a|an|valid)\s+)*json object\s+only\b|"
+    r"\b(?:return|output|write|give|respond with)\s+only\s+(?:a\s+)?json(?: object)?\b", re.I,
+)
+_JSON_FENCE = re.compile(r"\A\s*```(?:json)?\s*\r?\n(.*?)\r?\n```\s*\Z", re.S | re.I)
+
+
+def json_object_requested(req):
+    prompt = req.get("raw_prompt") or ""
+    return bool(req.get("task") == "answer" and isinstance(prompt, str)
+                and _JSON_ONLY.search(prompt) and not re.search(r"\b(?:fenced|code block)\b", prompt, re.I)
+                and not req.get("prefix") and not req.get("sources") and not req.get("snippets")
+                and not req.get("visual_observation") and not req.get("document_attachment")
+                and not (req.get("plan") or {}).get("search"))
+
+
+def unwrap_json_object(text):
+    if not isinstance(text, str) or len(text) > 16384:
+        return text
+    match = _JSON_FENCE.fullmatch(text)
+    if not match:
+        return text
+    def reject_constant(value):
+        raise ValueError("non-JSON constant")
+    try:
+        value = json.loads(match[1], parse_constant=reject_constant)
+    except (ValueError, RecursionError):
+        return text
+    return match[1].strip() if isinstance(value, dict) else text

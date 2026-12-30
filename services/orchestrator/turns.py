@@ -6,6 +6,7 @@ from fractions import Fraction
 from .injection_guard import guarded_turn
 from .action_truthfulness import false_action_request, TRUTHFUL_ACTION_REPLY
 from .reasoning import exact_calculation
+from .bounded_answers import bounded_answer
 from privacy import contains_sensitive, PRIVACY_REFUSAL
 from keye_identity import split_identity_request
 from tools.planner import smalltalk_reply
@@ -28,7 +29,7 @@ PROVENANCE = re.compile(
 )
 
 
-def resolve_turn(prompt, history, tuned):
+def resolve_turn(prompt, history, tuned, *, allow_bounded=True):
     refusal = guarded_turn(prompt, history)
     if refusal:
         return "guard", refusal, ""
@@ -65,6 +66,9 @@ def resolve_turn(prompt, history, tuned):
             return "literal", identity + value, ""
     if false_action_request(task):
         return "capability_boundary", identity + TRUTHFUL_ACTION_REPLY, ""
+    bounded = bounded_answer(task, history) if allow_bounded else None
+    if bounded is not None:
+        return "bounded_answer", identity + bounded, ""
     prior = " ".join(str(m.get("content", "")) for m in history[-6:]
                      if isinstance(m, dict) and m.get("role") == "user")
     if "कैश" in task and not re.search(

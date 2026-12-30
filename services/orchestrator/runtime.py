@@ -13,7 +13,7 @@ from context.builder import ContextBuilder
 from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
-from .answer_presentation import LeadingPresentation, presentation_prefixes
+from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
 from .compact_retrieval import select_sources
 from .backend import resolve_backend
 from .fake_model import FakeModel, TransientModelError
@@ -337,7 +337,7 @@ class Runtime:
             local = self._snippets_for(request, request.get("query") or prompt)
         if not self.model_one_mode:
             return local, sources, search_status, plan
-        plan = plan_query(prompt, retrieval=flag)
+        plan = plan_query(prompt, retrieval=flag, history=request.get("messages") or ())
         supplied = bool(snippets) or isinstance(flag, list) or (
             isinstance(flag, dict) and bool(flag.get("snippets"))
         )
@@ -596,7 +596,8 @@ class Runtime:
         limit = request.get("max_output_tokens", self.max_output_tokens)
         if self.tuned and (type(limit) is not int or not 0 < limit < self.model_context_window):
             raise ValueError("output budget must be positive and fit the local window")
-        route, prefix, task = resolve_turn(prompt, history, self.tuned)
+        allow_bounded = not any(request.get(key) for key in ("retrieval", "snippets", "visual_observation", "document_attachment"))
+        route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded)
         self.last_injection_detected = route == "guard"
         if route != "guard" and is_search_followup(prompt):
             candidate = None
@@ -690,6 +691,8 @@ class Runtime:
         if self.model_one_mode:
             text = LeadingPresentation(presentation_prefixes(req)).feed(text, done=True)
             text = self._finalize_model_one_text(req["prefix"] + text, req)
+            if json_object_requested(req):
+                text = unwrap_json_object(text)
             usage["completion_tokens"] = count_tokens(text)
         self.ledger.record(
             usage,
@@ -923,7 +926,8 @@ class Runtime:
             local_guard = self.model_one_mode and not verified_stream and not req.get("sources")
             buffered_local = local_guard and cited_history({**req, "messages": messages})
             citation_tail = LocalCitationTail(local_guard and not buffered_local)
-            buffered_stream = verified_stream or buffered_local
+            buffered_json = local_guard and json_object_requested(req)
+            buffered_stream = verified_stream or buffered_local or buffered_json
             prompt_tokens = context.prompt_tokens
             completion_tokens = 0
             finish_reason = "stop"
@@ -961,7 +965,7 @@ class Runtime:
             tail = citation_tail.take_tail()
             text = "".join(pieces) + tail
             if local_guard and unsupported_retrieval_claim(text, req):
-                if buffered_local or not pieces:
+                if buffered_local or buffered_json or not pieces:
                     yield from iter_contract_sse(message_id, CITATION_UNVERIFIED, {
                         "prompt_tokens": prompt_tokens, "completion_tokens": count_tokens(CITATION_UNVERIFIED),
                         "cached_tokens": 0, "retrieval_tokens": context.retrieval_tokens,
@@ -974,7 +978,10 @@ class Runtime:
                 pieces.append(tail)
                 if not buffered_stream:
                     yield delta_event(message_id, tail)
-            if buffered_local:
+            if buffered_local or buffered_json:
+                if buffered_json and finish_reason == "stop":
+                    text = unwrap_json_object(text)
+                    pieces = [text]
                 for piece in pieces:
                     yield delta_event(message_id, piece)
             if verified_stream:
