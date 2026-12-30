@@ -18,3 +18,14 @@ python3 -B -m unittest discover -s tests -p 'test_functional_v2.py' -v
 ```
 
 The validator checks structure, exact language/file counts, fixture shapes and lexical duplication against canonical tasks, and emits SHA-256 per file. It does not execute reference or generated code, establish semantic diversity, validate a model, or establish human review. See [candidate verification](../../reports/eval/functional-v2-candidate-coverage.md) for reference test coverage and missing safe runner prerequisites. Use an independently reviewed, pinned, network-isolated runner before evaluating generated programs. Never run generated code on the host.
+
+## Reproducing the static HTML reference checks
+
+```sh
+python3 -B scripts/verify_functional_html_references.py
+python3 -B -m unittest discover -s tests -p 'test_functional_html_references.py' -v
+```
+
+I now reproduce the 103 static checks for the 20 authored HTML references in the committed candidate corpus. The command compares the entire candidate structural report to the recorded snapshot and rechecks the HTML file digest before parsing. Its bounded, allowlisted fragment parser checks literal attributes, stripped descendant text, element counts, immediate-child counts and descendant counts. Singular selectors must match exactly once and missing attributes fail. It rejects malformed explicit nesting, duplicates, unsupported tags and attributes, and references outside the corpus's local filename/fragment subset. It never renders HTML, launches a browser, fetches assets, or executes scripts.
+
+This is a conservative parser for these authored references, not HTML5 conformance, a sanitizer, cross-site scripting certification, accessibility testing, or functional execution of generated outputs. It produces only `STATIC_CANDIDATE_REFERENCES_ONLY_NOT_RELEASE_EVIDENCE`. An unchanged snapshot and successful reference fixtures do not establish independent human review, model performance, new holdout admission, or promotion eligibility.
