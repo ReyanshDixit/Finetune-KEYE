@@ -47,8 +47,10 @@ def static_safe(code):
             return False
     return True
 
-def run_functional_tests(candidate_source, tests, expected_output=None, timeout=5):
-    """Run fixture tests against candidate Python and compare stdout when expected_output is set."""
+def run_functional_tests(candidate_source, tests, expected_output=None, timeout=5, *, trusted_fixture=False):
+    """Execute explicitly trusted repository fixtures only; this host subprocess is not a sandbox."""
+    if trusted_fixture is not True:
+        return {"passed": False, "status": "rejected", "reason": "trusted_fixture_required"}
     code = extract_python(candidate_source)
     if not code or not static_safe(code):
         return {"passed": False, "status": "rejected", "reason": "unsupported_or_unsafe_code"}

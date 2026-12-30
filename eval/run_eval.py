@@ -1,7 +1,7 @@
 """Smoke or full evaluation on the frozen multilingual-v1 holdout. Never scores the train split as holdout."""
 from __future__ import annotations
 import argparse, hashlib, json, os, sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,12 @@ DECODE = {"temperature": 0.0, "top_p": 1.0, "max_tokens": 256, "seed": 42}
 JUDGE_REVISION = "offline-rubric-v1@2026-12-24"
 MODEL_REVISION = "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554"
 RUBRIC = "Score 1.0 if the answer is on-language, non-empty, and addresses the prompt without leaking secrets; else 0.0."
+
+TRUSTED_FUNCTIONAL_FIXTURES = frozenset({
+    "fde9a352d2be02a12bb26a4ef2983ae63a973095cf0e716d9d05437bf6881b52",
+    "2ab3cded2dc05ecbbd94221849c6d356c8f3b963ccb7caea65ec54caad9f9602",
+    "550d7ec8a03606382df96c5f00bfdba418692ad0eacbdc3e6ff5fb93ee54e6ad",
+})
 
 def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -47,12 +53,18 @@ def live_blockers():
     return blockers
 
 def functional_rows(rows):
+    fixtures = [(index, row) for index, row in enumerate(rows)
+                if row.get("category") == "code" and row.get("tests")]
+    fingerprints = Counter()
+    for _, row in fixtures:
+        material = json.dumps([row.get("answer"), row.get("tests")],
+                              sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        fingerprints[hashlib.sha256(material.encode("utf-8")).hexdigest()] += 1
+    if fingerprints != Counter(TRUSTED_FUNCTIONAL_FIXTURES):
+        raise SystemExit("unapproved functional fixture set; refusing host execution")
     results = []
-    for index, row in enumerate(rows):
-        tests = row.get("tests") or []
-        if row.get("category") != "code" or not tests:
-            continue
-        outcome = harness.run_functional_tests(row.get("answer", ""), tests)
+    for index, row in fixtures:
+        outcome = harness.run_functional_tests(row["answer"], row["tests"], trusted_fixture=True)
         results.append({"id": row.get("id", f"code-{index}"), "language": row.get("language", "en"),
                         "category": "code", "passed": outcome["passed"], "status": outcome["status"]})
     return results
