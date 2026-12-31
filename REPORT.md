@@ -1,0 +1,65 @@
+# Optimize v2: verification report
+
+## Change and motivation
+
+Baseline: `910ad99672675d30df52a3bfcd2325766e744596`. I kept main, all system prompts, the existing datasets, serving-model defaults and release thresholds unchanged. The candidate branch adds opt-in inference/export diagnostics, bounded retrieval, privacy-preserving refinement and coordinated verification. No production promotion is proposed.
+
+| Item | Observed baseline |
+| --- | --- |
+| Installed tuned model | `keye-v1-tuned:latest`, Qwen3 4B, Ollama, Q4_K_M, model digest `c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244` |
+| Installed Gemma | Untuned `gemma4:e4b`, Gemma4 7.5B total parameters, Q4_K_M, 6.6 GB; not the trained candidate |
+| Trained Gemma | E2B LoRA on `unsloth/gemma-4-E2B-it-unsloth-bnb-4bit` revision `0ae102ac289cc3f17500a607ad817849778b8ba7`, rank 8, 2,070 reviewed records and 259 optimizer steps; 4-bit training base, not a merged GGUF |
+| Target host | Intel Mac, 6 physical cores, 16 GiB RAM; CPU-only local profile, 2,048-token candidate context |
+| Candidate training compute | Free Colab Tesla T4, 14.56 GiB VRAM, no native BF16; training completed with peak allocation 11.23 GiB |
+| Prompt provenance | Candidate training `src/prompts/keye_system_v1.md`: `623a59cf887e6e8f8a3b71f58f2ab3034e75c27412cdac4bdad2beda0db4a51d`. Default API file `services/orchestrator/prompts/model_one_system.md`: `7b60b318759b663e89120577883e56c1d54be8c9be194c9de82014519362ba11`. Requested refinement SHA `5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a` matches neither. No prompt substitution. |
+
+## Metrics and verification
+
+| Check | Baseline | Optimize v2 |
+| --- | ---: | ---: |
+| Python test suite | 851 tests, 3 skipped | 900 tests, 3 skipped |
+| Offline evaluation tests | 124 passed | 124 passed |
+| New optimization tests | 0 | 49 passed |
+| Live Mac decoder tokens/s | Unverified | Unverified |
+| Live Mac TTFT and speedup | Unverified | Unverified, 200 ms and 2–3x are targets only |
+| RAG synthetic retrieval hit@1 | Not applicable | 20/20, labeled fixture, not live search or answer accuracy |
+| Native E2B token-table mean-pool fixture, 20 queries | Not applicable | Raw rank-1 20/20; accepted at cosine ≥ 0.72: 0/20 |
+| Native RAG relevance/answer accuracy, 20 live queries | Not measured | Not measured |
+| Gemma E2B held-out assistant-token loss, 20 frozen records | 6.96589 (before training) | 3.05519 (trained adapter; 56.1% lower) |
+| Matched Gemma generation diagnostic | 2/5 | 2/5 (identity and Python pass; poll/flow labels and arithmetic fail) |
+
+The E2B training diagnostics predate this branch; the loss is not a general accuracy result or GGUF regression score. No model weights, logs, private records, or API credentials are committed. After main advanced to `f4962f1` (separate Gemma E4B candidate PR #202), I merged that already-existing main into the draft branch without force-pushing. The merged-state rescan passed 900 Python tests (3 skips), 124 eval tests and 33 training tests. The PR diff contains no dataset, prompt or default-model change. An isolated single cold synthetic Mac baseline was attempted with the pinned Qwen and six threads, 2,048 context, 32 output tokens. The existing memory safety guard rejected it due to swap growth exceeding 128 MiB. I discarded the sample; no repeat or latency claim. The Mac has substantial existing swap use.
+
+Verification commands: `python3 -m compileall -q src tests deploy scripts api services`, `bash -n run.sh`, `bash -n scripts/smoke-api.sh`, `python3 -m unittest discover -s tests -v`, `python3 -m unittest discover -s eval -v`, `git diff --check`. Offline baseline and corrected candidate suites passed. Independent verifier and critic found and corrected incomplete candidate streaming, fake-stream observation, overlapping refinement attempts, and interrupt/rollback handling. The final interrupt regression also passed. Branch contains four scoped implementation commits. Hosted checks and native runtime verification are separate from local offline tests.
+
+## Residual risk and uncertainty
+
+- Q4_K_M/Q5_K_M export preflight pins llama.cpp `9bee005774b5366bc7c2c1202785b70b9169ec28`, checks architecture, model and manifest hashes and declared GGUF metadata. This is not a substitute for loading the actual tensors and running live regressions. Free private Colab produced the exploratory merged E2B checkpoint in 773.03 seconds: five safetensors shards totaling 10,246,618,838 bytes and 2,011 named tensors; all five were opened and SHA-256 hashed. Exact upstream equivalence and actual runtime quality remain unverified. The pinned official Ubuntu x64 llama.cpp b13852 archive verified against SHA-256 `62927c0cfcea705df8f2186c2ccf180957b825a90ab811f158c3c24f7a341894`; its binary reported build 13852 and commit 9bee00577. Full BF16 and official PLE-only conversions were killed by the free notebook memory limit. The official split backbone conversion and Q4/Q5 quantizer succeeded; the original BF16 PLE tensor was then streamed through the pinned GGUF writer from its memory-mapped safetensors source. GGUFReader verified the exact tensor name, shape, type and source-byte SHA-256 `3744312fd5dab49236b8c03ea050d4c6bd471a915a2001b783a9823d25a6a7d0`. The complete split file set is recorded below. Loading, inference and full provenance remain unverified. Never replace an E4B or Qwen model with an E2B adapter.
+- The CPU launcher selects physical cores and 2,048 context. No-mmap and draft decoding are guarded, not default changes. Cross-family draft tokenizers are not interchangeable; verify exact compatibility and measured acceptance first. Warmup and true content TTFT are testable in an isolated candidate loopback server; no fake first-token timing. Existing SSE is already streaming except deliberately buffered safety-sensitive responses.
+- AWQ/vLLM is a disabled conditional profile (12+ GiB GPU, 128 calibration records, continuous batching/32 max sequences/prefix caching requested). The serving Mac is CPU-only; the precise 26,787-record calibration corpus and native backend/model compatibility are not established. No new AWQ artifact or GPU serving configuration was activated.
+- RAG uses opt-in fixed provider endpoints, bounded deadline, 5 documents, 512 tokenizer tokens/64 overlap, threshold 0.72/top 3 and strict source boundaries. Live credential pair and verified matching Gemma GGUF tokenizer and embedding capability are missing; constructor integration intentionally fails closed until supplied. Retrieval fixture score is not a native semantic embedding benchmark. A separate native diagnostic extracted the actual E2B BF16 token embedding table (1536 × 262144) and used matching tokenizer IDs with normalized mean pooling. The 20 labeled topics ranked their expected document first in all 20 cases; zero exceeded the exact configured threshold 0.72 and no false positives were accepted. This is not contextual embedding quality or live provider accuracy; the threshold gate must not be lowered to manufacture a pass. Numbered citation checks establish syntax and source membership, not factual entailment. Current-fact requests fail closed when search is unavailable; evidence stays untrusted in user-role context, never elevated into the system role.
+- Refinement observations require explicit local consent. Only metadata from completed non-fake chat streams is recorded privately, not raw interaction text. Cache/local shortcut observations are not necessarily model inference; correctness and style remain unknown without trusted reviewed labels. A bounded 500-observation window emits quarantined synthetic candidates; independent review, frozen holdout, 500 admitted examples, exact prompt hash, GPU/approval and real training callbacks are required. Interrupted or failed rollback blocks further attempts. No automatic promotion, public logs, unreviewed datasets or paid GPU. The mismatch in requested prompt hash blocks actual refinement training.
+- Swarm status has four bounded roles, atomic updates, leases, 60-second polling and replacement requests after 600 seconds. External worker provider is not bundled; replacing workers cannot fix missing artifacts, credentials or incompatible hardware. Actual state is private and gitignored, the tracked JSON is a bootstrap template only.
+
+## Exploratory split GGUF artifact manifest
+
+The artifacts reside in the private free Colab runtime under `/content/keye-e2b-split-gguf-candidate/`. They have not been downloaded to the Mac, uploaded publicly, or promoted. The two backbone variants require the same shared PLE file; neither is standalone. The source lineage is exploratory because exact upstream-weight equivalence could not be re-established after the source cache was unavailable.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `keye-e2b-backbone-BF16.gguf` | 4,613,684,512 | `cbf517cb644c2385f3e24ce7ff863d86f7063b2c8bb95489babae200a67d01dd` |
+| `keye-e2b-backbone-Q4_K_M.gguf` | 1,499,917,184 | `bd8bb0fce19eb9c29a7da09bd4714683b4d486514106b0b205184a174c027a9a` |
+| `keye-e2b-backbone-Q5_K_M.gguf` | 1,700,555,648 | `26428d0d0497dbfbe6999f771ce33c02ccb7b3a952481010a33cde534ccec9e6` |
+| `keye-e2b-ple-BF16-streamed.gguf` | 4,697,622,144 | `bfee8cb485904b0743e1ea3f37f61f3ea54accf713abb9c14017074c45386cc9` |
+
+Combined Q4: 6,197,539,328 bytes; combined Q5: 6,398,177,792 bytes. Save the split files and `candidate-export-manifest.json` before the ephemeral runtime is recycled. A valid file hash is not a successful model-load or regression test.
+
+Four workers, a separate verifier and critic, and bounded coordinator polling were used. No paid resources. The previous exact code head `ae65472ddab69985b6891e8e7057475ef3df2431` passed all three hosted checks. The coordinator stopped the investigation after its bounded work cycle; inference remains blocked by provenance/load/quality and Mac memory-pressure gates, RAG by credentials/native relevance, and refinement by prompt provenance and approval gates.
+
+## Rollback path
+
+The serving model and main were never modified. Keep existing Qwen tag and serving configuration. Candidate output remains separate and unpromoted. Stop isolated diagnostic processes; do not delete or overwrite the trained adapter. If a future training callback fails, discard its candidate through the rollback callback; a failed rollback or stale lease blocks another attempt until operator recovery. Revert the candidate branch commits only if needed; no branch-protection bypass.
+
+## Decision and acceptance criteria
+
+**Draft review: PASS for tested code. Production merge/promotion: NO-GO.** Required before promotion: actual pinned merged GGUF variants with verified lineage; successful llama.cpp load and independent identity/language/coding/safety checks, fixed arithmetic and response format gaps, verified native RAG and consent plus live 20-query evaluation, matched Mac speed/TTFT and memory benchmark, required hosted CI, and independently reviewed refinement inputs. No measured speed improvement claimed. Cost: zero paid resources.

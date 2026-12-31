@@ -1,0 +1,46 @@
+{
+  "current_ollama_model": "keye-v1-tuned:latest",
+  "training_source": "unsloth/gemma-4-E2B-it-unsloth-bnb-4bit",
+  "training_revision": "0ae102ac289cc3f17500a607ad817849778b8ba7",
+  "adapter_sha256": "9626420f8270ad39bb81b25f4ac932164af60d54982b01b6bf03205d6ae36be7",
+  "system_prompt_sha256": "623a59cf887e6e8f8a3b71f58f2ab3034e75c27412cdac4bdad2beda0db4a51d",
+  "requested_system_prompt_sha256": "5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a",
+  "gguf_variants": [
+    "Q4_K_M",
+    "Q5_K_M"
+  ],
+  "cpu": {
+    "physical_threads": 6,
+    "context": 2048,
+    "parallel": 1,
+    "mmap": "default; disable only after paired memory and speed test",
+    "speculation": {
+      "enabled": false,
+      "draft_budget": 5,
+      "draft_min_probability": 0.9
+    }
+  },
+  "gpu": {
+    "enabled": false,
+    "calibration_records": 128,
+    "method": "AWQ INT4",
+    "max_num_seqs": 32,
+    "prefix_caching": true,
+    "required_vram_gib": 12
+  },
+  "targets": {
+    "ttft_ms": 200
+  },
+  "promotion": false,
+  "text_config": {
+    "hidden_size": 1536,
+    "num_hidden_layers": 35,
+    "num_attention_heads": 8,
+    "num_key_value_heads": 1,
+    "vocab_size": 262144,
+    "intermediate_size": 6144,
+    "head_dim": 256,
+    "model_type": "gemma4_text"
+  },
+  "llama_revision": "9bee005774b5366bc7c2c1202785b70b9169ec28"
+}

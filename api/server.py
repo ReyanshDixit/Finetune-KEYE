@@ -324,10 +324,12 @@ class RequestBucket:
 
 
 class RuntimeAPI:
-    def __init__(self, runtime=None, vision=None, ocr=None):
+    def __init__(self, runtime=None, vision=None, ocr=None, refinement=None):
         self.runtime = runtime or build_runtime()
         self.vision = vision if vision is not None else LocalVision.from_environment()
         self.ocr = ocr if ocr is not None else LocalOCR.from_environment()
+        self.refinement = refinement
+        self.refinement_failures = 0
         self.inference_admission = threading.Lock()
         self.vision_admission = self.inference_admission
         self.request_bucket = RequestBucket(REQUESTS_PER_SECOND, REQUEST_BURST)
@@ -378,7 +380,7 @@ class RuntimeAPI:
     def write_metrics_snapshot(self, path):
         return self.runtime.write_metrics_snapshot(path)
 
-    def iter_chat_stream(self, payload):
+    def iter_chat_stream(self, payload, *, refinement_consent=False):
         request_id = uuid.uuid4().hex
         message_id = uuid.uuid4().hex
         try:
@@ -398,9 +400,43 @@ class RuntimeAPI:
             yield error_event(exc.code, exc.message, exc.retryable)
             return
         failed = False
+        track = (self.refinement is not None and refinement_consent is True
+                 and getattr(self.runtime, "backend", None) != "fake"
+                 and not getattr(self.runtime, "fake_mode", False)) and not (
+            "visual_observation" in request or "document_attachment" in request)
+        started = time.monotonic() if track else None
+        prompt_tokens = None
+        seen_delta = False
+        completed = False
+        invalid_usage = False
         try:
             pending = []
             for frame in self.runtime.stream_sse(request, request_id, message_id):
+                if track and isinstance(frame, str):
+                    if completed:
+                        invalid_usage = True
+                    if frame.startswith("event: message.delta\n"):
+                        seen_delta = True
+                    elif frame.startswith(("event: message.usage\n", "event: message.completed\n")):
+                        try:
+                            data = json.loads(frame.split("data: ", 1)[1])
+                            if data.get("message_id") != message_id:
+                                raise ValueError("invalid metadata")
+                            if frame.startswith("event: message.usage\n"):
+                                usage = data["usage"]
+                                count = usage["prompt_tokens"]
+                                generated = usage["completion_tokens"]
+                                if (prompt_tokens is not None or not seen_delta
+                                        or type(count) is not int or count <= 0
+                                        or type(generated) is not int or generated <= 0):
+                                    raise ValueError("invalid usage")
+                                prompt_tokens = count
+                            else:
+                                if prompt_tokens is None or data.get("finish_reason") != "stop":
+                                    raise ValueError("incomplete inference")
+                                completed = True
+                        except (IndexError, KeyError, TypeError, ValueError, AttributeError):
+                            invalid_usage = True
                 if output == "text":
                     if frame.startswith("event: message.delta\n"):
                         pending.append(json.loads(frame.split("data: ", 1)[1])["delta"])
@@ -414,6 +450,13 @@ class RuntimeAPI:
                 if isinstance(frame, str) and frame.startswith("event: error"):
                     failed = True
                 yield frame
+            if track and completed and not failed and not invalid_usage:
+                try:
+                    self.refinement.observe(request_id, consent=True,
+                                            latency_seconds=time.monotonic() - started,
+                                            context_tokens=prompt_tokens)
+                except Exception:
+                    self.refinement_failures += 1
         except RequestError as exc:
             failed = True
             yield error_event(exc.code, exc.message, exc.retryable)
@@ -660,7 +703,15 @@ def make_handler(api):
                 self._write_sse([error_event(denied, message, True)], private_attachment=private_attachment)
                 return
             try:
-                self._write_sse(api.iter_chat_stream(payload), private_attachment=private_attachment)
+                consent = (api.refinement is not None and not private_attachment
+                           and self.headers.get_all("X-KeyE-Refinement-Consent", []) == ["1"]
+                           and self.headers.get_all("Origin", []) == ["http://" + self.headers.get("Host", "")]
+                           and not any(self.headers.get_all(name) for name in (
+                               "Forwarded", "X-Forwarded-For", "X-Forwarded-Host",
+                               "X-Forwarded-Proto", "X-Real-IP"))
+                           and local_request(self))
+                self._write_sse(api.iter_chat_stream(payload, refinement_consent=consent),
+                                private_attachment=private_attachment)
             finally:
                 api.inference_admission.release()
 
@@ -706,8 +757,16 @@ def make_handler(api):
     return Handler
 
 
-def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None, ocr=None):
-    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision, ocr=ocr)
+def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None, ocr=None,
+                refinement=None):
+    if cli and refinement is None and os.environ.get("KEYE_OPTIMIZE_REFINEMENT") == "1":
+        directory = os.environ.get("KEYE_REFINEMENT_STATE_DIR", "")
+        if not directory or not Path(directory).expanduser().is_absolute():
+            raise ValueError("Refinement requires an explicit absolute private state directory")
+        from src.optimize_refinement import RefinementCoordinator
+        refinement = RefinementCoordinator(directory, enabled=True)
+    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision, ocr=ocr,
+                     refinement=refinement)
     server = BoundedServer((host, port), make_handler(api))
     server.api = api
     return server
