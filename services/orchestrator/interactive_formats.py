@@ -157,12 +157,34 @@ def response_format_guidance(prompt):
     return None
 
 
-def selection_followup_allowed(prompt, prior):
+_NATIVE_FENCE_REQUEST = re.compile(r"\breturn\s+only\s+(?:a\s+)?fenced\s+(keye-choice|keye-flow)\s+JSON\s+object\b", re.I)
+
+
+def candidate_format_guidance(prompt):
+    guidance = response_format_guidance(prompt)
+    if guidance is not None or not isinstance(prompt, str) or not 1 <= len(prompt) <= 2000:
+        return guidance
+    matches = list(_NATIVE_FENCE_REQUEST.finditer(prompt))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    preceding = prompt[:match.start()].rstrip()
+    if preceding and preceding[-1] not in ".!?;":
+        return None
+    requested = POLL_GUIDANCE if match.group(1).casefold() == "keye-choice" else FLOW_GUIDANCE
+    remaining = prompt[:match.start()] + prompt[match.end():]
+    if re.search(r"\b(?:raw|plain|unfenced|non-interactive)\s+JSON\b|\b(?:without|no)\s+(?:a\s+)?(?:fence|code block)\b", remaining, re.I):
+        return None
+    return requested if response_format_guidance(remaining) == requested else None
+
+
+def selection_followup_allowed(prompt, prior, *, candidate=False):
     if not (isinstance(prior, str) and 1 <= len(prior) <= 2000 and isinstance(prompt, str)):
         return False
-    if response_format_guidance(prompt) is not None or _OTHER_FORMAT.search(prompt):
+    guidance = candidate_format_guidance if candidate else response_format_guidance
+    if guidance(prompt) is not None or _OTHER_FORMAT.search(prompt):
         return False
-    if response_format_guidance(prior) == POLL_GUIDANCE:
+    if guidance(prior) == POLL_GUIDANCE:
         return True
     if _OTHER_FORMAT.search(prior) or _MULTIPLE_ARTIFACTS.search(prior):
         return False

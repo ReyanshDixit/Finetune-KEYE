@@ -119,14 +119,14 @@ def _choice_text(text):
     return value if _valid_choice(value) else None
 
 
-def choice_selection_context(prompt, messages):
+def choice_selection_context(prompt, messages, *, candidate=False):
     from .interactive_formats import selection_followup_allowed, requested_choice_count
 
     if len(messages) < 2 or messages[-2].get("role") != "user" or messages[-1].get("role") != "assistant":
         return None
     prior = messages[-2]["content"]
     previous = messages[-1]["content"]
-    if not selection_followup_allowed(prompt, prior):
+    if not selection_followup_allowed(prompt, prior, candidate=candidate):
         return None
     if len(previous) > 2048 or len(previous.encode("utf-16-le", errors="surrogatepass")) // 2 > 2048:
         return None

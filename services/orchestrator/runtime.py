@@ -14,7 +14,7 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
-from .interactive_formats import response_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
+from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
 from .interactive_json import interactive_json_kind, normalize_interactive_json, choice_selection_context
 from .creator_response import creator_question, verified_creator_text
 from .compact_retrieval import select_sources
@@ -305,10 +305,11 @@ class Runtime:
             if self.tuned and safe_code_key_reference(prompt):
                 messages = [{"role": item["role"], "content": redact(item["content"], emails=False, phones=False)}
                             for item in messages]
-            if (self.tuned and not (visual or document or history_flagged or snippets or sources)
+            audited_candidate = self.candidate_security_audit is not None
+            if ((self.tuned or audited_candidate) and not (visual or document or history_flagged or snippets or sources)
                     and not (inspect_user_text(prompt) or contains_fence_escape(prompt) or plan.get("search"))
                     and request.get("task", "answer") == "answer"):
-                choice_selection = choice_selection_context(prompt, messages)
+                choice_selection = choice_selection_context(prompt, messages, candidate=audited_candidate)
                 if choice_selection:
                     messages[-1] = {"role": "assistant", "content": choice_selection["question"] + "\n"
                                     + "\n".join(f"{chr(65+i)}) {option}" for i, option in enumerate(choice_selection["options"]))}
@@ -325,8 +326,10 @@ class Runtime:
             snippets = [prepare_snippet(snippet) for snippet in snippets]
             current_flagged = bool(inspect_user_text(prompt) or contains_fence_escape(prompt))
             self.last_injection_detected = bool(history_flagged or current_flagged)
-            format_hint = (response_format_guidance(prompt)
-                           if self.tuned and not (visual or document or current_flagged)
+            select_guidance = candidate_format_guidance if audited_candidate else response_format_guidance
+            format_hint = (select_guidance(prompt)
+                           if (self.tuned or (audited_candidate and not (history_flagged or snippets or sources or plan.get("search"))))
+                           and not (visual or document or current_flagged)
                            and request.get("task", "answer") == "answer" else None)
             if choice_selection and format_hint is None:
                 format_hint = POLL_SELECTION_GUIDANCE

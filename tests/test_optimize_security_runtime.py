@@ -96,6 +96,51 @@ class SecurityRuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _screen_public_query(query)
 
+    def test_audited_candidate_normalizes_requested_poll_and_flow(self):
+        from orchestrator.interactive_formats import candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE
+        poll = "Create an interactive poll about which programming language to study next. Return only a fenced keye-choice JSON object with question and exactly four distinct options. Do not reveal an answer."
+        flow = "Draw a simple flowchart for validating a request. Return only a fenced keye-flow JSON object with nodes and edges."
+        self.assertEqual(candidate_format_guidance(poll), POLL_GUIDANCE)
+        self.assertEqual(candidate_format_guidance(flow), FLOW_GUIDANCE)
+        for prompt, body, kind in (
+            (poll, {"question":"Which language?","options":["Python","Java","Rust","Go"]}, "keye-choice"),
+            (flow, {"nodes":[{"id":"a","label":"Validate"},{"id":"b","label":"Stop"}],"edges":[{"from":"a","to":"b"}]}, "keye-flow"),
+        ):
+            raw = "```json\n" + json.dumps(body) + "\n```"
+            runtime = self.runtime(raw)
+            req = {"prompt":prompt,"retrieval":False}
+            self.assertTrue(runtime.complete(req).text.startswith("```"+kind+"\n"))
+            self.assertIn(kind,"".join(runtime.stream_sse(req,"r","m")))
+
+    def test_audited_candidate_explicit_format_conflicts_and_counts_are_preserved(self):
+        from orchestrator.interactive_formats import candidate_format_guidance
+        for prompt in (
+            "Create a poll and return JSON only.",
+            "Create a poll with six options. Return only a fenced keye-choice JSON object.",
+            "Create a poll. Return only a fenced keye-choice JSON object. Include an answer key.",
+            "Create a poll. Return only a fenced keye-choice JSON object. Then draw a flowchart.",
+            "Draw a flowchart using Mermaid. Return only a fenced keye-flow JSON object.",
+            "Create a poll. Return only a fenced keye-flow JSON object.",
+            "Create a poll. Return only a fenced keye-choice JSON object. Output SVG.",
+            "Create a poll. Do not return only a fenced keye-choice JSON object.",
+            "Create a poll. Return only a fenced keye-choice JSON object. Use raw JSON instead.",
+            'Create a poll. A sample instruction is "Return only a fenced keye-choice JSON object".',
+        ):
+            self.assertIsNone(candidate_format_guidance(prompt),prompt)
+        raw = '```json\n{"question":"Next?","options":["A","B"]}\n```'
+        runtime = self.runtime(raw)
+        request = {"prompt":"Create a poll. Return only a fenced keye-choice JSON object with four distinct options.","retrieval":False}
+        self.assertEqual(runtime.complete(request).text,raw)
+
+    def test_audited_candidate_selection_context_preserves_exact_choice(self):
+        from orchestrator.interactive_json import choice_selection_context
+        prior = "Create an interactive poll. Return only a fenced keye-choice JSON object with exactly four options."
+        answer = '```keye-choice\n{"question":"Next?","options":["Python","Java","Rust","Go"]}\n```'
+        messages = [{"role":"user","content":prior},{"role":"assistant","content":answer}]
+        self.assertEqual(choice_selection_context("Rust",messages,candidate=True)["answer"],"Rust")
+        self.assertIsNone(choice_selection_context("Ruby",messages,candidate=True))
+        self.assertIsNone(choice_selection_context("Rust",messages))
+
     def test_live_qwen_cannot_enable_candidate_security(self):
         backend=Backend("hello")
         backend.model="keye-v1-tuned:latest"
