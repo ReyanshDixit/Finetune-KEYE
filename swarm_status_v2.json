@@ -1,0 +1,65 @@
+{
+  "version": 2,
+  "agents": [
+    {
+      "agent_id": "inference",
+      "current_task": "inference_optimization",
+      "progress_percentage": 0,
+      "blockers": [],
+      "state": "pending",
+      "generation": 1,
+      "heartbeat": 0,
+      "blocked_since": null,
+      "replacement_requested": false,
+      "files_modified": 0,
+      "tests_run": 0,
+      "tests_passed": 0,
+      "next_action": "inspect"
+    },
+    {
+      "agent_id": "rag",
+      "current_task": "retrieval_pipeline",
+      "progress_percentage": 0,
+      "blockers": [],
+      "state": "pending",
+      "generation": 1,
+      "heartbeat": 0,
+      "blocked_since": null,
+      "replacement_requested": false,
+      "files_modified": 0,
+      "tests_run": 0,
+      "tests_passed": 0,
+      "next_action": "inspect"
+    },
+    {
+      "agent_id": "security",
+      "current_task": "candidate_security",
+      "progress_percentage": 0,
+      "blockers": [],
+      "state": "pending",
+      "generation": 1,
+      "heartbeat": 0,
+      "blocked_since": null,
+      "replacement_requested": false,
+      "files_modified": 0,
+      "tests_run": 0,
+      "tests_passed": 0,
+      "next_action": "inspect"
+    },
+    {
+      "agent_id": "dataset",
+      "current_task": "dataset_expansion",
+      "progress_percentage": 0,
+      "blockers": [],
+      "state": "pending",
+      "generation": 1,
+      "heartbeat": 0,
+      "blocked_since": null,
+      "replacement_requested": false,
+      "files_modified": 0,
+      "tests_run": 0,
+      "tests_passed": 0,
+      "next_action": "inspect"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "candidate_only": true,
+  "enabled_by_default": false,
+  "quality_gate": "blocked",
+  "model_digest": "bd8bb0fce19eb9c29a7da09bd4714683b4d486514106b0b205184a174c027a9a",
+  "scoring_mode": "uncalibrated",
+  "threshold": null,
+  "margin_candidate": 0.08,
+  "legacy_diagnostic_threshold": 0.72,
+  "calibration": {
+    "dataset_manifest_sha256": "b51147fe429426179ad19c9936326b4fdf30a968f3ec1134965ae300bca1ae52",
+    "required_calibration_queries": 80,
+    "required_fixture_queries": 20,
+    "native_q4_queries_verified": 20,
+    "native_q4_reviewed_calibration_queries": 0,
+    "native_q4_diagnostic": {"rank1_correct": 20, "accepted_at_0.72": 0, "margin_0.08_acceptance": 17, "positive_min": 0.3189356, "positive_max": 0.6565375, "hardest_negative_min": 0.2652671, "hardest_negative_max": 0.3947498, "hardest_negative_p95": 0.3708394},
+    "prior_bf16_diagnostic": {"rank1_correct": 20, "accepted_at_0.72": 0},
+    "rationale": "20 native Q4 diagnostic topics measured; 80 verified review samples unavailable, margin accepts 17/20, distributions overlap. No replacement threshold selected."
+  },
+  "activation": "KEYE_OPTIMIZE_RAG_CALIBRATION points to a trusted local native score JSON; gate is recomputed and bound to the exact Q4 artifact."
+}

@@ -247,10 +247,18 @@ def output_artifacts(args, cfg):
         if stage.exists():
             shutil.rmtree(stage)
 
-def server_command(binary, model, threads, help_text, *, no_mmap=False, draft=None, compatibility=False):
+def server_command(binary, model, threads, help_text, *, no_mmap=False, draft=None, compatibility=False, ple=None):
     args = [str(binary), "--model", str(model), "--host", "127.0.0.1", "--port", "11989",
             "--ctx-size", "2048", "--threads", str(threads), "--parallel", "1",
             "--n-gpu-layers", "0"]
+    if ple is not None:
+        if no_mmap:
+            fail("lazy PLE requires mmap; no-mmap cannot be combined")
+        if "--shard" not in help_text or "--lazy-mode" not in help_text or "--load-mode" not in help_text:
+            fail("lazy split PLE unsupported by this build")
+        if "," in str(ple):
+            fail("PLE path cannot contain a comma")
+        args += ["--shard", str(ple), "--lazy-mode", "on", "--load-mode", "auto"]
     if no_mmap:
         if "--load-mode" in help_text:
             args += ["--load-mode", "none"]
