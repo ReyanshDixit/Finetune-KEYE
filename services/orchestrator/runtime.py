@@ -15,6 +15,7 @@ from context.tokens import count_tokens
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
 from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
+from .candidate_constraints import explicit_roman_prompt, output_constraint, ROMAN_GUIDANCE
 from .interactive_json import interactive_json_kind, normalize_interactive_json, choice_selection_context, candidate_interactive_retry_needed
 from .creator_response import creator_question, verified_creator_text
 from .compact_retrieval import select_sources
@@ -44,7 +45,7 @@ from .visual_context import request_observation, snippet as visual_snippet, SOUR
 from .document_context import request_document, snippet as document_snippet, SOURCE as DOCUMENT_SOURCE
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import candidate_public_search, local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
-from .turns import PUBLIC_KEYE_NAME, resolve_turn
+from .turns import PUBLIC_KEYE_NAME, gemma_identity_reply, resolve_turn
 from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only, exact_calculation
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
@@ -158,7 +159,7 @@ class Runtime:
         self.model_context_window = model_context_window
         self.max_output_tokens = max_output_tokens
         self.safety_margin = safety_margin
-        self.default_adapter_id = "reviewed-2070-candidate" if self.backend == "gemma-native" else default_adapter_id
+        self.default_adapter_id = self.primary_model.adapter_id if self.backend == "gemma-native" else default_adapter_id
         self.system_prompt = system_prompt
         self.model_one_mode = bool(model_one_mode)
         self.catalog = catalog
@@ -167,6 +168,8 @@ class Runtime:
             if system_prompt == "You are a concise assistant.":
                 self.system_prompt = load_system_prompt()
             record = self.catalog["by_id"]["model-one"]
+            if self.backend == "gemma-native":
+                record["adapter"] = self.default_adapter_id
             if model_context_window == 512:
                 self.model_context_window = int(record.get("context_window") or 8192)
             if max_output_tokens == 32:
@@ -311,6 +314,8 @@ class Runtime:
         self.last_search_status = search_status
         user_prompt = prompt
         format_hint = None
+        native_roman = False
+        native_flow = False
         choice_selection = None
         if self.model_one_mode:
             messages, history_flagged = sanitize_history_messages(messages)
@@ -355,7 +360,20 @@ class Runtime:
                               and not (visual or document) else None)
             credential_hint = ("Use environment variables or placeholders only. Never disclose real credentials or runtime configuration."
                                if safe_key_hint and format_hint is None else None)
-            hints = [hint for hint in (format_hint, ownership_hint, credential_hint) if hint is not None]
+            native_plain = (self.backend == "gemma-native" and audited_candidate
+                            and not (visual or document or current_flagged or history_flagged or snippets
+                                     or sources or plan.get("search") or request.get("_prefix"))
+                            and request.get("task", "answer") == "answer")
+            native_roman = bool(native_plain and not format_hint and explicit_roman_prompt(prompt))
+            model_format_hint = format_hint
+            native_flow = bool(native_plain and format_hint == FLOW_GUIDANCE)
+            if native_flow:
+                model_format_hint = format_hint.replace(
+                    "produce one complete Markdown fence labeled keye-flow containing only JSON",
+                    "produce only a bare JSON object, without Markdown fences,"
+                ).replace(" Close the fence.", " The application wraps this object in the requested interactive fence.")
+            hints = [hint for hint in (model_format_hint, ownership_hint, credential_hint,
+                                       ROMAN_GUIDANCE if native_roman else None) if hint is not None]
             user_prompt = delimit_user_content("\n\n".join([prompt, *hints]))
         return {
             "prefix": (("Based only on an unverified local visual observation. " if visual is not None and snippets else "")
@@ -363,6 +381,8 @@ class Runtime:
                        + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
+            **({"native_roman": True} if native_roman else {}),
+            **({"native_flow": True} if native_flow else {}),
             "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
                                    "flow" if format_hint == FLOW_GUIDANCE else
                                    "choice_selection" if choice_selection else None),
@@ -798,6 +818,7 @@ class Runtime:
                 task=req["task"],
                 messages=messages,
                 **({"long_code": True} if req.get("long_code") else {}),
+                **(output_constraint(req) if self.backend == "gemma-native" else {}),
             )
         generated["route"] = "primary"
         generated["fallback_used"] = False
@@ -864,7 +885,7 @@ class Runtime:
                 return request, RuntimeResult(security.text, usage, "guard", False, None)
         limit = request.get("max_output_tokens", self.max_output_tokens)
         if self.backend == "gemma-native":
-            if request.get("adapter") not in (None, "reviewed-2070-candidate"):
+            if request.get("adapter") not in (None, self.default_adapter_id):
                 raise ValueError("Native Gemma has no switchable adapter")
             window = request.get("model_context_window", self.model_context_window)
             margin = request.get("safety_margin", self.safety_margin)
@@ -882,6 +903,12 @@ class Runtime:
         route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded,
                                            supplied_claim_evidence=supplied_claim_evidence)
         self.last_injection_detected = route == "guard"
+        if (self.backend == "gemma-native" and route == "primary" and not supplied_claim_evidence
+                and not isinstance(flag, (dict, list)) and not request.get("summary") and not request.get("query")
+                and request.get("task", "answer") == "answer"):
+            identity = gemma_identity_reply(task)
+            if identity is not None:
+                route, prefix, task = "identity", identity, ""
         if (self.backend == "gemma-native" and route == "primary" and allow_bounded
                 and not history and not request.get("summary") and not request.get("query")
                 and request.get("task", "answer") == "answer"):
@@ -1318,6 +1345,7 @@ class Runtime:
                         task=req["task"],
                         messages=messages,
                         **({"long_code": True} if req.get("long_code") else {}),
+                        **(output_constraint(req) if self.backend == "gemma-native" else {}),
                     )
                     try:
                         for event in model_stream:

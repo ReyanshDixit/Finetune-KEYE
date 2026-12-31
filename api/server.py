@@ -239,7 +239,6 @@ def build_runtime(adapters=None, *, cli=False, **kwargs):
         if adapters is not None:
             raise ValueError("Native Gemma has no detachable runtime adapter")
         registry = None
-        kwargs["default_adapter_id"] = "reviewed-2070-candidate"
     else:
         registry = adapters if adapters is not None else load_default_registry()
     if backend in {"ollama", "gemma-native"}:

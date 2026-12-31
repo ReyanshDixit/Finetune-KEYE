@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,6 +24,7 @@ from orchestrator.backend import resolve_backend
 from orchestrator.gemma_backend import (
     BACKEND, BACKBONE_SHA, CONTEXT, MODEL, OUTPUT, NativeGemmaBackend, check_memory,
     normalize_messages, parse_stream, pinned_prompt, validate_file,
+    candidate_profile, verify_artifacts, PLE_SIZE, PLE_SHA,
 )
 from orchestrator.models import load_catalog
 from orchestrator.ollama_backend import ModelUnavailableError
@@ -59,6 +61,70 @@ class GemmaNativeTests(unittest.TestCase):
         self.assertTrue(pinned_prompt())
         self.assertEqual(CONTEXT, 2048)
         self.assertEqual(OUTPUT, 512)
+
+    def test_full_profile_pins_distinct_exact_artifacts(self):
+        expected = {
+            "full-q4": (1499911200, "1a5ebdb1acced20c49717fe9111462562b95363ac9855029e94a24aea5a6d4f6"),
+            "full-q5": (1700549664, "6c3b7c99c838dbc0549faa591719f6e0f8a3fd5b55bf90d0891e9eeab2a7b8bc"),
+        }
+        for name, (size, digest) in expected.items():
+            with self.subTest(name=name):
+                selected = candidate_profile(name)
+                self.assertEqual((selected.size, selected.digest), (size, digest))
+                with patch("orchestrator.gemma_backend.validate_file") as validate:
+                    self.assertEqual(verify_artifacts("backbone", "ple", name), selected)
+                    self.assertEqual(validate.call_args_list[0].args, ("backbone", size, digest))
+                    self.assertEqual(validate.call_args_list[1].args, ("ple", PLE_SIZE, PLE_SHA))
+                provider = NativeGemmaBackend(Mock(), 60000, "test-key", name)
+                self.assertEqual(provider.expected_digest, digest)
+                self.assertEqual(provider.adapter_id, selected.adapter_id)
+        with patch("orchestrator.gemma_backend.validate_file") as validate:
+            with self.assertRaises(ModelUnavailableError):
+                verify_artifacts("backbone", "ple", "unknown")
+            validate.assert_not_called()
+
+    def test_verify_only_entry_point_rejects_wrong_full_backbone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            artifact = Path(folder) / "wrong.gguf"
+            artifact.write_bytes(b"not a model")
+            env = {**os.environ, "KEYE_GEMMA_BACKBONE": str(artifact),
+                   "KEYE_GEMMA_PLE": str(artifact), "PYTHONDONTWRITEBYTECODE": "1"}
+            env.pop("KEYE_GEMMA_SERVER", None)
+            env.pop("KEYE_GEMMA_STATE_DIR", None)
+            result = subprocess.run([sys.executable, "-m", "api.keye_chat", "--profile", "full-q5",
+                                     "--verify-only"], cwd=ROOT, env=env, capture_output=True,
+                                    text=True, timeout=15)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Native artifact size mismatch", result.stderr)
+            self.assertNotIn("KEYE_GEMMA_SERVER", result.stderr)
+
+    def test_wrong_profile_stops_before_native_process(self):
+        with tempfile.TemporaryDirectory() as folder:
+            artifact = Path(folder) / "wrong.gguf"
+            artifact.write_bytes(b"wrong")
+            with patch("orchestrator.gemma_backend.memory_snapshot", return_value=(75, 0)), \
+                 patch("orchestrator.gemma_backend.subprocess.Popen") as process:
+                with self.assertRaises(ModelUnavailableError):
+                    NativeGemmaBackend.start(state=Path(folder), server=artifact,
+                                             backbone=artifact, ple=artifact, profile="full-q4")
+                process.assert_not_called()
+
+    def test_full_runtime_reports_selected_digest_without_fallback(self):
+        for name in ("full-q4", "full-q5"):
+            provider = NativeGemmaBackend(Mock(), 60000, "test-key", name)
+            with tempfile.TemporaryDirectory() as folder:
+                audit = SecurityAudit(Path(folder) / "security_audit.jsonl", b"x" * 32)
+                runtime = build_runtime(backend=BACKEND, fake_mode=False, primary_model=provider,
+                                        model_context_window=CONTEXT, max_output_tokens=OUTPUT,
+                                        candidate_security_audit=audit, system_prompt=pinned_prompt())
+                self.assertEqual(runtime.default_adapter_id, provider.adapter_id)
+                self.assertEqual(runtime.catalog["by_id"]["model-one"]["adapter"], provider.adapter_id)
+                self.assertIsNone(runtime.fallback_model)
+                with patch.object(provider, "probe", return_value={"models": [{"name": MODEL}]}):
+                    with make_server(runtime=runtime) as server:
+                        self.assertEqual(server.api.health()["model_digest"], provider.expected_digest)
+                        self.assertFalse(server.api.health()["release_ready"])
+                        self.assertEqual(server.api.adapters()["adapter_id"], provider.adapter_id)
 
     def test_memory_fail_closed(self):
         check_memory((70, 0), startup=True)

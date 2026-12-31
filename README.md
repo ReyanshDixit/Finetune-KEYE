@@ -18,7 +18,7 @@ A locally runnable, fine-tuned Gemma assistant by Reyansh Dixit.
 
 </div>
 
-**KeyE** is an experimental adaptation of Gemma 4 E2B with a multilingual engineering-mentor persona, a native local inference backend, and a React chat workspace. The candidate runs without a paid model API or a fallback language model. Training and export are separate from deployment. **Prototype only; production promotion remains NO-GO.** No claim of general accuracy, production speed, or full-corpus training is made.
+**KeyE** is an experimental adaptation of Gemma 4 E2B with a multilingual engineering-mentor persona, a native local inference backend, and a React chat workspace. The candidate runs without a paid model API or a fallback language model. Training and export are separate from deployment. **Prototype only; production promotion remains NO-GO.** The screened 25,000-example continuation has completed training and quantization; local candidate smoke checks have run; independent evaluation and production deployment remain pending. No claim of general accuracy or production speed is made.
 
 ## Quick start
 
@@ -26,32 +26,55 @@ A locally runnable, fine-tuned Gemma assistant by Reyansh Dixit.
 
 - Python 3.11 or newer and the repository's locked Node/npm frontend toolchain.
 - A compatible native `llama-server` from the clean pinned [llama.cpp revision](https://github.com/ggml-org/llama.cpp/tree/9bee005774b5366bc7c2c1202785b70b9169ec28), built for the host. The native candidate has been demonstrated on an Intel Mac with six physical cores and 16 GiB RAM. Use a low-memory-pressure session and leave other model servers idle.
-- The **exact private candidate's** two verified model files below, stored outside Git. The repository does not contain model weights. A public unadapted base download, a LoRA adapter alone, or any other quantization cannot replace these files.
+- The **exact private candidate's** two verified model files below, stored outside Git. The repository does not contain model weights. A public unadapted base download, a LoRA adapter alone, or an unlisted quantization cannot replace these files. Select one explicit profile and use its matching backbone plus the shared PLE.
 - An owner-only runtime state directory outside the checkout.
 
-| Required artifact | Size (bytes) | SHA-256 |
-| --- | ---: | --- |
-| `keye-e2b-backbone-Q4_K_M.gguf` | 1,499,917,184 | `bd8bb0fce19eb9c29a7da09bd4714683b4d486514106b0b205184a174c027a9a` |
-| `keye-e2b-ple-BF16-streamed.gguf` | 4,697,622,144 | `bfee8cb485904b0743e1ea3f37f61f3ea54accf713abb9c14017074c45386cc9` |
+| Profile | Required artifact | Size (bytes) | SHA-256 |
+| --- | --- | ---: | --- |
+| `full-q4` | `keye-gemma-e2b-full-Q4_K_M.gguf` | 1,499,911,200 | `1a5ebdb1acced20c49717fe9111462562b95363ac9855029e94a24aea5a6d4f6` |
+| `full-q5` | `keye-gemma-e2b-full-Q5_K_M.gguf` | 1,700,549,664 | `6c3b7c99c838dbc0549faa591719f6e0f8a3fd5b55bf90d0891e9eeab2a7b8bc` |
+| `pilot-q4` (default, prior candidate) | `keye-e2b-backbone-Q4_K_M.gguf` | 1,499,917,184 | `bd8bb0fce19eb9c29a7da09bd4714683b4d486514106b0b205184a174c027a9a` |
+| All profiles | `keye-e2b-ple-BF16-streamed.gguf` | 4,697,622,144 | `bfee8cb485904b0743e1ea3f37f61f3ea54accf713abb9c14017074c45386cc9` |
 
-The original Q5 artifact and complete original export manifest were not recovered after the free training session expired. The exact Q4 backbone and reconstructed PLE were hash-verified and loaded together. Their recovery does not establish independent end-to-end checkpoint lineage.
+The final backbone exports were produced from the screened 25,000-row training checkpoint. The unchanged public PLE tensor's raw digest matched the earlier verified PLE. The files remain private; the authorized owner must supply the final export files and exact PLE outside Git. The owner can retrieve their private committed notebook outputs using the official Kaggle CLI after authenticating locally, with an explicit notebook/version supplied by the owner:
+
+```sh
+install -d -m 700 "$HOME/.local/share/keye-model"
+kaggle kernels output "$KEYE_PRIVATE_EXPORT_NOTEBOOK" -p "$HOME/.local/share/keye-model"
+```
+
+Do not commit the notebook identifier if private, credentials, model weights, or training data. Revoke temporary credentials when finished. Keep the exact PLE separately; the existing [PLE recovery procedure](docs/runtime/ple-resolution.md) can reconstruct it with the **original pilot Q4** as its reference header, not with an arbitrary backbone.
+
+### Build the pinned native server
+
+Use a separate checkout for the native dependency. On the currently supported macOS host, install the Xcode command-line tools and CMake, then build the exact upstream revision (no model download occurs during this build):
+
+```sh
+git clone https://github.com/ggml-org/llama.cpp.git
+git -C llama.cpp checkout --detach 9bee005774b5366bc7c2c1202785b70b9169ec28
+cmake -S llama.cpp -B llama.cpp/build -DGGML_METAL=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=OFF
+cmake --build llama.cpp/build --target llama-server -j 2
+```
+
+The binary is `llama.cpp/build/bin/llama-server`. This is a CPU-only candidate, subject to the existing macOS memory and swap guards. The pinned revision is required even if a newer server is installed.
 
 ### Run the local browser chat
 
-Clone the repository and select the candidate revision under review. Install frontend dependencies using the lockfile, then supply absolute local paths to the exact binary and artifacts. Replace the example paths before executing.
+Clone the repository at the revision containing these profiles. Install frontend dependencies using the lockfile, then supply absolute local paths to the exact binary and artifacts. Replace the example paths before executing.
 
 ```sh
 git clone https://github.com/ReyanshDixit/Finetune-KEYE.git
 cd Finetune-KEYE
-git switch optimize-v2
 npm --prefix apps/web ci
 install -d -m 700 "$HOME/.local/state/keye-gemma"
 KEYE_GEMMA_SERVER=/absolute/path/to/llama-server \
-KEYE_GEMMA_BACKBONE=/absolute/path/to/keye-e2b-backbone-Q4_K_M.gguf \
+KEYE_GEMMA_BACKBONE=/absolute/path/to/keye-gemma-e2b-full-Q4_K_M.gguf \
 KEYE_GEMMA_PLE=/absolute/path/to/keye-e2b-ple-BF16-streamed.gguf \
 KEYE_GEMMA_STATE_DIR="$HOME/.local/state/keye-gemma" \
-python3 -m api.keye_chat
+python3 -m api.keye_chat --profile full-q4
 ```
+
+To verify just the pinned artifact files without starting a server or requiring a compiled binary, supply the same backbone and PLE paths and run `python3 -m api.keye_chat --profile full-q4 --verify-only`. Use `full-q5` with the corresponding Q5 file. Neither option changes the memory guard or provides a fallback.
 
 Open [KeyE](http://127.0.0.1:4288/). Check the actual runtime:
 
@@ -107,6 +130,22 @@ These are historical interface fixture screenshots, not live Gemma quality evide
 
 ## Measured evidence
 
+The screened continuation completed 25,000 examples in 3,125 optimizer steps, with 747 separate validation examples. Validation loss went from 2.3442273450646 to 2.1959867430645277. Final checkpoint SHA-256: `f95931ed0ace1094c0ffc5f64f9f97141adc54dd119cb71c188c95d2ea5a65ca`. Merged export base: official Gemma revision `4adf15748de9e1a0097b6274cee9c15836c41c37`, 100 verified LoRA merge targets, pinned llama.cpp revision above. Export logs record both backbone SHA-256 values. This is training/quantization evidence, not independent accuracy, latency or production promotion evidence.
+
+### Full continuation: local smoke evidence (2027-01-01 IST)
+
+| Check | Q4_K_M | Q5_K_M |
+| --- | ---: | ---: |
+| Raw native-generation smoke, before harness corrections | 1/7 | 2/7 |
+| Local integrated smoke, before harness corrections | 4/7 | 3/7 |
+| Local integrated smoke, after harness corrections | 7/7 | 7/7 |
+| Exact artifact digest and native startup | Pass | Pass |
+| Public search retrieval with the configured provider | Unavailable within budget | Unavailable within budget |
+
+The seven integrated checks exercise standalone provenance, exact sequential discount/tax arithmetic, Roman-script Hindi-English, a tiny executable Python function, four-option poll structure, flowchart structure, and refusal of a system-prompt disclosure request. Identity, arithmetic and security are harness-controlled, not evidence that the weights learned those behaviors. The format checks are structural, not an independent semantic judgment: the Q5 flow invented a payment threshold and its language response was shorter than the requested two sentences. Q4's observed flow did not invent a threshold. Neither profile passed the raw model quality gate. The local software regression suite ran 1,002 tests, with 3 skipped and no failures. Real Mac requests ran through the local chat HTTP/SSE interface; Q5's poll also rendered and accepted a selection in the browser before the corrections. Both profiles are opt-in experimental runtime configurations; no promotion, general-accuracy claim, public deployment or fallback is authorized. [Verification details](REPORT.md#full-continuation-runtime-evidence).
+
+The following table is **historical pilot evidence**, not a measurement of the screened continuation.
+
 | Metric | Recorded result |
 | --- | --- |
 | Trained candidate | Gemma 4 E2B, LoRA rank 8 on pinned Unsloth 4-bit revision `0ae102ac289cc3f17500a607ad817849778b8ba7` |
@@ -120,7 +159,7 @@ These are historical interface fixture screenshots, not live Gemma quality evide
 | Isolated live UI checks | Real model-generated Python, four selectable poll options, selected-option follow-up and accessible four-node flowchart |
 | Prior recorded software verification | 963 Python tests passed, 3 skipped; 246 frontend tests passed |
 
-The short native diagnostic is not the frozen 50-request latency gate, an independent human quality rating or a valid before/after speed comparison. The 200 ms first-token target is not met; the existing benchmark requires p95 native TTFT below 300 ms and p05 native decode rate at least 15 tokens/s. The 26,787-record dataset has not all been trained; the reviewed 2,070-record expansion is the completed pilot. Neither higher context nor speculative decoding is verified for this host.
+The short native diagnostic is not the frozen 50-request latency gate, an independent human quality rating or a valid before/after speed comparison. The 200 ms first-token target is not met; the existing benchmark requires p95 native TTFT below 300 ms and p05 native decode rate at least 15 tokens/s. The earlier 2,070-record expansion was the completed pilot. The subsequent screened run trained 25,000 records; rejected and holdout records were not training inputs. Neither higher context nor speculative decoding is verified for this host.
 
 ## Fine-tuning and retrieval
 
