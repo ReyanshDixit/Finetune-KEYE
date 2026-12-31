@@ -12,6 +12,13 @@ _POLL = re.compile(
     + r"(?:(?:simple|short|quick|single|interactive|clickable)\s+){0,4}poll\b",
     re.I,
 )
+_QUIZ = re.compile(
+    _REQUEST
+    + r"(?:quiz\s+me\s+with|test\s+me\s+with|ask\s+me|give\s+me|show\s+me|create|generate|present)\s+"
+    + _DETERMINER
+    + r"(?:(?:short|quick|single|interactive|clickable)\s+){0,4}(?:multiple[- ]choice|mcq)\s+question\b",
+    re.I,
+)
 _FLOW = re.compile(
     _REQUEST
     + r"(?:draw|render|create|make|generate|present|show(?:\s+me)?|give(?:\s+me)?)\s+"
@@ -65,6 +72,14 @@ _COUNT_TARGET = re.compile(
 _SUPPORTED_COUNTS = {"two", "three", "four", "five", "2", "3", "4", "5"}
 
 
+def requested_choice_count(prompt):
+    counts = {"two": 2, "three": 3, "four": 4, "five": 5, "2": 2, "3": 3, "4": 4, "5": 5}
+    requested = {counts[match.group("count").casefold()] for match in _COUNT_RUN.finditer(prompt)
+                 if _COUNT_TARGET.match(prompt, match.end()) and not match.group("relation")
+                 and match.group("count").casefold() in counts}
+    return next(iter(requested)) if len(requested) == 1 else (0 if requested else None)
+
+
 def _poll_size_supported(prompt):
     for match in _COUNT_RUN.finditer(prompt):
         if not _COUNT_TARGET.match(prompt, match.end()):
@@ -78,7 +93,7 @@ def _poll_size_supported(prompt):
 _POLL_ANSWER_REQUEST = re.compile(
     r"\b(?:show|reveal|give|provide|include|explain|identify|state|display|mark|indicate|"
     r"highlight|tell(?:\s+me)?)\s+(?:(?:me|us|the|a|an|which|what)\s+){0,4}"
-    r"(?:(?:correct|right|best)\s+(?:answers?|options?|choices?)|answer key)\b|"
+    r"(?:(?:correct|right|best)\s+(?:answers?|options?|choices?)|answer key|answers?)\b|"
     r"\b(?:with|plus)\s+(?:(?:the|an?)\s+)?(?:answer key|"
     r"(?:explanation|rationale)\s+(?:of|for)\s+(?:the\s+)?(?:correct|right)\s+"
     r"(?:answers?|choices?|options?))\b",
@@ -106,6 +121,11 @@ POLL_GUIDANCE = (
     '"options" (2 to 5 unique plain strings, at most 120 characters each). '
     "Use the requested question and options; no markup, links or answer reveal. Close the fence."
 )
+POLL_SELECTION_GUIDANCE = (
+    "The preceding interactive question has been answered. Respond to the selected option in natural "
+    "prose. For a quiz, explain whether it is correct and why; for a preference poll, continue helpfully. "
+    "Do not reconstruct the poll or return JSON."
+)
 FLOW_GUIDANCE = (
     "Response presentation: produce one complete Markdown fence labeled keye-flow containing "
     'only JSON with keys "nodes" and "edges". Each of 2 to 12 nodes has exactly "id" '
@@ -126,7 +146,7 @@ def response_format_guidance(prompt):
     if _OTHER_FORMAT.search(prompt) or _MULTIPLE_ARTIFACTS.search(prompt):
         return None
     for pattern, guidance in (
-        (_POLL, POLL_GUIDANCE), (_HINGLISH_POLL, POLL_GUIDANCE),
+        (_POLL, POLL_GUIDANCE), (_QUIZ, POLL_GUIDANCE), (_HINGLISH_POLL, POLL_GUIDANCE),
         (_FLOW, FLOW_GUIDANCE), (_HINGLISH_FLOW, FLOW_GUIDANCE),
     ):
         match = pattern.match(prompt)
@@ -135,3 +155,20 @@ def response_format_guidance(prompt):
                 return None
             return guidance
     return None
+
+
+def selection_followup_allowed(prompt, prior):
+    if not (isinstance(prior, str) and 1 <= len(prior) <= 2000 and isinstance(prompt, str)):
+        return False
+    if response_format_guidance(prompt) is not None or _OTHER_FORMAT.search(prompt):
+        return False
+    if response_format_guidance(prior) == POLL_GUIDANCE:
+        return True
+    if _OTHER_FORMAT.search(prior) or _MULTIPLE_ARTIFACTS.search(prior):
+        return False
+    return bool(
+        re.search(r"\bkeye-choice\b", prior, re.I)
+        and re.match(_REQUEST + r"(?:quiz\s+me|test\s+me)\b", prior, re.I)
+        and not _poll_answer_requested(prior)
+        and _poll_size_supported(prior)
+    )

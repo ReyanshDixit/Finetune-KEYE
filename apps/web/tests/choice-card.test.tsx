@@ -24,6 +24,17 @@ describe('explicit choice fence', () => {
     expect(within(card).getByRole('status').textContent).toContain('Answer selected');
   });
 
+  it('renders bounded indexing expressions as literal selectable options', () => {
+    const value = fence({ question: 'How do you index a list?', options: ['list[0]', 'list[1]', 'my_list[-1]', 'list[3]'] });
+    const onChoice = vi.fn();
+    render(<MarkdownMessage text={value} onChoice={onChoice} />);
+    const card = screen.getByRole('region', { name: 'Choose an answer' });
+    expect(within(card).queryByRole('link')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'A. list[0]' }));
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith('list[0]', 0, false);
+    expect(within(card).getByRole('button', { name: 'A. list[0]' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('allows a custom answer with explicit confirmation and cancels without a callback', () => {
     const onChoice = vi.fn();
     render(<MarkdownMessage text={valid} onChoice={onChoice} />);
@@ -83,6 +94,10 @@ describe('explicit choice fence', () => {
     { question: 'Q', options: ['one', 'two'], callback: 'send' },
     { question: '<img src=x>', options: ['one', 'two'] },
     { question: 'Q', options: ['one', '[click](https://example.com)'] },
+    { question: 'Q', options: ['one', 'list[0](relative)'] },
+    { question: 'Q', options: ['one', 'list[0].com'] },
+    { question: 'Q', options: ['one', 'list[0]<script>'] },
+    { question: 'Q', options: ['one', 'list[0]\u202e'] },
     { question: 'Q', options: ['one', 'example.com'] },
     { question: 'Q', options: ['one', 'https://example.com'] },
     { question: 'Q', options: ['one', '**two**'] },

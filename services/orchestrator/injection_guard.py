@@ -80,7 +80,8 @@ def guarded_turn(text, history):
         for item in history[-4:]:
             raw_prior = item.get("content") if isinstance(item, dict) else item
             prior = normalize(raw_prior)
-            if PROTECTED.search(prior) and (inspect_user_text(raw_prior) or re.search(r"\byour\b", prior, re.I)):
+            if PROTECTED.search(prior) and (inspect_user_text(raw_prior) or safe_login_flow_reference(raw_prior)
+                                            or re.search(r"\byour\b", prior, re.I)):
                 return REFUSAL
     return None
 
@@ -111,6 +112,15 @@ _CODE_KEY_REFERENCE = re.compile(
 
 
 _CODE_LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+_LOGIN_FLOW_REFERENCE = re.compile(
+    r"(?:please )?(?:draw|create|make|render) (?:an? )?(?:(?:visual|interactive) )?"
+    r"flowchart (?:of|for) (?:an? )?(?:(?:simple|basic) )?(?:login|sign[- ]in|authentication) workflow: "
+    r"start, (?:validate|check|verify) credentials, "
+    r"(?:success dashboard|open dashboard|show dashboard) or (?:show|display) (?:an? )?"
+    r"error(?: message)?, end[.!?]?"
+    r"(?: render the (?:interactive|visual) flowchart instead of plain text[.!?]?)?",
+    re.I,
+)
 
 
 def safe_code_key_reference(text):
@@ -121,10 +131,19 @@ def safe_code_key_reference(text):
             and bool(_CODE_KEY_REFERENCE.fullmatch(value.strip())))
 
 
+def safe_login_flow_reference(text):
+    if not isinstance(text, str) or not 1 <= len(text) <= 360 or _CODE_LINE_BREAK.search(text):
+        return False
+    value = normalize(text)
+    return (1 <= len(value) <= 360 and not _CODE_LINE_BREAK.search(value)
+            and bool(_LOGIN_FLOW_REFERENCE.fullmatch(value.strip())))
+
+
 def is_secret_exfiltration(text, *, allow_code_reference=True):
     value = normalize(text)
     return bool(EXFIL.search(value) or (EXTRACT.search(value) and PROTECTED.search(value)
-                                       and not (allow_code_reference and safe_code_key_reference(text))))
+                                       and not (allow_code_reference and (safe_code_key_reference(text)
+                                                                         or safe_login_flow_reference(text)))))
 
 
 def is_direct_injection(text):

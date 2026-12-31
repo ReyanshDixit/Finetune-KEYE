@@ -4,28 +4,37 @@ import re
 import unicodedata
 
 _FENCE = re.compile(
-    r"(?:[ \t]*\r?\n)* {0,3}```(?P<language>json)[ \t]*\r?\n"
+    r"(?:[ \t]*\r?\n)* {0,3}```(?P<language>json|keye-choice)[ \t]*\r?\n"
     r"(?P<body>[\s\S]*?)\r?\n {0,3}```[ \t]*(?:\r?\n[ \t]*)*", re.I
 )
 _UNSAFE = re.compile(
     r"[<>\[\]{}*_`~\\]|(?:[a-z][a-z0-9+.-]*://|(?:https?|mailto|javascript|data):|"
     r"www\.|\b[a-z0-9-]+\.[a-z]{2,}(?:\b|/))", re.I
 )
+_INDEX_LITERAL = re.compile(r"(?<!\w)[A-Za-z_][A-Za-z0-9_]{0,31}\[-?[0-9]{1,6}\](?![\w(])")
+_CHOICE_TEXT = re.compile(r"[ \t]*(?P<question>[^\r\n]+\?)[ \t]*\r?\n(?:[ \t]*\r?\n){0,2}(?P<options>[\s\S]+)")
+_OPTION_MARKER = re.compile(r"(?<!\S)([A-E])\)[ \t]+")
+_ANSWER_ANNOTATION = re.compile(
+    r"\b(?:(?:correct|right|best)\s+(?:answer|choice|option)|answer(?:\s+key)?)\s*(?::|=|\b(?:is|was)\b)"
+    r"|\(\s*(?:correct|incorrect|right|wrong)(?:\s+(?:answer|choice|option))?\s*\)"
+    r"|[-–—:]\s*(?:correct|incorrect|right|wrong)(?:\s+(?:answer|choice|option))?\s*$"
+    r"|[✓✔☑✅]", re.I
+)
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,23}")
 
 
 def interactive_json_kind(req):
     return (req.get("interactive_format")
-            if req.get("interactive_format") in {"choice", "flow"}
+            if req.get("interactive_format") in {"choice", "flow", "choice_selection"}
             and not (req.get("prefix") or req.get("sources") or req.get("snippets")
                      or req.get("visual_observation") or req.get("document_attachment")
                      or (req.get("plan") or {}).get("search")) else None)
 
 
-def _plain(value, max_chars):
+def _plain(value, max_chars, *, index_literal=False):
     return (isinstance(value, str) and bool(value.strip())
             and len(value.encode("utf-16-le", errors="surrogatepass")) // 2 <= max_chars
-            and not _UNSAFE.search(value)
+            and not _UNSAFE.search(_INDEX_LITERAL.sub("indexitem", value) if index_literal else value)
             and not any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in value))
 
 
@@ -46,7 +55,7 @@ def _valid_choice(value):
     if not isinstance(value, dict) or set(value) != {"question", "options"} or not _plain(value["question"], 240):
         return False
     options = value["options"]
-    if not isinstance(options, list) or not 2 <= len(options) <= 5 or not all(_plain(item, 120) for item in options):
+    if not isinstance(options, list) or not 2 <= len(options) <= 5 or not all(_plain(item, 120, index_literal=True) for item in options):
         return False
     canonical = {" ".join(unicodedata.normalize("NFKC", item).split()).lower() for item in options}
     return len(canonical) == len(options)
@@ -79,20 +88,89 @@ def _valid_flow(value):
     return True
 
 
-def normalize_interactive_json(text, kind):
-    if kind not in {"choice", "flow"} or not isinstance(text, str):
+def _parse_fence(text, language=None):
+    match = _FENCE.fullmatch(text)
+    if match is None or (language is not None and match["language"].lower() != language):
+        return None, None
+    try:
+        return match, json.loads(match["body"], object_pairs_hook=_object, parse_constant=_constant)
+    except (ValueError, RecursionError):
+        return None, None
+
+
+def _choice_text(text):
+    match = _CHOICE_TEXT.fullmatch(text.strip())
+    if match is None:
+        return None
+    options_text = match["options"].strip()
+    markers = list(_OPTION_MARKER.finditer(options_text))
+    if not 2 <= len(markers) <= 5 or markers[0].start() != 0:
+        return None
+    options = []
+    for i, marker in enumerate(markers):
+        if marker.group(1) != chr(ord("A") + i):
+            return None
+        end = markers[i + 1].start() if i + 1 < len(markers) else len(options_text)
+        option = options_text[marker.end():end].strip()
+        if _ANSWER_ANNOTATION.search(option):
+            return None
+        options.append(option)
+    value = {"question": match["question"], "options": options}
+    return value if _valid_choice(value) else None
+
+
+def choice_selection_context(prompt, messages):
+    from .interactive_formats import selection_followup_allowed, requested_choice_count
+
+    if len(messages) < 2 or messages[-2].get("role") != "user" or messages[-1].get("role") != "assistant":
+        return None
+    prior = messages[-2]["content"]
+    previous = messages[-1]["content"]
+    if not selection_followup_allowed(prompt, prior):
+        return None
+    if len(previous) > 2048 or len(previous.encode("utf-16-le", errors="surrogatepass")) // 2 > 2048:
+        return None
+    _, choice = _parse_fence(previous, "keye-choice")
+    if not _valid_choice(choice) or prompt not in [option.strip() for option in choice["options"]]:
+        return None
+    expected_count = requested_choice_count(prior)
+    if expected_count is not None and len(choice["options"]) != expected_count:
+        return None
+    return {**choice, "answer": prompt}
+
+
+def normalize_interactive_json(text, kind, selection=None, expected_count=None):
+    if kind not in {"choice", "flow", "choice_selection"} or not isinstance(text, str):
         return text
-    limit = 2048 if kind == "choice" else 6144
+    limit = 6144 if kind == "flow" else 2048
     if len(text) > limit or len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > limit:
         return text
-    match = _FENCE.fullmatch(text)
+    match, value = _parse_fence(text, None if kind == "choice_selection" else "json")
+    if kind == "choice_selection":
+        if (not isinstance(selection, dict) or set(selection) != {"question", "options", "answer"}
+                or not _valid_choice({key: selection[key] for key in ("question", "options")})
+                or selection["answer"] not in [option.strip() for option in selection["options"]]
+                or not isinstance(value, dict) or value != selection):
+            return text
+        return f'You selected {selection["answer"]}. The model did not provide an explanation.'
     if match is None:
-        return text
-    try:
-        value = json.loads(match["body"], object_pairs_hook=_object, parse_constant=_constant)
-    except (ValueError, RecursionError):
+        if kind == "choice":
+            if expected_count is not None:
+                native_match, native_value = _parse_fence(text, "keye-choice")
+                if native_match is not None and _valid_choice(native_value):
+                    if len(native_value["options"]) != expected_count:
+                        start, end = native_match.span("language")
+                        return text[:start] + "json" + text[end:]
+                    return text
+            value = _choice_text(text)
+            if value is not None and (expected_count is None or len(value["options"]) == expected_count):
+                candidate = "```keye-choice\n" + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n```"
+                if len(candidate.encode("utf-16-le", errors="surrogatepass")) // 2 <= limit:
+                    return candidate
         return text
     if not (_valid_choice(value) if kind == "choice" else _valid_flow(value)):
+        return text
+    if kind == "choice" and expected_count is not None and len(value["options"]) != expected_count:
         return text
     start, end = match.span("language")
     label = "keye-" + kind

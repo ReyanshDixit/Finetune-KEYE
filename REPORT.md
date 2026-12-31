@@ -43,7 +43,7 @@ Verification commands: `python3 -m compileall -q src tests deploy scripts api se
 
 ## Exploratory split GGUF artifact manifest
 
-The artifacts reside in the private free Colab runtime under `/content/keye-e2b-split-gguf-candidate/`. They have not been downloaded to the Mac, uploaded publicly, or promoted. The two backbone variants require the same shared PLE file; neither is standalone. The source lineage is exploratory because exact upstream-weight equivalence could not be re-established after the source cache was unavailable.
+At the original export checkpoint, the artifacts resided in the private free Colab runtime under `/content/keye-e2b-split-gguf-candidate/`. This is historical evidence, not a current availability claim; see the recovery checkpoint below. The two backbone variants require the same shared PLE file; neither is standalone. The source lineage is exploratory because exact upstream-weight equivalence could not be re-established after the source cache was unavailable.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -91,3 +91,41 @@ Independent critic accepted only the draft checkpoint after the reproduced secur
 Reconciled main ancestry after independently confirming that the old candidate tree matched the externally squash-merged main tree byte-for-byte. Post-reconciliation head `35b64cd9de53e5b7347e5ae3b626501cbb0ea5e9` had the same verified candidate code tree. Full suite: **949 ran, 3 skipped (946 passed)**; 124/124 evaluation tests; 33/33 training tests; 22/22 dataset tests. Compilation, shell syntax and diff checks passed. Independent critic accepted the draft only, not promotion.
 
 Important prompt provenance clarification: the requested hash `5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a` **does exist** as the UTF-8, stripped contents of `src/prompts/legacy_snapshot_v1.md`, verified by the existing `src/snapshot_prompt.py` contract. Its raw file hash is `5c8f8daf4bd9d60cce668e760081020f80bbd75344b5f5ce13af028571f99f9c`. The E2B adapter actually used a different training prompt; the current API prompt and checksum-bound 26,787-row dataset also differ. The refinement raw-byte hash gate and source prompt files were not modified. A historical match does not establish current-checkpoint compatibility; no retraining or promotion is authorized by that finding.
+
+
+## Live frontend regression and artifact recovery checkpoint
+
+PR #204 was externally merged before this continuation. Main baseline `37e02146829299c062f8d6bba86dd8ccd3be57be` contained the prior candidate tree. Changes are isolated to optimize-v2; the running Qwen model, frozen prompt snapshots, original training dataset, release thresholds and main are unchanged by this continuation.
+
+### Observed live baseline (not the Gemma candidate)
+
+Seven standalone UI prompts and one follow-up ran on the existing local Qwen Q4_K_M runtime. Browser elapsed times include tool overhead and sampling; they are not native tokens/sec or TTFT benchmarks.
+
+| Check | Observed outcome |
+| --- | --- |
+| Identity | Correct creator, but three sentences rather than two: partial |
+| Sequential arithmetic | Correct 117 items with supporting calculation: pass |
+| Python median | Correct function, real Python header/logo, copy control, five functional checks; requested assertions absent: partial |
+| Four-option quiz | Prose choices not interactive: fail |
+| Login flowchart | Benign request incorrectly denied: fail |
+| Tea workflow | Native SVG with six correct nodes/five connections and accessible description: pass |
+| Four-choice preference poll | Interactive rendering and one-tap selected-card retention: pass |
+| Poll selection follow-up | Repeated raw structured JSON instead of helpful prose: fail |
+
+Result: 3 pass, 2 partial, 3 fail. This is a small diagnostic, not model-wide accuracy. The scoped patch addresses interactive intent, unsafe/answer-revealing text, explicit option count, exact selection context, generic JSON echo fallback, and a bounded benign login-flow reference. Independent security testing retained rejection of 26 adversarial variants. The fallback is explicit when a model did not produce an explanation; no synthetic explanation is presented as model output. Post-patch native live inference is not proven by mocked contract tests.
+
+### Exact asset preservation and recovery
+
+- The 1,499,917,184-byte Q4 backbone was recovered to the Mac and its full SHA-256 matched the original observed digest. The trained adapter ZIP is retained locally.
+- The old free Colab runtime expired; a reconnection showed fresh empty storage. Original Q5, BF16 backbone, PLE GGUF and original manifest were not recovered from it. Do not assert they still exist remotely, reconstruct a manifest to bypass the importer, or substitute another checkpoint.
+- The pinned public Unsloth training-source shard index maps `model.language_model.embed_tokens_per_layer.weight` to `model-00002-of-00003.safetensors`. A bounded header request verified BF16, shape `[262144,8960]`, raw bytes `[86968,4697707447]` inclusive. The source file is 4,986,348,677 bytes. Full original tensor SHA is required before any published recovery file. The new resumable helper uses an owner-only destination, pinned byte range, strict HTTP 206, bounded retries/deadline, no-clobber publication and full digest verification. Optional GGUF rebuild requires the pinned clean upstream GGUF writer and exact original file hash. Recovery does not establish exact overall upstream equivalence.
+- The pinned E2B tokenizer SHA-256 `cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f` matched its public source metadata. The local Q4 token-table reader used the pinned llama.cpp revision and verified actual used token IDs against the GGUF vocabulary. Replaying the same 20 frozen fixture topics on the Mac reproduced top-1 20/20, threshold 0.72 hits 0/20, margin 0.08 hits 17/20. This is the same diagnostic, not new independent calibration or live search accuracy.
+- The official b13852 release exposes only a macOS arm64 prebuilt binary, not an Intel macOS binary. The exact source checkout was obtained, but a native x64 build and full paired inference benchmark remain pending. Mac swap pressure reached 4.1 GB during checks; no fresh model load or stress benchmark was attempted. No speedup claim.
+
+**Production NO-GO.** Missing Q5, original manifest, complete PLE recovery, native quality and latency benchmarks, independent 80-case calibration, live provider credentials, reviewed data admission and prompt lineage remain blockers. No paid resources, no public model/data uploads, no new model served.
+
+### Verification
+
+Three implementation lanes, a separate independent verifier and critic, bounded repair cycles. Final full Python run before the isolated recovery-source hardening: 962 tests, 959 passed, 3 skipped, 0 failed. The final recovery-only source-integrity delta was independently tested 6/6, including real pinned tree integrity. Interactive format suite 18/18. Frontend 246/246 across 23 files passed serially, typecheck/lint/build passed. Initial parallel frontend run timed out on two tests in unchanged code; serial rerun resolved both. Evaluation 124/124, training 33/33, datasets 22/22, wire contract 5/5; two leakage checks zero matches, syntax/compile and whitespace clean. No frozen prompt, model default, source dataset or release threshold changes. Hosted CI and post-patch live model retest remain pending at this checkpoint.
+
+The first transfer streamed approximately 596 MB before a controlled handoff to the reviewed resumable worker. The new local one-shot recovery process uses a maximum 90-minute transfer budget and no automatic restart; it preserves partial bytes and accepts rebuilt GGUF only if the original exact SHA matches. No claim of complete transfer, original Q5/manifest recovery, or promotion.
