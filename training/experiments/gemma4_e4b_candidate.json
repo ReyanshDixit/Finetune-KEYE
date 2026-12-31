@@ -1,0 +1,55 @@
+{
+  "base_model": "google/gemma-4-E4B-it",
+  "base_revision": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+  "license": "Apache-2.0",
+  "files": {
+    "config.json": {
+      "git_blob_sha1": "d68960fdcce766f2bfe41436325a8a483a74d125"
+    },
+    "chat_template.jinja": {
+      "git_blob_sha1": "fbe3b59b625cd1b8850ea592d4203df6ec04684b"
+    },
+    "generation_config.json": {
+      "git_blob_sha1": "e605bb4523b1462ea9d9a3810b9e3ecf7ab7b1f6"
+    },
+    "processor_config.json": {
+      "git_blob_sha1": "5465974d23e1eca2c46c2809b26c997946ce0d90"
+    },
+    "tokenizer_config.json": {
+      "git_blob_sha1": "6068e357379d36f823c377e30dfb101fa2c67fe4"
+    },
+    "tokenizer.json": {
+      "sha256": "91d9cf86906f78e197021fda88214d448e5c120665d0243a8e776e046986c6bc"
+    },
+    "model.safetensors": {
+      "sha256": "cfbd3d2f1cd71bd471c37fe2bf8546d5028d41e5736f64e1ca6c6b8893125503"
+    }
+  },
+  "dataset": {
+    "train_records": 2070,
+    "train_sha256": "7838dc6fef3a2c0b23e7305d5cf6bd94eafd09d619def36b9aeb2a287f8225a4",
+    "holdout_records": 20,
+    "holdout_sha256": "e208c59d60c20b54b5851e5492b4a18cf84b05daab5354b9d024ade324fc76f2"
+  },
+  "quantization": {
+    "load_in_4bit": true,
+    "quant_type": "nf4",
+    "compute_dtype": "bf16",
+    "double_quant": true
+  },
+  "lora": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05
+  },
+  "seed": 42,
+  "max_length": 2048,
+  "min_vram_gb": 24,
+  "learning_rate": 0.0001,
+  "micro_batch_size": 1,
+  "gradient_accumulation_steps": 16,
+  "epochs": 1,
+  "checkpoint_every_steps": 10,
+  "promotion_mode": "manual",
+  "training_status": "candidate-only"
+}
