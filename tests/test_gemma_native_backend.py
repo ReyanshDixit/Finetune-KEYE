@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -81,6 +82,21 @@ class GemmaNativeTests(unittest.TestCase):
             with self.assertRaises(ModelUnavailableError):
                 verify_artifacts("backbone", "ple", "unknown")
             validate.assert_not_called()
+
+    def test_verify_only_entry_point_rejects_wrong_full_backbone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            artifact = Path(folder) / "wrong.gguf"
+            artifact.write_bytes(b"not a model")
+            env = {**os.environ, "KEYE_GEMMA_BACKBONE": str(artifact),
+                   "KEYE_GEMMA_PLE": str(artifact), "PYTHONDONTWRITEBYTECODE": "1"}
+            env.pop("KEYE_GEMMA_SERVER", None)
+            env.pop("KEYE_GEMMA_STATE_DIR", None)
+            result = subprocess.run([sys.executable, "-m", "api.keye_chat", "--profile", "full-q5",
+                                     "--verify-only"], cwd=ROOT, env=env, capture_output=True,
+                                    text=True, timeout=15)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Native artifact size mismatch", result.stderr)
+            self.assertNotIn("KEYE_GEMMA_SERVER", result.stderr)
 
     def test_wrong_profile_stops_before_native_process(self):
         with tempfile.TemporaryDirectory() as folder:
