@@ -27,6 +27,7 @@ else:
 
 PIN = "c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d"
 MANIFEST = Path("manifests/registry.ollama.ai/library/keye-v1-tuned/latest")
+MANIFEST_V2 = Path("manifests-v2/ollama.com/library/keye-v1-tuned/latest")
 OPTIONS = {**cpu.OPTIONS, "num_ctx": 4096}
 CACHE_TYPES = ("f16", "q8_0")
 MAX_SECONDS = 900
@@ -128,11 +129,17 @@ def verify_resident(port, expected):
 
 
 def stage_models(source, target):
-    manifest = source / MANIFEST
-    with manifest.open("rb") as f:
-        raw = f.read(1024 * 1024 + 1)
-    if len(raw) > 1024 * 1024 or hashlib.sha256(raw).hexdigest() != cpu.DIGEST:
-        raise ValueError("installed manifest digest mismatch")
+    layouts = [layout for layout in (MANIFEST, MANIFEST_V2) if (source / layout).is_file()]
+    if not layouts:
+        raise ValueError("installed pinned manifest missing in supported layouts")
+    for layout in layouts:
+        manifest = (source / layout).resolve(strict=True)
+        if not manifest.is_relative_to(source.resolve()):
+            raise ValueError("invalid local manifest path")
+        with manifest.open("rb") as f:
+            raw = f.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024 or hashlib.sha256(raw).hexdigest() != cpu.DIGEST:
+            raise ValueError("installed manifest digest mismatch")
     data = json.loads(raw)
     descriptors = [data["config"], *data["layers"]]
     digests = {row["digest"] for row in descriptors}
@@ -169,8 +176,9 @@ def stage_models(source, target):
             if hashlib.file_digest(f, "sha256").hexdigest() != digest[7:]:
                 raise ValueError("copied blob digest mismatch")
         copied.chmod(0o400)
-    (target / MANIFEST).parent.mkdir(parents=True)
-    (target / MANIFEST).write_bytes(raw)
+    for layout in layouts:
+        (target / layout).parent.mkdir(parents=True)
+        (target / layout).write_bytes(raw)
 
 
 def observed_cache(log, requested):

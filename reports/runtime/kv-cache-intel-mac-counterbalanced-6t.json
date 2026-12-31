@@ -1,0 +1,42 @@
+{
+  "classification": "LOCAL_KV_CACHE_DIAGNOSTIC_NOT_RELEASE_EVIDENCE",
+  "status": "blocked",
+  "model": "keye-v1-tuned:latest",
+  "flash_attention": "requested; effective flag not independently exposed",
+  "model_digest": "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244",
+  "artifact_sha256": "c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d",
+  "options": {
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 4096,
+    "num_predict": 64,
+    "num_gpu": 0,
+    "num_thread": 6
+  },
+  "points": [
+    {
+      "requested_cache": "f16",
+      "rows": []
+    },
+    {
+      "requested_cache": "q8_0",
+      "rows": []
+    },
+    {
+      "requested_cache": "q8_0",
+      "rows": []
+    },
+    {
+      "requested_cache": "f16",
+      "rows": []
+    }
+  ],
+  "budget_seconds": 610,
+  "host_baseline": {
+    "host_free_percent": 62,
+    "host_swap_used_mib": 1826.5
+  },
+  "system_sha256": "80fd54f002209ac3aa729de233f2bc1a86290755474ddef989cea684efdead63",
+  "blocker": "ValueError: host swap growth exceeds diagnostic safety limit",
+  "elapsed_seconds": 11.182555558996683
+}
