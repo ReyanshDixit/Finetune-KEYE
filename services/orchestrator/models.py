@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CATALOG = ROOT / "config" / "models.yaml"
+LEGACY_CATALOG = ROOT / "config" / "models-legacy.yaml"
 PUBLIC_FIELDS = (
     "id",
     "display_name",
@@ -102,8 +103,8 @@ def load_simple_yaml(text):
     return root
 
 
-def load_catalog(path=None):
-    catalog_path = Path(path) if path is not None else DEFAULT_CATALOG
+def load_catalog(path=None, *, legacy=False):
+    catalog_path = Path(path) if path is not None else LEGACY_CATALOG if legacy else DEFAULT_CATALOG
     if not catalog_path.is_file():
         raise ModelCatalogError("model catalog is missing")
     payload = load_simple_yaml(catalog_path.read_text(encoding="utf-8"))

@@ -36,7 +36,7 @@ export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation
           method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit',
           body: JSON.stringify({ frames: prepared.map(frame => frame.encoded), question }), signal: controller.signal,
         });
-        if (!response.ok) throw new Error('Local frame analysis unavailable or rejected. Check the enabled Qwen vision profile.');
+        if (!response.ok) throw new Error('Local frame analysis unavailable or rejected. Check the enabled local vision profile.');
         const payload: unknown = await response.json();
         if (typeof payload !== 'object' || payload === null) throw new Error('Invalid local frame response');
         const data = payload as Record<string, unknown>;

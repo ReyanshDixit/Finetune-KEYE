@@ -1,45 +1,65 @@
-"""Run the existing private Q4_K_M export without changing Ollama's model registry."""
 import argparse
-import hashlib
 import os
 import re
+import secrets
+import signal
 import subprocess
+import sys
 import threading
-from pathlib import Path
+from contextlib import contextmanager
 
 from .server import ROOT, build_runtime, make_server
-from orchestrator.ollama_backend import OllamaBackend
-from orchestrator.long_code import host_supported
+from orchestrator.gemma_backend import (BACKBONE_SHA, BACKEND, CONTEXT, OUTPUT,
+                                         NativeGemmaBackend, pinned_prompt,
+                                         private_state, required_path)
+from orchestrator.models import load_catalog
+from orchestrator.ollama_backend import ModelUnavailableError
+from orchestrator.retrieval import candidate_public_search_configured
 
-TAG = "keye-v1-tuned:latest"
-DIGEST = "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244"
-GGUF = "c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d"
-TEMPLATE = "64f85b198065d0fba2a81f37e10ed68161ce2c19a754c7100e67e0ca2ee9c326"
 
-
+@contextmanager
 def verified_runtime():
-    backend = OllamaBackend(host="http://127.0.0.1:11434", model=TAG,
-                            timeout_seconds=100, expected_digest=DIGEST)
-    backend.probe()
-    info = backend._request_json("POST", "/api/show", {"model": TAG})
-    blob = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama/models") / "blobs" / ("sha256-" + GGUF)
-    if (f"FROM {blob}" not in info["modelfile"].splitlines()
-            or info["details"]["quantization_level"] != "Q4_K_M"
-            or info["model_info"].get("tokenizer.ggml.eos_token_id") != 151645
-            or hashlib.sha256(info["template"].encode()).hexdigest() != TEMPLATE):
-        raise RuntimeError("unexpected Ollama export, tokenizer or template")
-    with blob.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != GGUF:
-            raise RuntimeError("invalid KEYE model blob")
-    backend.long_code_enabled = host_supported(info.get("model_info")) and backend.cpu_profile is None
-    from orchestrator.injection_guard import load_system_prompt
-    system = load_system_prompt(ROOT / "services/orchestrator/prompts/keye_v3.md")
-    return build_runtime(backend="ollama", ollama_backend=backend, system_prompt=system)
+    src = str(ROOT / "src")
+    if src not in sys.path:
+        sys.path.append(src)
+    from optimize_security import SecurityAudit
+
+    for name in ("KEYE_OPTIMIZE_RAG", "KEYE_OPTIMIZE_RAG_AUTO", "KEYE_OPTIMIZE_RAG_DEEP",
+                 "KEYE_OPTIMIZE_REFINEMENT", "KEYE_VISUAL_CHAT", "KEYE_DOCUMENT_CHAT",
+                 "KEYE_NATIVE_OCR", "KEYE_VISION_ENABLED", "KEYE_VISION_FRAMES_ENABLED"):
+        os.environ[name] = "0"
+    for name in ("KEYE_PRIVATE_MOBILE_HOST", "KEYE_PRIVATE_MOBILE_PORT", "KEYE_FAST_SEARCH_SECONDARY"):
+        os.environ.pop(name, None)
+    server = required_path("KEYE_GEMMA_SERVER")
+    backbone = required_path("KEYE_GEMMA_BACKBONE")
+    ple = required_path("KEYE_GEMMA_PLE")
+    state = private_state()
+    prompt = pinned_prompt()
+    provider = NativeGemmaBackend.start(state=state, server=server, backbone=backbone, ple=ple)
+    try:
+        catalog = load_catalog()
+        catalog["by_id"]["model-one"].update(
+            display_name="KeyE 0.1 (Gemma candidate)", base_model="Gemma 4 E2B",
+            adapter="reviewed-2070-candidate", backend=BACKEND,
+            context_window=CONTEXT, max_output_tokens=OUTPUT,
+            supports_tools=False,
+            supports_web_search=candidate_public_search_configured(),
+        )
+        audit = SecurityAudit(state / "security_audit.jsonl", secrets.token_bytes(32))
+        runtime = build_runtime(
+            backend=BACKEND, fake_mode=False, primary_model=provider,
+            model_context_window=CONTEXT, max_output_tokens=OUTPUT,
+            catalog=catalog, system_prompt=prompt, candidate_security_audit=audit,
+        )
+        yield runtime
+    finally:
+        provider.close()
 
 
 def configure_public_search():
     os.environ.setdefault("ASSISTANT_WEB_SEARCH", "1")
     os.environ.setdefault("WEB_SEARCH_PROVIDER", "wikipedia")
+    os.environ.setdefault("KEYE_FAST_SEARCH", "1")
 
 
 def mobile_host(value):
@@ -48,32 +68,38 @@ def mobile_host(value):
     return value
 
 
+def terminate(_signum, _frame):
+    raise KeyboardInterrupt
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Run the unpromoted local Gemma candidate")
     parser.add_argument("--private-mobile-host", type=mobile_host)
     parser.add_argument("--private-mobile-https-port", type=int, choices=(443, 8443), default=443)
     args = parser.parse_args()
-    if args.private_mobile_https_port != 443 and not args.private_mobile_host:
-        parser.error("--private-mobile-https-port requires --private-mobile-host")
+    if args.private_mobile_host or args.private_mobile_https_port != 443:
+        parser.error("Private mobile serving is not verified for this Gemma candidate")
     configure_public_search()
-    runtime = verified_runtime()
+    signal.signal(signal.SIGTERM, terminate)
     web_root = ROOT / "apps/web"
-    if args.private_mobile_host:
-        os.environ["KEYE_PRIVATE_MOBILE_HOST"] = args.private_mobile_host
-        os.environ["KEYE_PRIVATE_MOBILE_PORT"] = str(args.private_mobile_https_port)
-        subprocess.run(["npm", "run", "build", "--", "--mode", "keye-mobile"], cwd=web_root, check=True)
-        command = ["node", "node_modules/vite/bin/vite.js", "preview", "--mode", "keye-mobile", "--port", "4288", "--strictPort"]
-    else:
-        command = ["npm", "run", "dev", "--", "--mode", "keye", "--port", "4288", "--strictPort"]
-    with make_server(port=8191, runtime=runtime) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            port = "" if args.private_mobile_https_port == 443 else f":{args.private_mobile_https_port}"
-            url = f"https://{args.private_mobile_host}{port}/ (requires private Serve)" if args.private_mobile_host else "http://127.0.0.1:4288/"
-            print(f"Verified {TAG} ({GGUF}). Experimental. {url}", flush=True)
-            subprocess.run(command, cwd=web_root, check=True)
-        finally:
-            server.shutdown()
+    if not (web_root / "node_modules/vite/bin/vite.js").is_file():
+        parser.error("Install the frontend dependencies with npm --prefix apps/web ci")
+    try:
+        with verified_runtime() as runtime, make_server(port=8191, runtime=runtime) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                print(f"Gemma candidate backbone {BACKBONE_SHA}. Experimental; not promoted. "
+                      "http://127.0.0.1:4288/", flush=True)
+                subprocess.run(["npm", "run", "dev", "--", "--mode", "keye",
+                                "--port", "4288", "--strictPort"], cwd=web_root, check=True)
+            finally:
+                server.shutdown()
+    except KeyboardInterrupt:
+        pass
+    except ModelUnavailableError as exc:
+        print(f"Gemma startup blocked: {exc.message}", file=sys.stderr, flush=True)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

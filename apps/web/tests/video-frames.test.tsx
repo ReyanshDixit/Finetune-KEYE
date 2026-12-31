@@ -130,3 +130,17 @@ it('video observation requires a separate explicit attach action and does not su
   expect(attach).toHaveBeenCalledExactlyOnceWith('<img src="https://example.invalid/"> first and second');
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('shows a provider-neutral error when the local frame capability rejects a request', async () => {
+  const fetcher = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+  vi.stubGlobal('fetch', fetcher);
+  vi.mocked(sampleVideoFrames).mockResolvedValue(frames);
+  render(<VideoFramesPanel />);
+  fireEvent.click(screen.getByText('Describe video frames')); selectVideo();
+  fireEvent.click(screen.getByRole('button', { name: 'Sample two frames' }));
+  await screen.findByRole('img', { name: 'Sampled frame 2' });
+  fireEvent.click(screen.getByRole('button', { name: 'Analyze sampled frames' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('Local frame analysis unavailable or rejected. Check the enabled local vision profile.');
+  expect(screen.queryByRole('img')).toBeNull();
+});

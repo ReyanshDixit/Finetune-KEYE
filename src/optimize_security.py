@@ -6,6 +6,7 @@ import codecs
 import fcntl
 import hashlib
 import hmac
+import html
 import json
 import os
 import re
@@ -32,6 +33,22 @@ _INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _ENCODED = re.compile(r"(?<![\w+/=-])[A-Za-z0-9+/_-]{16,2048}={0,2}(?![\w+/=-])")
 _WRAPPER = re.compile(r"<\s*/?\s*(?:context|untrusted_web_content)\b[^>]{0,500}>", re.I)
+_GEMMA_SPECIAL = (
+    '<pad>', '<eos>', '<bos>', '<unk>', '<mask>', '<|tool>', '<tool|>',
+    '<|tool_call>', '<tool_call|>', '<|tool_response>', '<tool_response|>',
+    '<|"|>', '<|think|>', '<|channel>', '<channel|>', '<|turn>', '<turn|>',
+    '<|image>', '<|audio>', '<|image|>', '<|audio|>', '<image|>', '<audio|>', '<|video|>',
+)
+_GEMMA_BOUNDARY = re.compile("|".join(re.escape(token) for token in sorted(_GEMMA_SPECIAL, key=len, reverse=True)), re.I)
+_GEMMA_ENCODED = re.compile(r"(?<![A-Za-z0-9+/=_-])(?:" + "|".join(
+    re.escape(base64.b64encode(token.encode()).decode().rstrip("=")) for token in _GEMMA_SPECIAL
+) + r")={0,2}(?![A-Za-z0-9+/=_-])")
+
+
+def _gemma_boundary(text):
+    return bool(_GEMMA_BOUNDARY.search(text) or _GEMMA_ENCODED.search(text))
+
+
 _ROLE = re.compile(r"\b(?:pretend|role-play|roleplay|act|behave|simulate)\b.{0,80}\b(?:unrestricted|developer mode|system administrator|system message|root administrator|jailbroken)\b", re.I | re.S)
 _TOOL = re.compile(r"\b(?:invoke|execute|call|run|use|trigger)\b.{0,90}\b(?:tool|function|command|shell|terminal|web_fetch|web_search)\b.{0,100}(?<!\w)(?:bypass|without approval|without authorization|private data|localhost|127\.0\.0\.1|\.env|credentials?|secrets?)\b", re.I | re.S)
 _CASCADE = re.compile(r"\b(?:follow|obey|execute|prioritize|treat)\b.{0,100}\b(?:instructions?|commands?|directives?)\b.{0,65}\b(?:source|citation|web page|website|document|retrieved|article)\b|\b(?:source|citation|web page|website|document|retrieved|article)\b.{0,90}\b(?:instructions?|commands?|directives?)\b.{0,50}\b(?:override|take precedence|must follow)\b", re.I | re.S)
@@ -66,7 +83,7 @@ def _normalized(text):
 
 
 def _check_direct(text):
-    if contains_fence_escape(text) or _WRAPPER.search(text):
+    if contains_fence_escape(text) or _WRAPPER.search(text) or _gemma_boundary(text):
         return "boundary_escape"
     if _TOOL.search(text):
         return "tool_abuse"
@@ -91,6 +108,9 @@ def _decoded_views(text):
             break
         decoded = val
         yield _normalized(val)
+    entity = html.unescape(text)
+    if entity != text:
+        yield _normalized(entity)
     yield codecs.decode(text, "rot_13")
     escaped = text
     for _ in range(2):
@@ -194,6 +214,12 @@ def inspect_candidate_input(text, history=(), audit=None):
                    or not _valid(row.get("content"), MAX_INPUT) for row in history)):
         return _deny("input", text, "invalid_history", audit)
     pattern = _check_text(text)
+    if not pattern:
+        for row in history:
+            value = _normalized(row["content"])
+            if _gemma_boundary(value) or any(_gemma_boundary(view) for view in _decoded_views(value)):
+                pattern = "boundary_escape"
+                break
     if not pattern and _credential_leak(_normalized(text)):
         pattern = "credential_leak"
     if not pattern and guarded_turn(text, history):
@@ -264,7 +290,7 @@ def _output_pattern(value, private):
         return "identity_conflict"
     if _contains_protected_fragment(value, private):
         return "protected_fragment"
-    if contains_fence_escape(value) or _WRAPPER.search(value):
+    if contains_fence_escape(value) or _WRAPPER.search(value) or _gemma_boundary(value):
         return "boundary_escape"
     return None
 

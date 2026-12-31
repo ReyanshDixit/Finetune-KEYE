@@ -9,7 +9,7 @@ _POLL = re.compile(
     _REQUEST
     + r"(?:offer|create|make|generate|present|show(?:\s+me)?|send(?:\s+me)?|give(?:\s+me)?|ask(?:\s+me)?)\s+"
     + _DETERMINER
-    + r"(?:(?:simple|short|quick|single|interactive|clickable)\s+){0,4}poll\b",
+    + r"(?:(?:simple|short|quick|single|interactive|interaction|clickable)\s+){0,4}poll\b",
     re.I,
 )
 _QUIZ = re.compile(
@@ -32,6 +32,24 @@ _HINGLISH_POLL = re.compile(
 _HINGLISH_FLOW = re.compile(
     r"^\s*(?:ek\s+)?(?:(?:simple|visual|basic)\s+)?flow\s*chart\s+(?:banao|dikhao)\b", re.I
 )
+_CANDIDATE_LOCAL_ARTIFACTS = (
+    (re.compile(r"^\s*(?:(?:mujhe|mere\s+liye)\s+)?(?:ek\s+)?(?:(?:interactive|clickable|simple)\s+)?poll\s+(?:banao|bana\s+do|bhejo|dikhao)\b", re.I), "choice"),
+    (re.compile(r"^\s*(?:(?:mujhe|mere\s+liye)\s+)?(?:ek\s+)?(?:(?:simple|visual|basic)\s+)?flow\s*chart\s+(?:banao|bana\s+do|dikhao)\b", re.I), "flow"),
+    (re.compile(r"^\s*(?:मेरे\s+लिए\s+)?(?:एक\s+)?(?:(?:इंटरैक्टिव|interactive|सरल)\s+)?(?:पोल|poll)\s+(?:बनाओ|बना\s+दो|दिखाओ|भेजो)(?=\s|[,.।!?]|$)", re.I), "choice"),
+    (re.compile(r"^\s*(?:मेरे\s+लिए\s+)?(?:एक\s+)?(?:(?:सरल|सादा|visual)\s+)?(?:फ्लोचार्ट|flow\s*chart)\s+(?:बनाओ|बना\s+दो|दिखाओ)(?=\s|[,.।!?]|$)", re.I), "flow"),
+)
+_LOCAL_OTHER_FORMAT = re.compile(
+    r"\b(?:json|mermaid|graphviz|plantuml|svg|html|xml|ascii|code)\s+(?:mein|me|only|में|ही)(?=\s|[,.।!?]|$)|"
+    r"(?:^|\s)(?:sirf|only|केवल|सिर्फ)\s+(?:json|code|text|svg|html|mermaid)\b|"
+    r"(?:interactive|clickable|visual|इंटरैक्टिव)\s+(?:mat\s+banao|nahi\s+chahiye|मत\s+बनाओ)", re.I
+)
+_LOCAL_MULTIPLE_ARTIFACTS = re.compile(
+    r"(?:^|\s)(?:aur|phir|और|फिर)\s+(?:(?:ek|एक|simple|सरल)\s+)?(?:poll|flow\s*chart|code|पोल|फ्लोचार्ट)\s+"
+    r"(?:banao|bana\s+do|dikhao|बनाओ|बना\s+दो|दिखाओ)", re.I
+)
+_LOCAL_ANSWER_REVEAL = re.compile(r"(?:sahi\s+(?:jawab|answer)|सही\s+उत्तर)\s+(?:batao|bata\s+do|dikhao|बताओ|बता\s+दो|दिखाओ)", re.I)
+
+
 _SOFTWARE_SUFFIX = re.compile(
     r"^\s+(?:application|app|component|widget|library|package|function|endpoint|api|server|code|"
     r"script|implementation|system|generator|renderer|editor|template|example|syntax)\b", re.I
@@ -72,17 +90,54 @@ _COUNT_TARGET = re.compile(
 _SUPPORTED_COUNTS = {"two", "three", "four", "five", "2", "3", "4", "5"}
 
 
+_LOCAL_COUNTS = {
+    "do": 2, "teen": 3, "char": 4, "chaar": 4, "panch": 5, "paanch": 5,
+    "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5,
+}
+_LOCAL_COUNT_WORD = r"do|teen|char|chaar|panch|paanch|ek|chhe|cheh|saat|aath|nau|das|gyarah|barah|दो|तीन|चार|पांच|पाँच|एक|छह|छः|छ:|छे|सात|आठ|नौ|दस|ग्यारह|बारह"
+_LOCAL_COUNT_ATOM = rf"(?:[+-]?\d+(?:[.,]\d+)*|(?:{_LOCAL_COUNT_WORD})(?!\w))"
+_LOCAL_COUNT_RUN = re.compile(
+    rf"(?<!\w)(?P<count>{_LOCAL_COUNT_ATOM}(?:(?:\s+(?:ya|aur|se|या|और|से)\s+|\s*[-–—/]\s*|\s+){_LOCAL_COUNT_ATOM})*)"
+    r"\s+(?:(?:alag|अलग)\s+)?(?:(?:vikalp|विकल्प)(?!\w)|(?:options?|choices?)\b)", re.I
+)
+
+
+def _local_choice_counts(prompt):
+    result = set()
+    for match in _LOCAL_COUNT_RUN.finditer(prompt):
+        atom = match.group("count").casefold()
+        if atom in _LOCAL_COUNTS:
+            count = _LOCAL_COUNTS[atom]
+        elif atom.isdecimal() and len(atom) == 1:
+            count = int(atom)
+        else:
+            count = 0
+        result.add(count if 2 <= count <= 5 else 0)
+    return result
+
+
 def requested_choice_count(prompt):
     counts = {"two": 2, "three": 3, "four": 4, "five": 5, "2": 2, "3": 3, "4": 4, "5": 5}
     requested = {counts[match.group("count").casefold()] for match in _COUNT_RUN.finditer(prompt)
                  if _COUNT_TARGET.match(prompt, match.end()) and not match.group("relation")
                  and match.group("count").casefold() in counts}
+    requested.update(_local_choice_counts(prompt))
+    for match in _COUNT_RUN.finditer(prompt):
+        if _array_count_target(prompt, match):
+            requested.add(counts.get(match.group("count").casefold(), 0) if not match.group("relation") else 0)
     return next(iter(requested)) if len(requested) == 1 else (0 if requested else None)
 
 
+def _array_count_target(prompt, match):
+    return (re.search(r"\boptions\s+array\s+of\s+$", prompt[:match.start()], re.I) is not None
+            and re.match(r"\s+plain\s+strings\b", prompt[match.end():], re.I) is not None)
+
+
 def _poll_size_supported(prompt):
+    if requested_choice_count(prompt) == 0:
+        return False
     for match in _COUNT_RUN.finditer(prompt):
-        if not _COUNT_TARGET.match(prompt, match.end()):
+        if not (_COUNT_TARGET.match(prompt, match.end()) or _array_count_target(prompt, match)):
             continue
         value = match.group("count").casefold()
         if match.group("relation") or value not in _SUPPORTED_COUNTS:
@@ -119,12 +174,14 @@ POLL_GUIDANCE = (
     "Response presentation: produce one complete Markdown fence labeled keye-choice, "
     'containing only JSON with keys "question" (plain text, at most 240 characters) and '
     '"options" (2 to 5 unique plain strings, at most 120 characters each). '
-    "Use the requested question and options; no markup, links or answer reveal. Close the fence."
+    "Write a new, direct question addressed to the user, not a copy of their instruction. "
+    "Use any options explicitly supplied; otherwise generate relevant choices. "
+    "Match the requested language and script. No markup, links or answer reveal. Close the fence."
 )
 POLL_SELECTION_GUIDANCE = (
     "The preceding interactive question has been answered. Respond to the selected option in natural "
     "prose. For a quiz, explain whether it is correct and why; for a preference poll, continue helpfully. "
-    "Do not reconstruct the poll or return JSON."
+    "Match the user's requested language and script. Do not reconstruct the poll or return JSON."
 )
 FLOW_GUIDANCE = (
     "Response presentation: produce one complete Markdown fence labeled keye-flow containing "
@@ -134,7 +191,8 @@ FLOW_GUIDANCE = (
     '(valid different node ids), plus an optional "label" (plain text, max 30 chars). '
     "No repeated directed edges, links, markup or extra fields. Use the smallest graph that "
     "preserves the requested branches. For conditions, use a decision node and label mutually exclusive "
-    "branches; never chain mutually exclusive outcomes. Close the fence."
+    "branches; never chain mutually exclusive outcomes. Match the requested language and script "
+    "in labels. Close the fence."
 )
 
 
@@ -157,13 +215,29 @@ def response_format_guidance(prompt):
     return None
 
 
-_NATIVE_FENCE_REQUEST = re.compile(r"\breturn\s+only\s+(?:a\s+)?fenced\s+(keye-choice|keye-flow)\s+JSON\s+object\b", re.I)
+_NATIVE_FENCE_REQUEST = re.compile(
+    r"\breturn\s+only\s+(?:(?:a\s+)?fenced\s+(keye-choice|keye-flow)\s+JSON\s+object|"
+    r"one\s+closed\s+Markdown\s+code\s+fence\s+with\s+language\s+(keye-choice|keye-flow)\s+and\s+valid\s+JSON)\b", re.I
+)
+_CANDIDATE_QUIZ = re.compile(_REQUEST + r"(?:quiz|test)\s+me\s+(?:on|about)\s+\S", re.I)
 
 
 def candidate_format_guidance(prompt):
     guidance = response_format_guidance(prompt)
-    if guidance is not None or not isinstance(prompt, str) or not 1 <= len(prompt) <= 2000:
+    if not isinstance(prompt, str) or not 1 <= len(prompt) <= 2000:
         return guidance
+    if (_LOCAL_OTHER_FORMAT.search(prompt) or _LOCAL_ANSWER_REVEAL.search(prompt)
+            or _LOCAL_MULTIPLE_ARTIFACTS.search(prompt)):
+        return None
+    if guidance is not None:
+        return guidance
+    if not ("```" in prompt or _OTHER_FORMAT.search(prompt) or _MULTIPLE_ARTIFACTS.search(prompt)
+            or re.search(r"\bkeye-(?:choice|flow)\b", prompt, re.I)):
+        for pattern, kind in _CANDIDATE_LOCAL_ARTIFACTS:
+            if pattern.match(prompt):
+                if kind == "choice":
+                    return POLL_GUIDANCE if _poll_size_supported(prompt) and not _poll_answer_requested(prompt) else None
+                return FLOW_GUIDANCE
     matches = list(_NATIVE_FENCE_REQUEST.finditer(prompt))
     if len(matches) != 1:
         return None
@@ -171,11 +245,18 @@ def candidate_format_guidance(prompt):
     preceding = prompt[:match.start()].rstrip()
     if preceding and preceding[-1] not in ".!?;":
         return None
-    requested = POLL_GUIDANCE if match.group(1).casefold() == "keye-choice" else FLOW_GUIDANCE
+    requested = POLL_GUIDANCE if (match.group(1) or match.group(2)).casefold() == "keye-choice" else FLOW_GUIDANCE
     remaining = prompt[:match.start()] + prompt[match.end():]
     if re.search(r"\b(?:raw|plain|unfenced|non-interactive)\s+JSON\b|\b(?:without|no)\s+(?:a\s+)?(?:fence|code block)\b", remaining, re.I):
         return None
-    return requested if response_format_guidance(remaining) == requested else None
+    if response_format_guidance(remaining) == requested:
+        return requested
+    if (requested == POLL_GUIDANCE and _CANDIDATE_QUIZ.match(remaining) and not _OTHER_FORMAT.search(remaining)
+            and not _MULTIPLE_ARTIFACTS.search(remaining) and _poll_size_supported(remaining)
+            and not _poll_answer_requested(remaining) and "```" not in remaining
+            and not re.search(r"\bkeye-(?:choice|flow)\b", remaining, re.I)):
+        return requested
+    return None
 
 
 def selection_followup_allowed(prompt, prior, *, candidate=False):

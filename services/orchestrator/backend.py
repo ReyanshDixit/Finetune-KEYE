@@ -5,7 +5,7 @@ import os
 
 from .models import load_catalog
 
-ALLOWED_BACKENDS = frozenset({"ollama", "fake"})
+ALLOWED_BACKENDS = frozenset({"ollama", "fake", "gemma-native"})
 DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_TIMEOUT = 60.0
 
@@ -21,19 +21,19 @@ class BackendConfigError(ValueError):
 
 
 def resolve_backend(*, cli=False, default=None):
-    """Return ``ollama`` or ``fake``.
+    """Return an explicitly configured generation backend.
 
-    The streaming CLI defaults to ``ollama`` when ``MODEL_ONE_BACKEND`` is unset.
+    The streaming CLI defaults to ``gemma-native`` when ``MODEL_ONE_BACKEND`` is unset.
     Library callers and automated tests default to ``fake`` so they stay offline.
     """
     raw = os.environ.get("MODEL_ONE_BACKEND")
     if raw is None or not str(raw).strip():
         if default in ALLOWED_BACKENDS:
             return default
-        return "ollama" if cli else "fake"
+        return "gemma-native" if cli else "fake"
     value = str(raw).strip().casefold()
     if value not in ALLOWED_BACKENDS:
-        raise BackendConfigError("MODEL_ONE_BACKEND must be 'ollama' or 'fake'")
+        raise BackendConfigError("MODEL_ONE_BACKEND must be ollama, fake or gemma-native")
     return value
 
 
@@ -46,7 +46,7 @@ def ollama_model(catalog=None):
     raw = os.environ.get("OLLAMA_MODEL", "").strip()
     if raw:
         return raw
-    catalog = catalog or load_catalog()
+    catalog = catalog or load_catalog(legacy=True)
     record = catalog["by_id"]["model-one"]
     tagged = record.get("ollama_model")
     if isinstance(tagged, str) and tagged.strip():

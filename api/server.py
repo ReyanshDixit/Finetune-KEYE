@@ -231,13 +231,19 @@ def load_default_registry(trusted_root=None):
 
 
 def build_runtime(adapters=None, *, cli=False, **kwargs):
-    registry = adapters if adapters is not None else load_default_registry()
     kwargs.setdefault("model_one_mode", True)
     kwargs.setdefault("builder", ContextBuilder(retrieval_token_cap=256, top_k=4))
     backend = kwargs.pop("backend", None) or resolve_backend(cli=cli)
     fake_mode = kwargs.pop("fake_mode", backend == "fake")
-    if backend == "ollama":
-        kwargs.setdefault("timeout_seconds", 60.0)
+    if backend == "gemma-native":
+        if adapters is not None:
+            raise ValueError("Native Gemma has no detachable runtime adapter")
+        registry = None
+        kwargs["default_adapter_id"] = "reviewed-2070-candidate"
+    else:
+        registry = adapters if adapters is not None else load_default_registry()
+    if backend in {"ollama", "gemma-native"}:
+        kwargs.setdefault("timeout_seconds", 100.0 if backend == "gemma-native" else 60.0)
         kwargs.setdefault("retries", 0)
     runtime = Runtime(
         adapters=registry,
@@ -245,7 +251,8 @@ def build_runtime(adapters=None, *, cli=False, **kwargs):
         backend=backend,
         **kwargs,
     )
-    runtime.default_adapter_id = registry.default_adapter_id or "runtime-default"
+    if registry is not None:
+        runtime.default_adapter_id = registry.default_adapter_id or "runtime-default"
     return runtime
 
 
@@ -326,8 +333,13 @@ class RequestBucket:
 class RuntimeAPI:
     def __init__(self, runtime=None, vision=None, ocr=None, refinement=None):
         self.runtime = runtime or build_runtime()
-        self.vision = vision if vision is not None else LocalVision.from_environment()
-        self.ocr = ocr if ocr is not None else LocalOCR.from_environment()
+        if getattr(self.runtime, "backend", None) == "gemma-native":
+            if vision is not None or ocr is not None:
+                raise ValueError("Native Gemma does not support visual attachments")
+            self.vision = self.ocr = None
+        else:
+            self.vision = vision if vision is not None else LocalVision.from_environment()
+            self.ocr = ocr if ocr is not None else LocalOCR.from_environment()
         self.refinement = refinement
         self.refinement_failures = 0
         self.inference_admission = threading.Lock()
@@ -352,8 +364,17 @@ class RuntimeAPI:
         )
         health = {"status": "ok", "mode": mode}
         provider = getattr(self.runtime, "primary_model", None)
-        if mode == "ollama" and getattr(provider, "expected_digest", None):
+        if mode in {"ollama", "gemma-native"} and getattr(provider, "expected_digest", None):
             health["model_digest"] = provider.expected_digest
+        if mode == "gemma-native":
+            try:
+                provider.probe()
+            except (ModelUnavailableError, OSError):
+                health["status"] = "unavailable"
+            health["model"] = "Gemma 4 E2B (unpromoted)"
+            health["release_ready"] = False
+            from orchestrator.retrieval import candidate_public_search_configured
+            health["web_search_configured"] = candidate_public_search_configured()
         if self.vision is not None:
             health["vision_enabled"] = True
         if self.ocr is not None:
@@ -593,7 +614,7 @@ def make_handler(api):
                 return
             if path == "/v1/models":
                 include_developer = expose_developer_metadata(query)
-                payload = list_public_models(include_developer=include_developer)
+                payload = list_public_models(catalog=getattr(api.runtime, "catalog", None), include_developer=include_developer)
                 encoded = json.dumps(payload)
                 if not include_developer and ("Qwen" in encoded or "Qwen3-4B-Instruct-2507" in encoded):
                     self._send_json(500, {"error": "model_metadata_blocked"})
@@ -765,7 +786,10 @@ def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=Non
             raise ValueError("Refinement requires an explicit absolute private state directory")
         from src.optimize_refinement import RefinementCoordinator
         refinement = RefinementCoordinator(directory, enabled=True)
-    api = RuntimeAPI(runtime=runtime or build_runtime(cli=cli), vision=vision, ocr=ocr,
+    configured = runtime or build_runtime(cli=cli)
+    if getattr(configured, "backend", None) == "gemma-native" and host != "127.0.0.1":
+        raise ValueError("Native Gemma API must bind numeric loopback")
+    api = RuntimeAPI(runtime=configured, vision=vision, ocr=ocr,
                      refinement=refinement)
     server = BoundedServer((host, port), make_handler(api))
     server.api = api
@@ -774,7 +798,8 @@ def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=Non
 
 def main():
     try:
-        resolve_backend(cli=True)
+        if resolve_backend(cli=True) == "gemma-native":
+            raise BackendConfigError("Use python3 -m api.keye_chat for the managed Gemma candidate")
     except BackendConfigError as exc:
         print(exc.message, flush=True)
         raise SystemExit(2) from exc
