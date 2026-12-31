@@ -32,6 +32,15 @@ class MonitoringTests(unittest.TestCase):
             self.assertFalse(daemon.issue({"checks":{"ci":"unknown"},"head_sha":"a"*40},self.root))
             cmd.assert_not_called()
 
+    def test_required_ci_excludes_only_optional_skipped_release_job(self):
+        pr={"number":204,"headRefName":"optimize-v2","baseRefName":"main","state":"OPEN","headRefOid":"a"*40,
+            "statusCheckRollup":[{"name":n,"conclusion":"SUCCESS"} for n in ("validate","validate","smoke","GitGuardian Security Checks")]+[{"name":"rc-full-eval","conclusion":"SKIPPED"}]}
+        with patch.object(daemon,"_cmd",return_value=json.dumps(pr)):
+            self.assertEqual(daemon.github(204),("pass","a"*40,204))
+        pr["statusCheckRollup"].pop(1)
+        with patch.object(daemon,"_cmd",return_value=json.dumps(pr)):
+            self.assertEqual(daemon.github(204),("unknown","a"*40,204))
+
     def test_terminal_pr_and_forged_audit(self):
         with patch.object(daemon,"_cmd",return_value=json.dumps({"number":204,"headRefName":"optimize-v2","baseRefName":"main","state":"MERGED","headRefOid":"a"*40})):
             self.assertEqual(daemon.github(204),("terminal","a"*40,204))

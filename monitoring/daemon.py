@@ -70,9 +70,12 @@ def github(pr_number=None):
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             return "unknown", None, None
         checks = pr["statusCheckRollup"]
-        if any(c.get("conclusion") in {"FAILURE","TIMED_OUT","CANCELLED","ACTION_REQUIRED"} for c in checks):
+        required=[c for c in checks if not (c.get("name")=="rc-full-eval" and c.get("conclusion")=="SKIPPED")]
+        if any(c.get("conclusion") in {"FAILURE","TIMED_OUT","CANCELLED","ACTION_REQUIRED"} for c in required):
             return "fail", sha, pr["number"]
-        if checks and all(c.get("conclusion") == "SUCCESS" for c in checks):
+        names=[c.get("name") for c in required]
+        if (names.count("validate")>=2 and "smoke" in names and "GitGuardian Security Checks" in names
+                and all(c.get("conclusion") == "SUCCESS" for c in required)):
             return "pass", sha, pr["number"]
         return "unknown", sha, pr["number"]
     except (ValueError, KeyError, TypeError):
