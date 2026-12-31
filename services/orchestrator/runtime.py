@@ -158,7 +158,7 @@ class Runtime:
         self.model_context_window = model_context_window
         self.max_output_tokens = max_output_tokens
         self.safety_margin = safety_margin
-        self.default_adapter_id = "reviewed-2070-candidate" if self.backend == "gemma-native" else default_adapter_id
+        self.default_adapter_id = self.primary_model.adapter_id if self.backend == "gemma-native" else default_adapter_id
         self.system_prompt = system_prompt
         self.model_one_mode = bool(model_one_mode)
         self.catalog = catalog
@@ -167,6 +167,8 @@ class Runtime:
             if system_prompt == "You are a concise assistant.":
                 self.system_prompt = load_system_prompt()
             record = self.catalog["by_id"]["model-one"]
+            if self.backend == "gemma-native":
+                record["adapter"] = self.default_adapter_id
             if model_context_window == 512:
                 self.model_context_window = int(record.get("context_window") or 8192)
             if max_output_tokens == 32:
@@ -864,7 +866,7 @@ class Runtime:
                 return request, RuntimeResult(security.text, usage, "guard", False, None)
         limit = request.get("max_output_tokens", self.max_output_tokens)
         if self.backend == "gemma-native":
-            if request.get("adapter") not in (None, "reviewed-2070-candidate"):
+            if request.get("adapter") not in (None, self.default_adapter_id):
                 raise ValueError("Native Gemma has no switchable adapter")
             window = request.get("model_context_window", self.model_context_window)
             margin = request.get("safety_margin", self.safety_margin)

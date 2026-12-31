@@ -9,16 +9,16 @@ import threading
 from contextlib import contextmanager
 
 from .server import ROOT, build_runtime, make_server
-from orchestrator.gemma_backend import (BACKBONE_SHA, BACKEND, CONTEXT, OUTPUT,
+from orchestrator.gemma_backend import (BACKEND, CONTEXT, OUTPUT, PROFILES,
                                          NativeGemmaBackend, pinned_prompt,
-                                         private_state, required_path)
+                                         private_state, required_path, verify_artifacts)
 from orchestrator.models import load_catalog
 from orchestrator.ollama_backend import ModelUnavailableError
 from orchestrator.retrieval import candidate_public_search_configured
 
 
 @contextmanager
-def verified_runtime():
+def verified_runtime(profile="pilot-q4"):
     src = str(ROOT / "src")
     if src not in sys.path:
         sys.path.append(src)
@@ -35,12 +35,12 @@ def verified_runtime():
     ple = required_path("KEYE_GEMMA_PLE")
     state = private_state()
     prompt = pinned_prompt()
-    provider = NativeGemmaBackend.start(state=state, server=server, backbone=backbone, ple=ple)
+    provider = NativeGemmaBackend.start(state=state, server=server, backbone=backbone, ple=ple, profile=profile)
     try:
         catalog = load_catalog()
         catalog["by_id"]["model-one"].update(
             display_name="KeyE 0.1 (Gemma candidate)", base_model="Gemma 4 E2B",
-            adapter="reviewed-2070-candidate", backend=BACKEND,
+            adapter=provider.adapter_id, backend=BACKEND,
             context_window=CONTEXT, max_output_tokens=OUTPUT,
             supports_tools=False,
             supports_web_search=candidate_public_search_configured(),
@@ -74,22 +74,32 @@ def terminate(_signum, _frame):
 
 def main():
     parser = argparse.ArgumentParser(description="Run the unpromoted local Gemma candidate")
+    parser.add_argument("--profile", choices=tuple(PROFILES), default="pilot-q4")
+    parser.add_argument("--verify-only", action="store_true", help="Check exact model files and exit without starting a server")
     parser.add_argument("--private-mobile-host", type=mobile_host)
     parser.add_argument("--private-mobile-https-port", type=int, choices=(443, 8443), default=443)
     args = parser.parse_args()
     if args.private_mobile_host or args.private_mobile_https_port != 443:
         parser.error("Private mobile serving is not verified for this Gemma candidate")
+    if args.verify_only:
+        try:
+            selected = verify_artifacts(required_path("KEYE_GEMMA_BACKBONE"),
+                                        required_path("KEYE_GEMMA_PLE"), args.profile)
+        except (OSError, ModelUnavailableError) as exc:
+            parser.error(f"Artifact verification failed: {exc}")
+        print(f"Verified {args.profile} backbone {selected.digest} and pinned PLE. Not runtime evaluation.")
+        return
     configure_public_search()
     signal.signal(signal.SIGTERM, terminate)
     web_root = ROOT / "apps/web"
     if not (web_root / "node_modules/vite/bin/vite.js").is_file():
         parser.error("Install the frontend dependencies with npm --prefix apps/web ci")
     try:
-        with verified_runtime() as runtime, make_server(port=8191, runtime=runtime) as server:
+        with verified_runtime(args.profile) as runtime, make_server(port=8191, runtime=runtime) as server:
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
-                print(f"Gemma candidate backbone {BACKBONE_SHA}. Experimental; not promoted. "
+                print(f"Gemma candidate backbone {runtime.primary_model.expected_digest}. Experimental; not promoted. "
                       "http://127.0.0.1:4288/", flush=True)
                 subprocess.run(["npm", "run", "dev", "--", "--mode", "keye",
                                 "--port", "4288", "--strictPort"], cwd=web_root, check=True)

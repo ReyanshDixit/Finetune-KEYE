@@ -13,6 +13,8 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import dataclass
+from types import MappingProxyType
 from pathlib import Path
 
 from context.builder import ContextBudgetExceeded
@@ -33,6 +35,35 @@ OUTPUT = 512
 MAX_WIRE = 1048576
 MAX_LINE = 65536
 MAX_BODY = 32768
+
+
+@dataclass(frozen=True)
+class CandidateProfile:
+    adapter_id: str
+    size: int
+    digest: str
+
+
+PROFILES = MappingProxyType({
+    "pilot-q4": CandidateProfile("reviewed-2070-candidate", BACKBONE_SIZE, BACKBONE_SHA),
+    "full-q4": CandidateProfile("reviewed-25000-candidate-q4", 1499911200,
+                                "1a5ebdb1acced20c49717fe9111462562b95363ac9855029e94a24aea5a6d4f6"),
+    "full-q5": CandidateProfile("reviewed-25000-candidate-q5", 1700549664,
+                                "6c3b7c99c838dbc0549faa591719f6e0f8a3fd5b55bf90d0891e9eeab2a7b8bc"),
+})
+
+
+def candidate_profile(name):
+    if not isinstance(name, str) or name not in PROFILES:
+        raise fail("Unknown native Gemma candidate profile")
+    return PROFILES[name]
+
+
+def verify_artifacts(backbone, ple, profile="pilot-q4"):
+    selected = candidate_profile(profile)
+    validate_file(backbone, selected.size, selected.digest)
+    validate_file(ple, PLE_SIZE, PLE_SHA)
+    return selected
 
 
 def fail(message):
@@ -197,10 +228,10 @@ class NativeGemmaBackend:
     context_window = CONTEXT
     max_output_tokens = OUTPUT
     cpu_profile = None
-    expected_digest = BACKBONE_SHA
     long_code_enabled = False
 
-    def __init__(self, process, port, key):
+    def __init__(self, process, port, key, profile="pilot-q4"):
+        self._candidate = candidate_profile(profile)
         self.process = process
         self.port = port
         self.host = f"http://127.0.0.1:{port}"
@@ -211,12 +242,19 @@ class NativeGemmaBackend:
         self.watcher = None
         self.call_count = self.network_calls = 0
 
+    @property
+    def expected_digest(self):
+        return self._candidate.digest
+
+    @property
+    def adapter_id(self):
+        return self._candidate.adapter_id
+
     @classmethod
-    def start(cls, *, state, server, backbone, ple):
+    def start(cls, *, state, server, backbone, ple, profile="pilot-q4"):
         pinned_prompt()
         check_memory(memory_snapshot(), startup=True)
-        for path, size, digest in ((backbone, BACKBONE_SIZE, BACKBONE_SHA), (ple, PLE_SIZE, PLE_SHA)):
-            validate_file(path, size, digest)
+        verify_artifacts(backbone, ple, profile)
         validate_file(server)
         version = subprocess.run([str(server), "--version"], capture_output=True, text=True,
                                  timeout=5, env=native_env(), check=True)
@@ -246,7 +284,7 @@ class NativeGemmaBackend:
             check_memory(memory_snapshot(), startup=True)
             process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, env=native_env())
-            instance = cls(process, port, key)
+            instance = cls(process, port, key, profile)
             end = time.monotonic() + 120
             while time.monotonic() < end:
                 check_memory(memory_snapshot())
