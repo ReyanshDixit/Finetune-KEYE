@@ -1,0 +1,14 @@
+{
+  "label": "machine_pre_review",
+  "training_eligible": false,
+  "files": {
+    "candidates": {
+      "rows": 24,
+      "sha256": "24c85fec92a5a6dbb865827ddcfd0bdec972138e18de71866eddbbcef1879ed5"
+    },
+    "holdout": {
+      "rows": 9,
+      "sha256": "372b3ae7e2d3248f5fdc47c29e3655fa497dd949bd0b510c3e241483fe3bcf21"
+    }
+  }
+}
