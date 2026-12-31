@@ -14,8 +14,8 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
-from .interactive_formats import response_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE
-from .interactive_json import interactive_json_kind, normalize_interactive_json
+from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
+from .interactive_json import interactive_json_kind, normalize_interactive_json, choice_selection_context
 from .creator_response import creator_question, verified_creator_text
 from .compact_retrieval import select_sources
 from .backend import resolve_backend
@@ -299,11 +299,20 @@ class Runtime:
         self.last_search_status = search_status
         user_prompt = prompt
         format_hint = None
+        choice_selection = None
         if self.model_one_mode:
             messages, history_flagged = sanitize_history_messages(messages)
             if self.tuned and safe_code_key_reference(prompt):
                 messages = [{"role": item["role"], "content": redact(item["content"], emails=False, phones=False)}
                             for item in messages]
+            audited_candidate = self.candidate_security_audit is not None
+            if ((self.tuned or audited_candidate) and not (visual or document or history_flagged or snippets or sources)
+                    and not (inspect_user_text(prompt) or contains_fence_escape(prompt) or plan.get("search"))
+                    and request.get("task", "answer") == "answer"):
+                choice_selection = choice_selection_context(prompt, messages, candidate=audited_candidate)
+                if choice_selection:
+                    messages[-1] = {"role": "assistant", "content": choice_selection["question"] + "\n"
+                                    + "\n".join(f"{chr(65+i)}) {option}" for i, option in enumerate(choice_selection["options"]))}
             wrapped_history = []
             for item in messages:
                 if item.get("role") == "user":
@@ -317,9 +326,15 @@ class Runtime:
             snippets = [prepare_snippet(snippet) for snippet in snippets]
             current_flagged = bool(inspect_user_text(prompt) or contains_fence_escape(prompt))
             self.last_injection_detected = bool(history_flagged or current_flagged)
-            format_hint = (response_format_guidance(prompt)
-                           if self.tuned and not (visual or document or current_flagged)
+            select_guidance = candidate_format_guidance if audited_candidate else response_format_guidance
+            format_hint = (select_guidance(prompt)
+                           if (self.tuned or (audited_candidate and not (history_flagged or snippets or sources or plan.get("search"))))
+                           and not (visual or document or current_flagged)
                            and request.get("task", "answer") == "answer" else None)
+            if choice_selection and format_hint is None:
+                format_hint = POLL_SELECTION_GUIDANCE
+            else:
+                choice_selection = None
             safe_key_hint = (self.tuned and not current_flagged and not (visual or document)
                              and request.get("task", "answer") == "answer" and safe_code_key_reference(prompt))
             ownership_hint = (PUBLIC_OWNERSHIP_GUIDANCE if self.tuned and not current_flagged
@@ -337,7 +352,10 @@ class Runtime:
             "prompt": user_prompt,
             "raw_prompt": prompt,
             "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
-                                   "flow" if format_hint == FLOW_GUIDANCE else None),
+                                   "flow" if format_hint == FLOW_GUIDANCE else
+                                   "choice_selection" if choice_selection else None),
+            **({"choice_selection": choice_selection} if choice_selection else {}),
+            **({"choice_count": requested_choice_count(prompt)} if format_hint == POLL_GUIDANCE else {}),
             "system_prompt": system_prompt,
             "messages": messages,
             "summary": request.get("summary") or "",
@@ -953,7 +971,7 @@ class Runtime:
             if json_object_requested(req):
                 text = unwrap_json_object(text)
             elif generated.get("finish_reason") == "stop":
-                text = normalize_interactive_json(text, interactive_json_kind(req))
+                text = normalize_interactive_json(text, interactive_json_kind(req), req.get("choice_selection"), req.get("choice_count"))
             usage["completion_tokens"] = count_tokens(text)
         if self.candidate_security_audit is not None:
             from optimize_security import inspect_candidate_output
@@ -1326,7 +1344,7 @@ class Runtime:
                     text = unwrap_json_object(text)
                     pieces = [text]
                 elif interactive_kind and model_terminal and finish_reason == "stop":
-                    text = normalize_interactive_json(text, interactive_kind)
+                    text = normalize_interactive_json(text, interactive_kind, req.get("choice_selection"), req.get("choice_count"))
                     pieces = [text]
                 for piece in pieces:
                     yield delta_event(message_id, piece)
@@ -1360,7 +1378,7 @@ class Runtime:
                 if json_object_requested(req):
                     finalized = unwrap_json_object(finalized)
                 else:
-                    finalized = normalize_interactive_json(finalized, interactive_json_kind(req))
+                    finalized = normalize_interactive_json(finalized, interactive_json_kind(req), req.get("choice_selection"), req.get("choice_count"))
                 checked = inspect_candidate_output(finalized, prompt_text=self.system_prompt, audit=self.candidate_security_audit)
                 text = checked.text
                 yield delta_event(message_id, text)

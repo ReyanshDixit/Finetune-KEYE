@@ -13,7 +13,7 @@ for path in (ROOT / "src", ROOT / "packages", ROOT / "services"):
 from context.builder import ContextBuilder
 from orchestrator.injection_guard import REFUSAL, delimit_user_content
 from orchestrator.interactive_formats import (
-    FLOW_GUIDANCE, POLL_GUIDANCE, response_format_guidance,
+    FLOW_GUIDANCE, POLL_GUIDANCE, POLL_SELECTION_GUIDANCE, response_format_guidance, selection_followup_allowed,
 )
 from orchestrator.ollama_backend import OllamaBackend, ModelUnavailableError, _VISUAL_TAG, _VISUAL_DIGEST
 from orchestrator.interactive_json import normalize_interactive_json, interactive_json_kind
@@ -23,6 +23,13 @@ POLL = "Offer an interactive poll asking which learning topic to cover next, wit
 FLOW = "Draw a simple flowchart for a support request: validate input, stop if invalid, retrieve policy if valid, answer only if evidence exists; otherwise escalate."
 PINNED_PROMPT = (ROOT / "services/orchestrator/prompts/keye_v3.md").read_text().strip()
 INVENTORY = {"models": [{"name": _VISUAL_TAG, "digest": _VISUAL_DIGEST}]}
+QUIZ = "Quiz me with one interactive multiple-choice question about Python lists, exactly four options, without revealing the answer."
+QUIZ_TEXT = "What is the correct way to access the first element of a list in Python?\n\nA) list[0] B) list[1] C) list[2] D) list[3]"
+QUIZ_JSON = {"question": "What is the correct way to access the first element of a list in Python?", "options": ["list[0]", "list[1]", "list[2]", "list[3]"]}
+QUIZ_CHOICE = '```keye-choice\n' + json.dumps(QUIZ_JSON, separators=(",", ":")) + '\n```'
+PREFERENCE = "Create an interactive poll asking which programming language I should learn next, with exactly four choices: Python, Java, Rust, Go."
+PREFERENCE_CHOICE = {"question": "Which programming language should I learn next?", "options": ["Python", "Java", "Rust", "Go"]}
+PREFERENCE_FENCE = '```keye-choice\n' + json.dumps(PREFERENCE_CHOICE) + '\n```'
 POLL_RESPONSE = '```keye-choice\n{"question":"Next topic?","options":["RAG","Fine-tuning","Deployment"]}\n```'
 FLOW_RESPONSE = ('```keye-flow\n{"nodes":[{"id":"a","label":"Validate"},{"id":"b","label":"Stop"}],'
                  '"edges":[{"from":"a","to":"b","label":"Invalid"}]}\n```')
@@ -261,6 +268,145 @@ class InteractiveFormatsTests(unittest.TestCase):
         with patch.object(model.primary_model, "stream", return_value=iter([{"kind": "delta", "text": raw}])):
             frames = list(model.stream_sse({"prompt": POLL, "retrieval": False}, "req", "msg"))
             self.assertEqual(self._deltas(frames), raw)
+
+    def test_quiz_intent_and_complete_plain_choice_recovery(self):
+        self.assertEqual(response_format_guidance(QUIZ), POLL_GUIDANCE)
+        self.assertEqual(normalize_interactive_json(QUIZ_TEXT, "choice"), QUIZ_CHOICE)
+        self.assertEqual(normalize_interactive_json(QUIZ_CHOICE.replace("keye-choice", "json"), "choice"), QUIZ_CHOICE)
+        self.assertEqual(normalize_interactive_json(QUIZ_TEXT.replace(" B)", "\nB)").replace(" C)", "\nC)").replace(" D)", "\nD)"), "choice"), QUIZ_CHOICE)
+        for prompt in ("Quiz me with one multiple-choice question and reveal the answer.",
+                       "Give me an interactive multiple-choice question, return JSON only.",
+                       "Give me a multiple-choice question with exactly six options.",
+                       "Explain how to create a multiple-choice question."):
+            self.assertIsNone(response_format_guidance(prompt), prompt)
+        for text in (QUIZ_TEXT.replace("B)", "D)"),
+                     QUIZ_TEXT.replace("list[1]", "list[0]"),
+                     QUIZ_TEXT.replace("list[1]", "list[1](example.com)"),
+                     QUIZ_TEXT.replace("list[1]", "[Click](relative)"),
+                     QUIZ_TEXT.replace("list[1]", "list[1]<script>"),
+                     QUIZ_TEXT.replace("list[1]", "list[1]\u202e"),
+                     QUIZ_TEXT + "\nAnswer: A", QUIZ_TEXT + " Correct answer: A",
+                     QUIZ_TEXT + " The answer is A", "Here is your poll:\n" + QUIZ_TEXT):
+            self.assertEqual(normalize_interactive_json(text, "choice"), text)
+        self.assertEqual(normalize_interactive_json(QUIZ_TEXT, None), QUIZ_TEXT)
+        self.assertEqual(normalize_interactive_json(QUIZ_TEXT, "choice", expected_count=4), QUIZ_CHOICE)
+        self.assertEqual(normalize_interactive_json(QUIZ_TEXT, "choice", expected_count=3), QUIZ_TEXT)
+        raw = QUIZ_CHOICE.replace("keye-choice", "json")
+        self.assertEqual(normalize_interactive_json(raw, "choice", expected_count=3), raw)
+        for annotated in (
+            "Which language?\nA) Python B) Rust. The correct choice is Python.",
+            "Which language?\nA) Python (correct) B) Rust",
+            "Which language?\nA) Python ✓ B) Rust",
+            "Which language?\nA) Python B) Rust. Correct option: Python",
+            "Which language?\nA) Python - correct B) Rust",
+        ):
+            self.assertEqual(normalize_interactive_json(annotated, "choice"), annotated)
+
+    def test_quiz_recovery_from_live_provider_shape_is_completion_only(self):
+        for reason, expected in (("stop", QUIZ_CHOICE), ("length", QUIZ_TEXT)):
+            for streamed in (False, True):
+                with self.subTest(reason=reason, streamed=streamed):
+                    model = runtime()
+                    provider = model.primary_model
+                    body = {"prompt": QUIZ, "retrieval": False}
+                    with patch.object(provider, "_request_json", return_value=INVENTORY), \
+                         patch.object(provider, "_stream_chat", return_value=iter([{**frame(QUIZ_TEXT), "done_reason": reason}])):
+                        if streamed:
+                            self.assertEqual(self._deltas(list(model.stream_sse(body, "req", "msg"))), expected)
+                        else:
+                            self.assertEqual(model.complete(body).text, expected)
+
+    def test_requested_option_count_mismatch_preserves_raw_output(self):
+        short = QUIZ_TEXT.removesuffix(" D) list[3]")
+        for streamed in (False, True):
+            model = runtime()
+            provider = model.primary_model
+            body = {"prompt": QUIZ, "retrieval": False}
+            req, _, _ = model.assemble(body)
+            self.assertEqual(req.get("choice_count"), 4)
+            with patch.object(provider, "_request_json", return_value=INVENTORY), \
+                 patch.object(provider, "_stream_chat", return_value=iter([frame(short)])):
+                if streamed:
+                    self.assertEqual(self._deltas(list(model.stream_sse(body, "req", "msg"))), short)
+                else:
+                    self.assertEqual(model.complete(body).text, short)
+
+    def test_native_mismatched_choice_is_not_interactive_after_completion(self):
+        native = "```keye-choice\n" + json.dumps({**QUIZ_JSON, "options": QUIZ_JSON["options"][:3]}) + "\n```"
+        generic = native.replace("keye-choice", "json")
+        self.assertEqual(normalize_interactive_json(native, "choice", expected_count=4), generic)
+        self.assertEqual(normalize_interactive_json(native, "choice", expected_count=3), native)
+        self.assertEqual(normalize_interactive_json(native, "choice"), native)
+        self.assertEqual(normalize_interactive_json(native[:-3], "choice", expected_count=4), native[:-3])
+        invalid = native.replace('"list[1]"', '"list[0]"')
+        self.assertEqual(normalize_interactive_json(invalid, "choice", expected_count=4), invalid)
+        for streamed in (False, True):
+            for reason, expected in (("stop", generic), ("length", native)):
+                model = runtime()
+                provider = model.primary_model
+                body = {"prompt": QUIZ, "retrieval": False}
+                with patch.object(provider, "_request_json", return_value=INVENTORY), \
+                     patch.object(provider, "_stream_chat", return_value=iter([{**frame(native), "done_reason": reason}])):
+                    if streamed:
+                        self.assertEqual(self._deltas(list(model.stream_sse(body, "req", "msg"))), expected)
+                    else:
+                        self.assertEqual(model.complete(body).text, expected)
+        req, _, _ = runtime().assemble({"messages": [{"role": "user", "content": QUIZ},
+                                                   {"role": "assistant", "content": native},
+                                                   {"role": "user", "content": "list[0]"}], "retrieval": False})
+        self.assertIsNone(req.get("choice_selection"))
+
+    def test_selected_poll_echo_is_not_published_as_json(self):
+        selection = {**PREFERENCE_CHOICE, "answer": "Rust"}
+        echo = '```keye-choice\n' + json.dumps(selection) + '\n```'
+        expected = "You selected Rust. The model did not provide an explanation."
+        request = {"messages": [{"role": "user", "content": PREFERENCE},
+                                {"role": "assistant", "content": PREFERENCE_FENCE},
+                                {"role": "user", "content": "Rust"}], "retrieval": False}
+        for streamed in (False, True):
+            for raw, result in ((echo, expected), (echo.replace("keye-choice", "json"), expected),
+                                ("Rust is a great choice for systems programming.", "Rust is a great choice for systems programming."),
+                                (echo.replace('"answer": "Rust"', '"answer": "Go"'), echo.replace('"answer": "Rust"', '"answer": "Go"'))):
+                with self.subTest(streamed=streamed, raw=raw):
+                    model = runtime()
+                    provider = model.primary_model
+                    req, _, context = model.assemble(request)
+                    self.assertEqual(req["interactive_format"], "choice_selection")
+                    self.assertEqual(req["choice_selection"], selection)
+                    self.assertEqual(req["system_prompt"], PINNED_PROMPT)
+                    messages = model._ollama_messages(req, context)
+                    self.assertNotIn("keye-choice", messages[-2]["content"])
+                    self.assertIn("C) Rust", messages[-2]["content"])
+                    self.assertTrue(messages[-1]["content"].endswith(POLL_SELECTION_GUIDANCE))
+                    split = len(raw) // 2
+                    first = {"model": _VISUAL_TAG, "done": False, "message": {"role": "assistant", "content": raw[:split]}}
+                    with patch.object(provider, "_request_json", return_value=INVENTORY), \
+                         patch.object(provider, "_stream_chat", return_value=iter([first, frame(raw[split:])])):
+                        if streamed:
+                            deltas = self._deltas(list(model.stream_sse(request, "req", "msg")))
+                            self.assertEqual(deltas, result)
+                        else:
+                            self.assertEqual(model.complete(request).text, result)
+
+    def test_selection_hint_is_scoped_to_matching_immediate_valid_poll(self):
+        for prior, answer, prompt, extra in (
+            ("Explain Rust", PREFERENCE_FENCE, "Rust", {}),
+            ("Describe keye-choice syntax", PREFERENCE_FENCE, "Rust", {}),
+            ("Quiz me with one keye-choice question, but return JSON only. Do not make it interactive.", PREFERENCE_FENCE, "Rust", {}),
+            ("Quiz me with one keye-choice question and draw a flowchart.", PREFERENCE_FENCE, "Rust", {}),
+            (PREFERENCE, PREFERENCE_FENCE, "Explain Rust", {}),
+            (PREFERENCE, PREFERENCE_FENCE[:-3], "Rust", {}),
+            (PREFERENCE, PREFERENCE_FENCE, "Rust", {"snippets": [{"text": "sample","id": "fixture"}]}),
+            (PREFERENCE, PREFERENCE_FENCE, "Rust", {"task": "classify"}),
+        ):
+            request = {"messages": [{"role": "user", "content": prior},
+                                    {"role": "assistant", "content": answer},
+                                    {"role": "user", "content": prompt}], "retrieval": False, **extra}
+            req, _, context = runtime().assemble(request)
+            self.assertNotIn(POLL_SELECTION_GUIDANCE, context.prompt)
+            self.assertIsNone(req.get("interactive_format"))
+        self.assertEqual(normalize_interactive_json(PREFERENCE_FENCE, "choice_selection"), PREFERENCE_FENCE)
+        self.assertTrue(selection_followup_allowed("Rust", "Quiz me on AI engineering. Return only one closed Markdown code fence with language keye-choice and valid JSON containing exactly a question string and an options array of three plain strings. Do not give the answer yet."))
 
     def _deltas(self, frames):
         return "".join(json.loads(f.split("data: ", 1)[1])["delta"] for f in frames

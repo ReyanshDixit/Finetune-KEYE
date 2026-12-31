@@ -43,7 +43,7 @@ Verification commands: `python3 -m compileall -q src tests deploy scripts api se
 
 ## Exploratory split GGUF artifact manifest
 
-The artifacts reside in the private free Colab runtime under `/content/keye-e2b-split-gguf-candidate/`. They have not been downloaded to the Mac, uploaded publicly, or promoted. The two backbone variants require the same shared PLE file; neither is standalone. The source lineage is exploratory because exact upstream-weight equivalence could not be re-established after the source cache was unavailable.
+At the original export checkpoint, the artifacts resided in the private free Colab runtime under `/content/keye-e2b-split-gguf-candidate/`. This is historical evidence, not a current availability claim; see the recovery checkpoint below. The two backbone variants require the same shared PLE file; neither is standalone. The source lineage is exploratory because exact upstream-weight equivalence could not be re-established after the source cache was unavailable.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -91,3 +91,67 @@ Independent critic accepted only the draft checkpoint after the reproduced secur
 Reconciled main ancestry after independently confirming that the old candidate tree matched the externally squash-merged main tree byte-for-byte. Post-reconciliation head `35b64cd9de53e5b7347e5ae3b626501cbb0ea5e9` had the same verified candidate code tree. Full suite: **949 ran, 3 skipped (946 passed)**; 124/124 evaluation tests; 33/33 training tests; 22/22 dataset tests. Compilation, shell syntax and diff checks passed. Independent critic accepted the draft only, not promotion.
 
 Important prompt provenance clarification: the requested hash `5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a` **does exist** as the UTF-8, stripped contents of `src/prompts/legacy_snapshot_v1.md`, verified by the existing `src/snapshot_prompt.py` contract. Its raw file hash is `5c8f8daf4bd9d60cce668e760081020f80bbd75344b5f5ce13af028571f99f9c`. The E2B adapter actually used a different training prompt; the current API prompt and checksum-bound 26,787-row dataset also differ. The refinement raw-byte hash gate and source prompt files were not modified. A historical match does not establish current-checkpoint compatibility; no retraining or promotion is authorized by that finding.
+
+
+## Live frontend regression and artifact recovery checkpoint
+
+PR #204 was externally merged before this continuation. Main baseline `37e02146829299c062f8d6bba86dd8ccd3be57be` contained the prior candidate tree. Changes are isolated to optimize-v2; the running Qwen model, frozen prompt snapshots, original training dataset, release thresholds and main are unchanged by this continuation.
+
+### Observed live baseline (not the Gemma candidate)
+
+Seven standalone UI prompts and one follow-up ran on the existing local Qwen Q4_K_M runtime. Browser elapsed times include tool overhead and sampling; they are not native tokens/sec or TTFT benchmarks.
+
+| Check | Observed outcome |
+| --- | --- |
+| Identity | Correct creator, but three sentences rather than two: partial |
+| Sequential arithmetic | Correct 117 items with supporting calculation: pass |
+| Python median | Correct function, real Python header/logo, copy control, five functional checks; requested assertions absent: partial |
+| Four-option quiz | Prose choices not interactive: fail |
+| Login flowchart | Benign request incorrectly denied: fail |
+| Tea workflow | Native SVG with six correct nodes/five connections and accessible description: pass |
+| Four-choice preference poll | Interactive rendering and one-tap selected-card retention: pass |
+| Poll selection follow-up | Repeated raw structured JSON instead of helpful prose: fail |
+
+Result: 3 pass, 2 partial, 3 fail. This is a small diagnostic, not model-wide accuracy. The scoped patch addresses interactive intent, unsafe/answer-revealing text, explicit option count, exact selection context, generic JSON echo fallback, and a bounded benign login-flow reference. Independent security testing retained rejection of 26 adversarial variants. The fallback is explicit when a model did not produce an explanation; no synthetic explanation is presented as model output. Post-patch native live inference is not proven by mocked contract tests.
+
+### Exact asset preservation and recovery
+
+- The 1,499,917,184-byte Q4 backbone was recovered to the Mac and its full SHA-256 matched the original observed digest. The trained adapter ZIP is retained locally.
+- The old free Colab runtime expired; a reconnection showed fresh empty storage. Original Q5, BF16 backbone, PLE GGUF and original manifest were not recovered from it. Do not assert they still exist remotely, reconstruct a manifest to bypass the importer, or substitute another checkpoint.
+- The pinned public Unsloth training-source shard index maps `model.language_model.embed_tokens_per_layer.weight` to `model-00002-of-00003.safetensors`. A bounded header request verified BF16, shape `[262144,8960]`, raw bytes `[86968,4697707447]` inclusive. The source file is 4,986,348,677 bytes. Full original tensor SHA is required before any published recovery file. The new resumable helper uses an owner-only destination, pinned byte range, strict HTTP 206, bounded retries/deadline, no-clobber publication and full digest verification. Optional GGUF rebuild requires the pinned clean upstream GGUF writer and exact original file hash. Recovery does not establish exact overall upstream equivalence.
+- The pinned E2B tokenizer SHA-256 `cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f` matched its public source metadata. The local Q4 token-table reader used the pinned llama.cpp revision and verified actual used token IDs against the GGUF vocabulary. Replaying the same 20 frozen fixture topics on the Mac reproduced top-1 20/20, threshold 0.72 hits 0/20, margin 0.08 hits 17/20. This is the same diagnostic, not new independent calibration or live search accuracy.
+- The official b13852 release exposes only a macOS arm64 prebuilt binary, not an Intel macOS binary. The exact source checkout was obtained, but a native x64 build and full paired inference benchmark remain pending. Mac swap pressure reached 4.1 GB during checks; no fresh model load or stress benchmark was attempted. No speedup claim.
+
+**Production NO-GO.** Missing Q5, original manifest, complete PLE recovery, native quality and latency benchmarks, independent 80-case calibration, live provider credentials, reviewed data admission and prompt lineage remain blockers. No paid resources, no public model/data uploads, no new model served.
+
+### Verification
+
+Three implementation lanes, a separate independent verifier and critic, bounded repair cycles. Final full Python run before the isolated recovery-source hardening: 962 tests, 959 passed, 3 skipped, 0 failed. The final recovery-only source-integrity delta was independently tested 6/6, including real pinned tree integrity. Interactive format suite 18/18. Frontend 246/246 across 23 files passed serially, typecheck/lint/build passed. Initial parallel frontend run timed out on two tests in unchanged code; serial rerun resolved both. Evaluation 124/124, training 33/33, datasets 22/22, wire contract 5/5; two leakage checks zero matches, syntax/compile and whitespace clean. No frozen prompt, model default, source dataset or release threshold changes. Hosted CI and post-patch live model retest remain pending at this checkpoint.
+
+The first transfer streamed approximately 596 MB before a controlled handoff to the reviewed resumable worker. The new local one-shot recovery process uses a maximum 90-minute transfer budget and no automatic restart; it preserves partial bytes and accepts rebuilt GGUF only if the original exact SHA matches. No claim of complete transfer, original Q5/manifest recovery, or promotion.
+
+### Gemma-only migration checkpoint (15:53 IST)
+
+The intended KeyE inference target is now Gemma only. The previous Qwen runtime is not an acceptable serving fallback after migration. Preserve the current installation only while the pinned Gemma candidate is verified; do not delete model files or silently switch to an untrained base. Historical baselines and unrelated local models are outside this migration.
+
+The first bounded recovery job terminated with exit code 2 after an SSL handshake timeout. Its partial file is 1,535,115,264 of 4,697,620,480 bytes (32.7%). The pinned recovery helper matched the previously reviewed copy byte for byte and one bounded continuation was started from the existing offset. No new artifact is claimed. The earlier pull-request workflow failed because five required report headings were missing; the PR description has been updated and validated against `src/pr_report_check.py`. A fresh commit is required to obtain a new pull-request event. No code, training data, system prompt, or serving configuration is changed by this record.
+
+Acceptance: verify reconstructed PLE and exact Q4 lineage, complete native runtime and candidate regression/latency checks, then explicitly switch to the verified Gemma backend. Disable automatic Qwen fallback and fail clearly if Gemma is unavailable. Q5 and full checkpoint evidence remain missing; no release gate was waived. Production stays NO-GO pending these checks.
+
+### Exact PLE recovery and native build checkpoint (16:39 IST)
+
+The resumed recovery finished successfully (exit 0). The 4,697,620,480-byte raw tensor and 4,697,622,144-byte reconstructed GGUF were independently SHA-256-verified against the original pinned hashes `3744312fd5dab49236b8c03ea050d4c6bd471a915a2001b783a9823d25a6a7d0` and `bfee8cb485904b0743e1ea3f37f61f3ea54accf713abb9c14017074c45386cc9`, respectively. The existing exact Q4 backbone and trained adapter remain preserved. Recovery does not restore the original Q5 or export manifest, or prove overall source equivalence.
+
+The pinned llama.cpp x86_64 native CPU build was configured successfully using CMake/Ninja, with one low-priority worker, Metal disabled, offline UI, and a 25-minute deadline. It reached build step 49/208 before the memory growth guard terminated the compile process group (swap 4,497.25 to 4,706.75 MiB, +209.5 MiB). No native server binary or live candidate output was validated. No other application was stopped and partial build files remain available for incremental continuation after a low-pressure session. The existing benchmark admission ceiling is 128 MiB host swap; do not change it to pass this run. Colab refused a new T4 allocation due to free-tier usage limits. All three hosted checks for the preceding head `dae6e0263e328456b486de25261171e1345d98f0` passed. No paid resources or production switch. Production NO-GO.
+
+### Native Intel build and live Gemma frontend checkpoint (17:21 IST)
+
+The owner restarted the Mac. Admission measured zero swap and 83% free memory; the 49 completed build steps were reused. The remaining 159 steps passed at one low-priority worker. `file` verified both `llama-cli` and `llama-server` as Mach-O x86_64 executables, version reported commit `9bee005` (exact clean source revision `9bee005774b5366bc7c2c1202785b70b9169ec28`). The exact Q4 backbone and rebuilt PLE were hash-checked again. The pinned Gemma E2B split candidate loaded on an isolated loopback native server, six CPU threads, 2048 context, no speculative model, reasoning disabled; the existing serving configuration was not replaced.
+
+Seven synthetic native requests completed. Strict manual review corrects the initial weak arithmetic oracle: the answer said 1020 cents initially and 1120 cents later, so it fails. Creator attribution was correct but addressed the user as the creator, therefore partial. Python code and one synthetic injection-refusal passed; the four-option poll had valid content but a generic JSON fence (partial); Hinglish was ignored; flowchart truncated at its 240-token limit. Overall 2 full pass, 2 partial, 3 fail. This is not an independent human or model-wide evaluation. Cold first-content time 1599.52 ms, median of six cached follow-up native first-content times 340.18 ms; approximate median decode rate 10.51 tokens/s calculated from completion tokens divided by elapsed time after first content. The seven-case diagnostic is not the required matched 50-request benchmark; no speedup or 200 ms target achievement is claimed. Zero swap before/after the diagnostic.
+
+The existing KeyE UI was tested against a temporary local-only native preview adapter, with the existing audited candidate security path and no Qwen fallback. Python code rendered with language label and copy control. Initial poll echoed the request; a second supplied four choices in a generic JSON fence. The root cause was interactive format guidance limited to the historical tuned Qwen route. The scoped fix enables those existing validators for audited candidates, adds narrowly recognized explicit native-fence requests, and preserves generic JSON, unsupported counts, answer reveal, conflicting formats, malicious content and the Qwen behavior. Live retest displayed four clickable options, one tap retained the selected Python option and submitted it once, the candidate gave a natural follow-up, and a compact tea workflow rendered an accessible four-node/three-edge SVG. This is a successful isolated UI test, not a claim that the raw model learned flawless formatting or that every poll/flow is correct. The temporary preview adapter is not a production backend or part of this patch. During subsequent tests it terminated on the existing memory-growth guard; no user application was stopped, no model was promoted, and the local preview server was stopped. The final narrow negation/quoted-instruction/raw-format conflict delta passed targeted tests and the full suite; the live browser retest preceded that isolated hardening delta.
+
+Verification: final full Python suite 966 tests, 963 pass, 3 skips; candidate security runtime tests 9/9, interactive format tests 18/18; evaluation 124/124 and training 33/33 on the preceding scoped patch. Independent worker/verifier tooling was unavailable during this continuation; do not claim a separate independent reviewer approved the final delta. Remain draft, production NO-GO: Q5/source lineage/original export manifest, independent native quality/security ratings, live retrieval calibration, full training coverage, measured production speed and durable guarded backend deployment are unresolved. No paid resources, no system prompt or dataset modifications.
+
+Final frontend verification: typecheck, lint and production build passed; serial Vitest 246/246 across 23 files.
