@@ -43,12 +43,12 @@ PRICE_UNITS = {
 PRICE_UNIT = r"(?:units?|cents?|dollars?|euros?|pounds?|rupees?|yen|pence|penny|usd|eur|gbp|inr|jpy|cad|aud)"
 DISCOUNT_AND_TAX = re.compile(
     rf"(?:an? (?:item|product)|the (?:item|product)) costs (?P<price>[+-]?{GROUPED_NUMBER}) (?P<unit>{PRICE_UNIT})\.\s*"
-    rf"apply (?:an? )?(?P<discount>[+-]?{NUMBER})% discount,? then (?:an? )?(?P<tax>[+-]?{NUMBER})% tax "
-    r"(?:on|to) the discounted (?:amount|price|total|cost)\.\s*"
+    rf"apply (?:an? )?(?P<discount>[+-]?{NUMBER})% discount,? then (?:an? )?(?P<tax>[+-]?{NUMBER})% tax"
+    r"(?: (?:on|to) the discounted (?:amount|price|total|cost))?\.\s*"
     r"(?:what is|give|calculate|compute|find) the final (?:amount|price|total|cost)"
     rf"(?: in (?P<requested_unit>{PRICE_UNIT}))?"
     r"(?:(?P<inline_calculation> and (?:show )?(?:the )?calculations?)[.!?]?|"
-    r"[.!?](?:\s*(?P<separate_calculation>show (?:the |your )?calculations?)[.!?]?)?)", re.I,
+    r"[.!?](?:\s*(?P<separate_calculation>show (?:the |your )?calculations?|explain briefly)[.!?]?)?)", re.I,
 )
 PEOPLE_COUNT = r"(?:[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,12})"
 TEST_PPV = re.compile(

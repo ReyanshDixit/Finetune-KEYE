@@ -44,7 +44,7 @@ from .visual_context import request_observation, snippet as visual_snippet, SOUR
 from .document_context import request_document, snippet as document_snippet, SOURCE as DOCUMENT_SOURCE
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import candidate_public_search, local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
-from .turns import PUBLIC_KEYE_NAME, resolve_turn
+from .turns import PUBLIC_KEYE_NAME, gemma_identity_reply, resolve_turn
 from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only, exact_calculation
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
@@ -884,6 +884,12 @@ class Runtime:
         route, prefix, task = resolve_turn(prompt, history, self.tuned, allow_bounded=allow_bounded,
                                            supplied_claim_evidence=supplied_claim_evidence)
         self.last_injection_detected = route == "guard"
+        if (self.backend == "gemma-native" and route == "primary" and not supplied_claim_evidence
+                and not isinstance(flag, (dict, list)) and not request.get("summary") and not request.get("query")
+                and request.get("task", "answer") == "answer"):
+            identity = gemma_identity_reply(task)
+            if identity is not None:
+                route, prefix, task = "identity", identity, ""
         if (self.backend == "gemma-native" and route == "primary" and allow_bounded
                 and not history and not request.get("summary") and not request.get("query")
                 and request.get("task", "answer") == "answer"):

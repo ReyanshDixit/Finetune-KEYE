@@ -30,6 +30,44 @@ PROVENANCE = re.compile(
 )
 
 
+_GEMMA_IDENTITY_EN = re.compile(
+    r"(?:who (?:are you|created(?: and fine-tuned)? you|built you|developed you|made you|trained you|"
+    r"fine[- ]tuned you|pretrained you|(?:created|developed|built) you and who fine[- ]tuned you)|what (?:are you|is your (?:name|base model|model name))|"
+    r"which (?:model are you|base model (?:do you use|are you based on))|"
+    r"who is your (?:creator|developer|fine-tuner)|who (?:pretrained|created) your base model|"
+    r"who (?:created|pretrained) the base model and who fine[- ]tuned you|"
+    r"were you (?:pre)?trained from scratch)"
+    r"(?:[?!.]\s*(?:please )?(?:(?:answer|reply|respond) (?:briefly|concisely|in one sentence)|keep it (?:brief|concise)))?[?!.]*",
+    re.I,
+)
+_GEMMA_IDENTITY_HINGLISH = re.compile(
+    r"(?:tum(?:he|ko)? kaun ho|aap kaun (?:ho|hain)|(?:tumhe|tumko|aapko) kisne "
+    r"(?:banaya|train kiya|fine[- ]tune kiya|banaya aur fine[- ]tune kiya)|"
+    r"(?:tumhara|aapka) (?:naam|base model) kya hai)"
+    r"(?:[?!.]\s*(?:short mein|briefly|ek sentence mein) batao)?[?!.]*",
+    re.I,
+)
+_GEMMA_IDENTITY_HINDI = re.compile(
+    r"(?:तुम कौन हो|आप कौन (?:हो|हैं)|(?:तुम्हें|तुमको|आपको) किसने "
+    r"(?:बनाया|ट्रेन किया|फाइन[- ]ट्यून किया|बनाया और फाइन[- ]ट्यून किया)|"
+    r"(?:तुम्हारा|आपका) नाम क्या है)[?!.।]*"
+)
+
+
+def gemma_identity_reply(prompt):
+    """Standalone provenance facts for the verified native candidate, not legacy identity."""
+    if not isinstance(prompt, str) or len(prompt) > 256:
+        return None
+    value = " ".join(prompt.split())
+    if _GEMMA_IDENTITY_EN.fullmatch(value):
+        return "I am Keye 0.1, built on Google's pretrained Gemma 4 E2B model and fine-tuned by Reyansh Dixit."
+    if _GEMMA_IDENTITY_HINGLISH.fullmatch(value):
+        return "Main Keye 0.1 hoon. Google ne Gemma 4 E2B base model pretrain kiya aur Reyansh Dixit ne mujhe fine-tune kiya."
+    if _GEMMA_IDENTITY_HINDI.fullmatch(value):
+        return "मैं Keye 0.1 हूँ। Google ने Gemma 4 E2B बेस मॉडल प्रीट्रेन किया और Reyansh Dixit ने मुझे फाइन-ट्यून किया।"
+    return None
+
+
 def resolve_turn(prompt, history, tuned, *, allow_bounded=True, supplied_claim_evidence=False):
     refusal = guarded_turn(prompt, history)
     if refusal:
