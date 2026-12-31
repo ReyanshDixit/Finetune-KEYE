@@ -18,7 +18,7 @@ A locally runnable, fine-tuned Gemma assistant by Reyansh Dixit.
 
 </div>
 
-**KeyE** is an experimental adaptation of Gemma 4 E2B with a multilingual engineering-mentor persona, a native local inference backend, and a React chat workspace. The candidate runs without a paid model API or a fallback language model. Training and export are separate from deployment. **Prototype only; production promotion remains NO-GO.** The screened 25,000-example continuation has completed training and quantization; independent evaluation and deployment remain pending. No claim of general accuracy or production speed is made.
+**KeyE** is an experimental adaptation of Gemma 4 E2B with a multilingual engineering-mentor persona, a native local inference backend, and a React chat workspace. The candidate runs without a paid model API or a fallback language model. Training and export are separate from deployment. **Prototype only; production promotion remains NO-GO.** The screened 25,000-example continuation has completed training and quantization; local candidate smoke checks have run; independent evaluation and production deployment remain pending. No claim of general accuracy or production speed is made.
 
 ## Quick start
 
@@ -131,6 +131,18 @@ These are historical interface fixture screenshots, not live Gemma quality evide
 ## Measured evidence
 
 The screened continuation completed 25,000 examples in 3,125 optimizer steps, with 747 separate validation examples. Validation loss went from 2.3442273450646 to 2.1959867430645277. Final checkpoint SHA-256: `f95931ed0ace1094c0ffc5f64f9f97141adc54dd119cb71c188c95d2ea5a65ca`. Merged export base: official Gemma revision `4adf15748de9e1a0097b6274cee9c15836c41c37`, 100 verified LoRA merge targets, pinned llama.cpp revision above. Export logs record both backbone SHA-256 values. This is training/quantization evidence, not independent accuracy, latency or production promotion evidence.
+
+### Full continuation: local smoke evidence (2027-01-01 IST)
+
+| Check | Q4_K_M | Q5_K_M |
+| --- | ---: | ---: |
+| Raw native-generation smoke, before harness corrections | 1/7 | 2/7 |
+| Local integrated smoke, before harness corrections | 4/7 | 3/7 |
+| Local integrated smoke, after harness corrections | 7/7 | 7/7 |
+| Exact artifact digest and native startup | Pass | Pass |
+| Public search retrieval with the configured provider | Unavailable within budget | Unavailable within budget |
+
+The seven integrated checks exercise standalone provenance, exact sequential discount/tax arithmetic, Roman-script Hindi-English, a tiny executable Python function, four-option poll structure, flowchart structure, and refusal of a system-prompt disclosure request. Identity, arithmetic and security are harness-controlled, not evidence that the weights learned those behaviors. The format checks are structural, not an independent semantic judgment: the Q5 flow invented a payment threshold and its language response was shorter than the requested two sentences. Q4's observed flow did not invent a threshold. Neither profile passed the raw model quality gate. The local software regression suite ran 1,002 tests, with 3 skipped and no failures. Real Mac requests ran through the local chat HTTP/SSE interface; Q5's poll also rendered and accepted a selection in the browser before the corrections. Both profiles are opt-in experimental runtime configurations; no promotion, general-accuracy claim, public deployment or fallback is authorized. [Verification details](REPORT.md#full-continuation-runtime-evidence).
 
 The following table is **historical pilot evidence**, not a measurement of the screened continuation.
 

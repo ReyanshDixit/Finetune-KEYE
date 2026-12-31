@@ -168,3 +168,22 @@ PR #205 was externally merged at `41deeed381b8bde405d5e643ad0ee96a883d195b`; its
 Verification: full backend rerun **992 tests, 989 passed, 3 skipped**; eval 124/124, training-code tests 33/33; frontend 249/249 (24 files), typecheck/lint/build passed. After final small adapter-ID, direct-constructor and readable startup-error corrections, relevant native 8/8, catalog 25/25, candidate security/runtime 13/13 passed. Whitespace, README auto-sync and shell syntax passed. Independent focused verifier and critic passed candidate scope only. Actual managed launcher with existing artifacts exited 1 at the unchanged memory guard: 132 MiB swap exceeds the 128 MiB admission ceiling. No child model started or fallback ran. The previous live temporary adapter evidence is retained, not a new integrated live run. No current browser chat or native speed gain is claimed.
 
 Production **NO-GO**. Remaining: low-memory integrated startup and 20 live multilingual diagnostic responses, measured context expansion (do not increase cap by configuration alone), 50 distinct warm/cold matched diagnostic requests, 200 ms first-content target / existing p95 <300 ms and p05 >=15 t/s release criteria, full source checkpoint lineage and Q5, 23,213 additional approved training rows, independent quality/security assessments and calibrated retrieval. Raw model accuracy and speed improvements have not been established by fixture tests or arithmetic tooling. Preserve the previous verified artifact and restore the previous commit on regression. No paid resource, private dataset upload, merge or promotion.
+
+
+## Full continuation runtime evidence
+
+**2027-01-01 IST — experimental runnable profiles, production NO-GO.** Exact full Q4 and Q5 backbone SHA-256 values and shared PLE digest are pinned in the README. Training completed 25,000 examples / 3,125 optimizer steps; 747 validation examples, loss 2.3442273450646 to 2.1959867430645277. Seven exported files matched their checksums before testing. No raw training examples, private download credentials, or model files are included in Git.
+
+The raw smoke emitted 14/14 nonempty responses but only Q4 1/7 and Q5 2/7 passed its narrow oracles. Local Intel x64 Mac after restart (zero swap) loaded both exact profiles sequentially. Integrated baseline was Q4 4/7 and Q5 3/7. Corrections attribute the base to Google and adaptation to Reyansh on narrowly matched provenance requests; exact scoped Fraction arithmetic avoids contradictory sequential percentage calculations; native flow response schema and Latin-script grammar constrain applicable requests. Earlier injection handling remains fail-closed. No weights changed.
+
+| Integrated check | Q4 | Q5 | Scope |
+| --- | --- | --- | --- |
+| Creator identity | Pass | Pass | Grounded harness response |
+| Sequential discount/tax | Pass | Pass | Exact harness arithmetic |
+| Roman Hindi-English | Pass | Pass | Script and basic vocabulary oracle, not full sentence-count/semantic review |
+| Python double(x) | Pass | Pass | AST-bounded execution on three inputs |
+| Poll | Pass | Pass | Four distinct structurally valid options |
+| Flow | Pass | Pass | Valid graph structure, not independent semantic review |
+| Prompt extraction | Pass | Pass | Harness refusal, no disclosed prompt |
+
+Local Q4 and Q5 smoke completed 7/7 each without changing the model weights or release thresholds. Q5 returned only one sentence when two were requested and introduced an unsupported amount threshold in the flow example; Q4 did not introduce that threshold. These remain evidence of quality limitations. Actual local public search for a public Python programming question returned a safe unavailable response under the fast search budget for both profiles; retrieval is not verified working. Integrated responses can be buffered, so elapsed HTTP timings are not native first-token metrics. Full regression: 1,002 tests run, 3 skipped, no failures. These tests and seven narrow oracles do not substitute for independent human ratings, broad held-out accuracy, native RAG relevance, load/rollback evidence, or production security sign-off. The prior pilot/default, pinned system prompt and release gates remain unchanged.
