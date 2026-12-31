@@ -126,7 +126,7 @@ def preflight(config):
     if not torch.cuda.is_available(): return "CUDA GPU unavailable"
     if not torch.cuda.is_bf16_supported(including_emulation=False): return "native BF16 unavailable"
     if torch.cuda.get_device_properties(0).total_memory/2**30 < config["min_vram_gb"]: return "GPU VRAM below conservative 24 GiB candidate floor"
-    for package in ("transformers","peft","bitsandbytes","accelerate"):
+    for package in ("transformers","peft","bitsandbytes","accelerate","torchvision","PIL"):
         try: importlib.import_module(package)
         except Exception: return f"training dependency unavailable: {package}"
     free,_=torch.cuda.mem_get_info(0)

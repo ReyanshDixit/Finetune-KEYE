@@ -3,6 +3,7 @@ import contextlib, hashlib, io, json, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
 from pathlib import Path
 from training import gemma4_candidate as g
+from training.gemma4_tokenizer_preflight import audit
 
 class MockTokenizer:
     bos_token="<bos>";unk_token_id=0;all_special_ids=[2,3]
@@ -80,6 +81,12 @@ class GemmaCandidateTests(unittest.TestCase):
                 self.assertEqual(g.main(),0)
             self.assertEqual(json.loads(output.getvalue().splitlines()[-1])["approval_sha256"],"approved-hash")
             self.assertEqual(train.call_args.args[-2],"approved-hash")
+    def test_tokenizer_audit_counts_rejected_without_exposing_rows(self):
+        row={"messages":[{"role":"user","content":"Question"},{"role":"assistant","content":"Answer"}]}
+        good=audit(MockProcessor(),[row],"System",2048)
+        self.assertEqual((good["encoded"],good["rejected"]),(1,0))
+        bad=audit(MockProcessor(),[row],"System",2)
+        self.assertEqual((bad["encoded"],bad["rejected"]),(0,1))
     def test_holdout_overlap_fails(self):
         candidates,_,_=g.validate_formats([],[])
         with self.assertRaisesRegex(ValueError,"overlaps"):

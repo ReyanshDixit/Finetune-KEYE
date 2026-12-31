@@ -25,8 +25,7 @@ model files, text-attention LoRA targets only, NF4 + native BF16, rank 16,
 alpha 32, batch 1, accumulation 16, max 2048, seed 42 and one epoch.
 The 24 GiB floor is a conservative candidate preflight requirement, not a
 measured guarantee that the model fits. The existing pinned dependencies in
-`scripts/qwen3-4b-cuda-requirements.txt` must resolve and be tested on the
-authorized GPU. No dependencies are changed here. Text LoRA does not itself
+`scripts/gemma4-e4b-cuda-requirements.txt` extends the existing CUDA pins with Torchvision 0.28.0 (matches Torch 2.13.0 per PyPI metadata) and Pillow 13.0.0, required by the native Gemma image/video processor. The full stack must still be resolved and tested on the authorized GPU. Text LoRA does not itself
 train the image/audio encoder or establish multimodal regression quality.
 
 ## Metrics and verification
@@ -61,9 +60,7 @@ cd apps/web && npm test -- --run tests/gemma-format-candidate.test.mjs
 All three passed. Actual training on this x86_64 16 GiB Intel Mac is
 **BLOCKED**: PyTorch, Transformers, PEFT, bitsandbytes, and CUDA are not
 installed. No optimizer step, adapter, generated-model format score,
-quantization export, or live Gemma speed result was produced. Native tokenizer
-alignment and model-specific GPU target discovery still require the actual
-pinned processor and a live single-step preflight, not only a mocked tokenizer.
+quantization export, or live Gemma speed result was produced. Native text tokenizer alignment has since passed the offline audit below. The actual multimodal processor, model-specific GPU target discovery, and live single-step preflight are still required.
 
 ## Residual risk and uncertainty
 
@@ -124,8 +121,8 @@ as rollback.
 |---|---:|---|
 | `python3 -B training/gemma4_candidate.py --dataset "$EXPANSION"` | 0 | 2070 / 20 existing rows, 24 / 9 format quarantine / holdout, zero exact overlap |
 | Same command with `--train` | 1 | PyTorch/CUDA training stack absent; zero optimizer steps |
-| `python3 -B -m unittest training.test_gemma4_candidate -v` | 0 | 7 tests; 11 authored Python programs checked |
-| `python3 -B -m unittest discover -s training -v` | 0 | 32 tests |
+| `python3 -B -m unittest training.test_gemma4_candidate -v` | 0 | 8 tests; 11 authored Python programs checked |
+| `python3 -B -m unittest discover -s training -v` | 0 | 33 tests |
 | `python3 -B -m unittest discover -s tests -v` | 0 | 851 total, 3 skipped |
 | `python3 -B -m unittest discover -s eval -v` | 0 | 124 tests |
 | `python3 -m compileall -q training src tests scripts` | 0 | Syntax compilation |
@@ -137,3 +134,20 @@ as rollback.
 The tests validate preparation, not trained model quality. No new live model generation, quantized artifact, or production promotion occurred.
 
 Independent review confirmed the pinned simple-string template structure and rejected model promotion pending native processor/forward-backward evidence. The candidate now rejects unpinned files, probes required training dependencies and available VRAM, and publishes final artifacts as one directory; a failure-injection regression checks recovery before publication. Layer coverage and nonzero gradient checks on the actual model, full private V3 dataset admission, GGUF export and speed/quality comparison remain unresolved. Hosted CI covers Python checks, not the locally verified UI fixtures.
+
+### Native tokenizer audit (actual upstream metadata, CPU only)
+
+The pinned public tokenizer metadata was downloaded without weights. The initial checksum guard caught a one-character transcription error in `tokenizer_config.json`; the [exact upstream revision metadata](https://huggingface.co/api/models/google/gemma-4-E4B-it/revision/4ecc2ba63bcac23ba4a767fc87025b1450f84c9c?blobs=true) independently confirms blob `6068e357379d36f823c377e30efb101fa2c67fe4`. All six tokenizer metadata files now match their pins. Transformers 5.27.1 / tokenizers 0.23.3 in an isolated Python 3.12 environment, offline, fast native GemmaTokenizer, closing token ID 106; p95 uses nearest rank. Run with a directory containing only the six pinned metadata files (no weights):
+
+```sh
+python -B training/gemma4_tokenizer_preflight.py --dataset "$EXPANSION" --snapshot "$TOKENIZER_SNAPSHOT" --system src/prompts/keye_system_v1.md
+```
+
+| Split | Encoded / total | Rejected |  Max tokens | p95 tokens |
+|---|---:|---:|---:|---:|
+| Reviewed expansion train | 2070 / 2070 | 0 | 831 | 529 |
+| Existing holdout | 20 / 20 | 0 | 435 | 414 |
+| Format quarantine | 24 / 24 | 0 | 487 | 481 |
+| Format holdout | 9 / 9 | 0 | 495 | 495 |
+
+The text template and assistant-only offsets passed for all 2,123 local rows without truncation. No private content was printed or uploaded. `AutoProcessor.from_pretrained` without a Torch/Torchvision stack failed at Gemma4VideoProcessor initialization even after Pillow was installed. The additional requirements address the missing dependencies, not a successful processor initialization. The Dot cloud computer also has no NVIDIA device/CUDA and 9.8 GiB RAM. No compatible free GPU session or private dataset transfer is authorized/verified; no training or new speed claim.
