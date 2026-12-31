@@ -11,6 +11,8 @@ Both runs measure a **46.875% reduction in KV allocation**, not total process me
 
 Raw reports: [3 pairs](kv-cache-intel-mac-3-pair.json), [7 pairs](kv-cache-intel-mac-7-pair.json). Machine diagnostic only.
 
+The [31 December six-thread counterbalanced attempt](kv-cache-intel-mac-counterbalanced-6t.md) was blocked before inference by the existing host swap-growth safety limit; no new performance or quality result was measured.
+
 ## Reproduction
 
 With normal daemon idle, from the checkout containing the verified layout fix:
