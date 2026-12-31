@@ -164,7 +164,9 @@ class SecurityRuntimeTests(unittest.TestCase):
         from orchestrator.gemma_backend import NativeGemmaBackend, CONTEXT, OUTPUT
 
         class Fixture(Backend, NativeGemmaBackend):
-            pass
+            def __init__(self, response):
+                NativeGemmaBackend.__init__(self, Mock(), 60000, "fixture-key")
+                Backend.__init__(self, response)
 
         return Runtime(primary_model=Fixture(response), backend="gemma-native", fake_mode=False,
                        model_one_mode=True, model_context_window=CONTEXT, max_output_tokens=OUTPUT,
