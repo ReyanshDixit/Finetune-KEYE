@@ -1,0 +1,49 @@
+{
+  "agents": [
+    {
+      "agent_id": "inference",
+      "blocked_since": null,
+      "blockers": [],
+      "current_task": "inference_optimization",
+      "generation": 1,
+      "heartbeat": 0,
+      "progress_percentage": 0,
+      "replacement_requested": false,
+      "state": "pending"
+    },
+    {
+      "agent_id": "rag",
+      "blocked_since": null,
+      "blockers": [],
+      "current_task": "retrieval_pipeline",
+      "generation": 1,
+      "heartbeat": 0,
+      "progress_percentage": 0,
+      "replacement_requested": false,
+      "state": "pending"
+    },
+    {
+      "agent_id": "refinement",
+      "blocked_since": null,
+      "blockers": [],
+      "current_task": "self_refinement",
+      "generation": 1,
+      "heartbeat": 0,
+      "progress_percentage": 0,
+      "replacement_requested": false,
+      "state": "pending"
+    },
+    {
+      "agent_id": "workflow",
+      "blocked_since": null,
+      "blockers": [],
+      "current_task": "merge_and_deployment",
+      "generation": 1,
+      "heartbeat": 0,
+      "progress_percentage": 0,
+      "replacement_requested": false,
+      "state": "pending"
+    }
+  ],
+  "version": 1
+}
