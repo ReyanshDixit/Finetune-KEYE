@@ -95,6 +95,61 @@ def search_and_fetch(query, *, fake_mode=True, fetch_pages=True):
     return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, use_cache=use_cache)
 
 
+def candidate_public_search_configured():
+    """Validate configuration without contacting any provider."""
+    from search_providers import _url
+    from retrieval import validate_public_https_url
+
+    if os.environ.get("ASSISTANT_WEB_SEARCH") != "1":
+        return False
+    provider = (os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
+    if provider == "wikipedia":
+        return True
+    if provider != "searxng":
+        return False
+    try:
+        base = os.environ.get("SEARXNG_BASE_URL", "")
+        parsed = _url(base)
+        validate_public_https_url(base)
+        return not (parsed.query or parsed.fragment)
+    except ValueError:
+        return False
+
+
+def candidate_public_search(query, *, raw_prompt, fetch_pages=False):
+    """Use only explicitly opted-in keyless public search for a native candidate."""
+    from optimize_rag import _screen_public_query
+    from retrieval import validate_public_https_url
+
+    unavailable = {"status": "search_unavailable", "results": []}
+    if not candidate_public_search_configured():
+        return unavailable
+    try:
+        _screen_public_query(raw_prompt)
+        _screen_public_query(query)
+        payload = search_and_fetch(query, fake_mode=False, fetch_pages=fetch_pages)
+    except (ValueError, RuntimeError, OSError):
+        return unavailable
+    if not isinstance(payload, dict):
+        return unavailable
+    if payload.get("status") == "search_unavailable":
+        return {**unavailable, **({"search_reason": payload["search_reason"]}
+                                if payload.get("search_reason") in {"deadline", "capacity"} else {})}
+    rows = payload.get("results")
+    if payload.get("status") != "ok" or not isinstance(rows, list) or not 1 <= len(rows) <= 3:
+        return unavailable
+    for item in rows:
+        if (not valid_source(item) or item.get("source_name") not in {"wikipedia", "searxng"}
+                or not isinstance(item.get("excerpt"), str) or not item["excerpt"].strip()
+                or not isinstance(item.get("title"), str) or not item["title"].strip()):
+            return unavailable
+        try:
+            validate_public_https_url(item["url"].split("#", 1)[0])
+        except ValueError:
+            return unavailable
+    return payload
+
+
 @lru_cache(maxsize=1)
 def reference_index():
     path = Path(__file__).resolve().parents[2] / "config/keye-references.json"

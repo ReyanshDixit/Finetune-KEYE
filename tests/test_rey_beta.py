@@ -119,8 +119,9 @@ class ReyBetaTests(unittest.TestCase):
             with patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main()
         tasks = json.loads((ROOT / ".vscode/tasks.json").read_text())["tasks"]
-        task = next(item for item in tasks if item["label"] == "Rey: Beta Chat (Built by Reyansh)")
-        self.assertEqual(task["args"][1:], ["interactive", "--model", "qwen3-4b", "--rey-beta"])
+        self.assertFalse(any("--rey-beta" in item.get("args", []) for item in tasks))
+        task = next(item for item in tasks if item["label"] == "KeyE: Experimental Gemma browser chat")
+        self.assertEqual(task["args"], ["-m", "api.keye_chat"])
         self.assertNotIn("runOptions", task)
         self.assertTrue(task["presentation"]["focus"])
 

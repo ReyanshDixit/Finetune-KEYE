@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 _FENCE = re.compile(
-    r"(?:[ \t]*\r?\n)* {0,3}```(?P<language>json|keye-choice)[ \t]*\r?\n"
+    r"(?:[ \t]*\r?\n)* {0,3}```(?P<language>json|keye-choice|keye-flow)[ \t]*\r?\n"
     r"(?P<body>[\s\S]*?)\r?\n {0,3}```[ \t]*(?:\r?\n[ \t]*)*", re.I
 )
 _UNSAFE = re.compile(
@@ -136,15 +136,120 @@ def choice_selection_context(prompt, messages, *, candidate=False):
     expected_count = requested_choice_count(prior)
     if expected_count is not None and len(choice["options"]) != expected_count:
         return None
+    if candidate and not _candidate_valid_choice(choice, expected_count, prior):
+        return None
     return {**choice, "answer": prompt}
 
 
-def normalize_interactive_json(text, kind, selection=None, expected_count=None):
+_CANDIDATE_OPTION_LINE = re.compile(r"^[ \t]*(?P<marker>[A-E]|[1-5])[.)][ \t]+(?P<label>[^\r\n]+)$", re.I)
+_CANDIDATE_ANSWER_ANNOTATION = re.compile(
+    r"(?:सही\s+उत्तर|उत्तर\s+कुंजी|sahi\s+(?:jawab|answer))\s*(?::|=|है|hai)", re.I
+)
+
+
+def _candidate_choice_text(text):
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    if not 3 <= len(lines) <= 6 or not lines[0].endswith(("?", "？")):
+        return None
+    matches = [_CANDIDATE_OPTION_LINE.fullmatch(line) for line in lines[1:]]
+    if not all(matches):
+        return None
+    markers = [match["marker"].upper() for match in matches]
+    expected = list("ABCDE"[:len(matches)]) if markers[0].isalpha() else list("12345"[:len(matches)])
+    if markers != expected:
+        return None
+    return {"question": lines[0], "options": [match["label"].strip() for match in matches]}
+
+
+def _candidate_object(text):
+    match = _FENCE.fullmatch(text)
+    if match is None and not text.strip().startswith("{"):
+        return None, None
+    try:
+        return match, json.loads(match["body"] if match else text, object_pairs_hook=_object, parse_constant=_constant)
+    except (ValueError, RecursionError):
+        return match, None
+
+
+def _canonical_echo(text):
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split()).rstrip(" ?？.!।")
+
+
+def _candidate_valid_choice(value, expected_count, raw_prompt):
+    if not _valid_choice(value) or (expected_count is not None and len(value["options"]) != expected_count):
+        return False
+    from .interactive_formats import candidate_format_guidance, POLL_GUIDANCE
+    question = value["question"]
+    if candidate_format_guidance(question) == POLL_GUIDANCE:
+        return False
+    if isinstance(raw_prompt, str) and _canonical_echo(question) == _canonical_echo(raw_prompt):
+        return False
+    return not any(_ANSWER_ANNOTATION.search(item) or _CANDIDATE_ANSWER_ANNOTATION.search(item)
+                   for item in [question, *value["options"]])
+
+
+def _candidate_selection_echo(value, selection):
+    return (isinstance(selection, dict) and set(selection) == {"question", "options", "answer"}
+            and _valid_choice({key: selection[key] for key in ("question", "options")})
+            and selection["answer"] in [option.strip() for option in selection["options"]]
+            and isinstance(value, dict)
+            and set(value) in ({"question", "options"}, {"question", "options", "answer"})
+            and value["question"] == selection["question"] and value["options"] == selection["options"])
+
+
+def _candidate_normalize(text, kind, selection, expected_count, raw_prompt, limit):
+    match, value = _candidate_object(text)
+    if kind == "choice_selection":
+        if value is None and match is None:
+            value = _choice_text(text) or _candidate_choice_text(text)
+        if _candidate_selection_echo(value, selection):
+            return f'You selected {selection["answer"]}. The model did not provide an explanation.'
+        return text
+    label = "keye-" + kind
+    if match is None and value is None and kind == "choice":
+        value = _choice_text(text) or _candidate_choice_text(text)
+    valid = (_candidate_valid_choice(value, expected_count, raw_prompt) if kind == "choice" else _valid_flow(value))
+    if not valid:
+        if match and match["language"].lower() == label:
+            start, end = match.span("language")
+            return text[:start] + "json" + text[end:]
+        return text
+    if match:
+        if match["language"].lower() not in ("json", label):
+            return text
+        start, end = match.span("language")
+        candidate = text[:start] + label + text[end:]
+    else:
+        candidate = "```" + label + "\n" + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n```"
+    return candidate if len(candidate.encode("utf-16-le", errors="surrogatepass")) // 2 <= limit else text
+
+
+def candidate_interactive_retry_needed(text, kind, selection=None, expected_count=None, raw_prompt=None):
+    if kind not in {"choice", "flow", "choice_selection"} or not isinstance(text, str):
+        return False
+    limit = 6144 if kind == "flow" else 2048
+    if len(text) > limit or len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > limit:
+        return kind in {"choice", "flow"}
+    if kind == "choice_selection":
+        match, value = _candidate_object(text)
+        if value is None and match is None:
+            value = _choice_text(text) or _candidate_choice_text(text)
+        return _candidate_selection_echo(value, selection)
+    normalized = _candidate_normalize(text, kind, selection, expected_count, raw_prompt, limit)
+    match, value = _parse_fence(normalized, "keye-" + kind)
+    if match is None:
+        return True
+    return not (_candidate_valid_choice(value, expected_count, raw_prompt) if kind == "choice" else _valid_flow(value))
+
+
+def normalize_interactive_json(text, kind, selection=None, expected_count=None, *, candidate=False, raw_prompt=None):
     if kind not in {"choice", "flow", "choice_selection"} or not isinstance(text, str):
         return text
     limit = 6144 if kind == "flow" else 2048
     if len(text) > limit or len(text.encode("utf-16-le", errors="surrogatepass")) // 2 > limit:
         return text
+    if candidate:
+        return _candidate_normalize(text, kind, selection, expected_count, raw_prompt, limit)
     match, value = _parse_fence(text, None if kind == "choice_selection" else "json")
     if kind == "choice_selection":
         if (not isinstance(selection, dict) or set(selection) != {"question", "options", "answer"}

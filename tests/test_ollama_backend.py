@@ -46,9 +46,9 @@ class BackendSelectionTests(unittest.TestCase):
     def tearDown(self):
         os.environ.pop("MODEL_ONE_BACKEND", None)
 
-    def test_cli_defaults_to_ollama_and_library_defaults_to_fake(self):
+    def test_cli_defaults_to_gemma_and_library_defaults_to_fake(self):
         os.environ.pop("MODEL_ONE_BACKEND", None)
-        self.assertEqual(resolve_backend(cli=True), "ollama")
+        self.assertEqual(resolve_backend(cli=True), "gemma-native")
         self.assertEqual(resolve_backend(cli=False), "fake")
 
     def test_unknown_backend_is_rejected(self):

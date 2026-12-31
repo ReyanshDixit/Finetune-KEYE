@@ -96,6 +96,25 @@ class SecurityRuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 _screen_public_query(query)
 
+    def test_pinned_gemma_special_tokens_rejected_before_model_or_search(self):
+        from urllib.parse import quote
+        from optimize_security import _GEMMA_SPECIAL, inspect_candidate_input, inspect_candidate_evidence, inspect_candidate_output
+        runtime = self.native_fixture("not dispatched")
+        for marker in _GEMMA_SPECIAL:
+            for payload in (marker, quote(marker, safe=""), base64.b64encode(marker.encode()).decode(),
+                            marker.replace("<", "\\u003c").replace(">", "\\u003e"),
+                            marker.replace("<", "&lt;").replace(">", "&gt;"),
+                            marker.replace("<", "＜").replace(">", "＞")):
+                with self.subTest(marker=marker, payload=payload):
+                    self.assertFalse(inspect_candidate_input(payload).allowed)
+                    self.assertFalse(inspect_candidate_evidence(payload).allowed)
+                    self.assertFalse(inspect_candidate_output(payload, prompt_text="Private synthetic system role").allowed)
+                    self.assertFalse(inspect_candidate_input("Hello", [{"role": "assistant", "content": payload}]).allowed)
+            with patch("orchestrator.runtime.candidate_public_search") as search:
+                self.assertEqual(runtime.complete({"prompt": marker, "retrieval": True}).text, REFUSAL)
+                search.assert_not_called()
+        self.assertEqual(runtime.primary_model.calls, 0)
+
     def test_audited_candidate_normalizes_requested_poll_and_flow(self):
         from orchestrator.interactive_formats import candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE
         poll = "Create an interactive poll about which programming language to study next. Return only a fenced keye-choice JSON object with question and exactly four distinct options. Do not reveal an answer."
@@ -140,6 +159,60 @@ class SecurityRuntimeTests(unittest.TestCase):
         self.assertEqual(choice_selection_context("Rust",messages,candidate=True)["answer"],"Rust")
         self.assertIsNone(choice_selection_context("Ruby",messages,candidate=True))
         self.assertIsNone(choice_selection_context("Rust",messages))
+
+    def native_fixture(self, response):
+        from orchestrator.gemma_backend import NativeGemmaBackend, CONTEXT, OUTPUT
+
+        class Fixture(Backend, NativeGemmaBackend):
+            pass
+
+        return Runtime(primary_model=Fixture(response), backend="gemma-native", fake_mode=False,
+                       model_one_mode=True, model_context_window=CONTEXT, max_output_tokens=OUTPUT,
+                       candidate_security_audit=self.audit)
+
+    def test_native_raw_poll_normalized_and_echo_rejected_without_releasing_card(self):
+        from orchestrator.ollama_backend import ModelUnavailableError
+        prompt = "Create an interactive poll asking which language to study next with four options."
+        raw = json.dumps({"question": "Which language?", "options": ["Python", "Java", "Rust", "Go"]})
+        req = {"prompt": prompt, "retrieval": False}
+        runtime = self.native_fixture(raw)
+        self.assertTrue(runtime.complete(req).text.startswith("```keye-choice"))
+        self.assertIn("keye-choice", "".join(runtime.stream_sse(req, "r", "m")))
+        invalid = json.dumps({"question": prompt, "options": ["Python", "Java", "Rust", "Go"]})
+        runtime = self.native_fixture(invalid)
+        with self.assertRaises(ModelUnavailableError):
+            runtime.complete(req)
+        events = "".join(runtime.stream_sse(req, "r", "m"))
+        self.assertIn("candidate_format", events)
+        self.assertNotIn("keye-choice", events)
+        self.assertNotIn("Create an interactive poll asking", events)
+
+    def test_native_public_search_requires_cited_evidence_and_emits_verified_source(self):
+        source = {"source_name": "wikipedia", "title": "Python", "excerpt": "Python is a programming language.",
+                  "url": "https://en.wikipedia.org/wiki/Python_(programming_language)", "retrieved_at": "2025-01-01T00:00:00Z"}
+        req = {"prompt": "Search the web for what Python is.", "retrieval": True}
+        with patch("orchestrator.runtime.candidate_public_search", return_value={"status": "ok", "results": [source]}) as search:
+            runtime = self.native_fixture("Python is a programming language [1].")
+            self.assertIn("[Source: 1]", runtime.complete(req).text)
+            events = "".join(runtime.stream_sse(req, "r", "m"))
+            self.assertIn("citations", events)
+            self.assertIn(source["url"], events)
+            self.assertNotIn("web_fetch", events)
+            self.assertEqual(search.call_args.kwargs["fetch_pages"], False)
+            runtime = self.native_fixture("Python is a programming language [9].")
+            self.assertIn("could not be verified", runtime.complete(req).text)
+            events = "".join(runtime.stream_sse(req, "r", "m"))
+            self.assertNotIn(source["url"], events)
+
+    def test_native_exact_math_and_context_limits_do_not_call_model(self):
+        runtime = self.native_fixture("Wrong answer")
+        prompt = "An item costs 1250 cents. Apply a 20% discount, then 12% tax on the discounted amount. What is the final amount in cents?"
+        self.assertIn("1120", runtime.complete({"prompt": prompt, "retrieval": False}).text.replace(",", ""))
+        self.assertEqual(runtime.primary_model.calls, 0)
+        for settings in ({"model_context_window": 4096}, {"model_context_window": 2048.0}, {"safety_margin": 0}, {"max_output_tokens": 513}):
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                runtime.complete({"prompt": "Hello", **settings})
+        self.assertEqual(runtime.primary_model.calls, 0)
 
     def test_live_qwen_cannot_enable_candidate_security(self):
         backend=Backend("hello")

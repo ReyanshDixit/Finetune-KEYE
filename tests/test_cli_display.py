@@ -106,7 +106,8 @@ class CliDisplayTests(unittest.TestCase):
         task=json.loads((ROOT/".vscode/tasks.json").read_text())["tasks"][0]
         self.assertEqual(task["type"],"process")
         self.assertIn("Experimental",task["label"])
-        self.assertEqual(task["args"][1:5],["interactive","--model","qwen3-4b","--title"])
+        self.assertEqual(task["command"],"python3")
+        self.assertEqual(task["args"],["-m","api.keye_chat"])
         self.assertNotIn("runOptions",task)
         self.assertTrue(task["presentation"]["focus"])
         self.assertEqual(DEFAULT_TITLE,"Local Assistant")

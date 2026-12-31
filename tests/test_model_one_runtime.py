@@ -51,8 +51,8 @@ def parse_sse(payload):
 
 
 class ModelCatalogTests(unittest.TestCase):
-    def test_catalog_defines_model_one_and_reserved_placeholder(self):
-        catalog = load_catalog()
+    def test_historical_catalog_defines_model_one_and_reserved_placeholder(self):
+        catalog = load_catalog(legacy=True)
         one = catalog["by_id"]["model-one"]
         self.assertEqual(one["display_name"], "KEYE V1")
         self.assertEqual(one["version"], "0.1")
@@ -78,6 +78,15 @@ class ModelCatalogTests(unittest.TestCase):
         with self.assertRaises(Exception) as reserved:
             resolve_model_id("model-two")
         self.assertEqual(reserved.exception.code, "model_not_selectable")
+
+    def test_current_catalog_describes_only_gemma_candidate(self):
+        one = load_catalog()["by_id"]["model-one"]
+        self.assertEqual(one["backend"], "gemma-native")
+        self.assertEqual(one["base_model"], "Gemma 4 E2B")
+        self.assertEqual(one["context_window"], 2048)
+        self.assertEqual(one["max_output_tokens"], 512)
+        self.assertNotIn("ollama_model", one)
+        self.assertEqual(one["status"], "candidate")
 
     def test_public_list_hides_base_model_branding(self):
         payload = list_public_models(include_developer=False)
