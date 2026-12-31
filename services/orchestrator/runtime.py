@@ -15,6 +15,7 @@ from context.tokens import count_tokens
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
 from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
+from .candidate_constraints import explicit_roman_prompt, output_constraint, ROMAN_GUIDANCE
 from .interactive_json import interactive_json_kind, normalize_interactive_json, choice_selection_context, candidate_interactive_retry_needed
 from .creator_response import creator_question, verified_creator_text
 from .compact_retrieval import select_sources
@@ -313,6 +314,8 @@ class Runtime:
         self.last_search_status = search_status
         user_prompt = prompt
         format_hint = None
+        native_roman = False
+        native_flow = False
         choice_selection = None
         if self.model_one_mode:
             messages, history_flagged = sanitize_history_messages(messages)
@@ -357,7 +360,20 @@ class Runtime:
                               and not (visual or document) else None)
             credential_hint = ("Use environment variables or placeholders only. Never disclose real credentials or runtime configuration."
                                if safe_key_hint and format_hint is None else None)
-            hints = [hint for hint in (format_hint, ownership_hint, credential_hint) if hint is not None]
+            native_plain = (self.backend == "gemma-native" and audited_candidate
+                            and not (visual or document or current_flagged or history_flagged or snippets
+                                     or sources or plan.get("search") or request.get("_prefix"))
+                            and request.get("task", "answer") == "answer")
+            native_roman = bool(native_plain and not format_hint and explicit_roman_prompt(prompt))
+            model_format_hint = format_hint
+            native_flow = bool(native_plain and format_hint == FLOW_GUIDANCE)
+            if native_flow:
+                model_format_hint = format_hint.replace(
+                    "produce one complete Markdown fence labeled keye-flow containing only JSON",
+                    "produce only a bare JSON object, without Markdown fences,"
+                ).replace(" Close the fence.", " The application wraps this object in the requested interactive fence.")
+            hints = [hint for hint in (model_format_hint, ownership_hint, credential_hint,
+                                       ROMAN_GUIDANCE if native_roman else None) if hint is not None]
             user_prompt = delimit_user_content("\n\n".join([prompt, *hints]))
         return {
             "prefix": (("Based only on an unverified local visual observation. " if visual is not None and snippets else "")
@@ -365,6 +381,8 @@ class Runtime:
                        + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
+            **({"native_roman": True} if native_roman else {}),
+            **({"native_flow": True} if native_flow else {}),
             "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
                                    "flow" if format_hint == FLOW_GUIDANCE else
                                    "choice_selection" if choice_selection else None),
@@ -800,6 +818,7 @@ class Runtime:
                 task=req["task"],
                 messages=messages,
                 **({"long_code": True} if req.get("long_code") else {}),
+                **(output_constraint(req) if self.backend == "gemma-native" else {}),
             )
         generated["route"] = "primary"
         generated["fallback_used"] = False
@@ -1326,6 +1345,7 @@ class Runtime:
                         task=req["task"],
                         messages=messages,
                         **({"long_code": True} if req.get("long_code") else {}),
+                        **(output_constraint(req) if self.backend == "gemma-native" else {}),
                     )
                     try:
                         for event in model_stream:

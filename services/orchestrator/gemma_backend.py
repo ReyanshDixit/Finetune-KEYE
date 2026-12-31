@@ -20,6 +20,7 @@ from pathlib import Path
 from context.builder import ContextBudgetExceeded
 
 from .ollama_backend import ModelUnavailableError
+from .candidate_constraints import generation_fields
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = "gemma-native"
@@ -388,7 +389,7 @@ class NativeGemmaBackend:
             raise fail("Candidate is not ready")
         return {"models": [{"name": MODEL}]}
 
-    def stream(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False):
+    def stream(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False, output_constraint=None):
         del prompt
         if (long_code or task != "answer" or type(max_output_tokens) is not int
                 or not 1 <= max_output_tokens <= OUTPUT):
@@ -396,10 +397,14 @@ class NativeGemmaBackend:
         rows = normalize_messages(messages)
         if rows[0]["content"] != pinned_prompt():
             raise fail("Unexpected candidate system prompt")
+        try:
+            fields = generation_fields(output_constraint)
+        except ValueError as exc:
+            raise fail("Unsupported candidate output constraint") from exc
         body = json.dumps({"model": MODEL, "messages": rows, "stream": True,
                            "stream_options": {"include_usage": True}, "temperature": 0,
                            "seed": 42, "max_tokens": max_output_tokens,
-                           "chat_template_kwargs": {"enable_thinking": False}},
+                           "chat_template_kwargs": {"enable_thinking": False}, **fields},
                           ensure_ascii=False).encode("utf-8")
         if len(body) > MAX_BODY:
             raise fail("Candidate request exceeds wire budget")
@@ -434,6 +439,8 @@ class NativeGemmaBackend:
                     raise fail("Candidate stopped")
                 if event["kind"] == "done":
                     check_memory(memory_snapshot())
+                    if output_constraint == "roman" and not re.fullmatch(r"[A-Za-z][ -~\n\t]*", event["text"]):
+                        raise fail("Candidate output violated Latin-script constraint")
                 yield event
         except ContextBudgetExceeded:
             raise
@@ -446,9 +453,9 @@ class NativeGemmaBackend:
                 conn.close()
             self.admission.release()
 
-    def generate(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False):
+    def generate(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False, output_constraint=None):
         terminal = None
-        for event in self.stream(prompt, max_output_tokens, task, messages, long_code=long_code):
+        for event in self.stream(prompt, max_output_tokens, task, messages, long_code=long_code, output_constraint=output_constraint):
             if event["kind"] == "done":
                 terminal = event
         if terminal is None:
