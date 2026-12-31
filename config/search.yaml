@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "candidate_only": true,
+  "enabled_by_default": false,
+  "candidate_auto_env": "KEYE_OPTIMIZE_RAG_AUTO=1",
+  "deep_reasoning_env": "KEYE_OPTIMIZE_RAG_DEEP=1",
+  "primary": "tavily",
+  "fallback": "serper",
+  "max_results_per_query": 5,
+  "total_timeout_seconds": 3,
+  "chunk_tokens": 512,
+  "overlap_tokens": 64,
+  "max_context_chunks": 3,
+  "factual": "required; no model answer if evidence unavailable",
+  "procedural": "optional; explicit opt-in",
+  "conversational": "no search",
+  "max_subqueries": 5,
+  "deep_output_target": [500, 1500],
+  "privacy": "Public-safe query only. No personal inputs, attachments, or prompt overrides transmitted."
+}
