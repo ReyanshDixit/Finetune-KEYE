@@ -87,7 +87,7 @@ model and its GGUF remain untouched; no new Ollama tag is registered.
 
 **Not ready to replace the active model.** On an authorized compatible GPU,
 first materialize the public upstream snapshot directly from the pinned
-revision into a local directory; verify every configured file hash. Then,
+revision into a local directory; materialize only the exact pinned files (README, LICENSE and .gitattributes may be present), and verify every configured file hash. Then,
 after separate candidate review, create a local approval JSON with
 `approved: true`, the exact `candidate_sha256` from the quarantine
 manifest, and the list of approved `case_id` values. This is training
@@ -101,7 +101,7 @@ python3 -B training/gemma4_candidate.py --dataset "$EXPANSION" --train \
 
 The GPU run must check native template alignment for all rows, verify
 the text LoRA targets and finite gradients, persist checksummed resumable
-checkpoints and record real loss, token throughput, wall time and peak VRAM.
+checkpoints and atomically publish `completed/adapter` and `completed/training_report.json` together. Record real loss, token throughput, wall time and peak VRAM.
 After a completed and reviewed adapter, merge into the **same pinned upstream
 high-precision checkpoint** in an isolated output directory. Use an explicitly
 versioned llama.cpp converter supporting Gemma 4 and its multimodal projector;
@@ -124,8 +124,8 @@ as rollback.
 |---|---:|---|
 | `python3 -B training/gemma4_candidate.py --dataset "$EXPANSION"` | 0 | 2070 / 20 existing rows, 24 / 9 format quarantine / holdout, zero exact overlap |
 | Same command with `--train` | 1 | PyTorch/CUDA training stack absent; zero optimizer steps |
-| `python3 -B -m unittest training.test_gemma4_candidate -v` | 0 | 4 tests; 11 authored Python programs checked |
-| `python3 -B -m unittest discover -s training -v` | 0 | 29 tests |
+| `python3 -B -m unittest training.test_gemma4_candidate -v` | 0 | 7 tests; 11 authored Python programs checked |
+| `python3 -B -m unittest discover -s training -v` | 0 | 32 tests |
 | `python3 -B -m unittest discover -s tests -v` | 0 | 851 total, 3 skipped |
 | `python3 -B -m unittest discover -s eval -v` | 0 | 124 tests |
 | `python3 -m compileall -q training src tests scripts` | 0 | Syntax compilation |
@@ -135,3 +135,5 @@ as rollback.
 | `npm run typecheck && npm run lint && npm run build` | 0 | Frontend typecheck, lint and build |
 
 The tests validate preparation, not trained model quality. No new live model generation, quantized artifact, or production promotion occurred.
+
+Independent review confirmed the pinned simple-string template structure and rejected model promotion pending native processor/forward-backward evidence. The candidate now rejects unpinned files, probes required training dependencies and available VRAM, and publishes final artifacts as one directory; a failure-injection regression checks recovery before publication. Layer coverage and nonzero gradient checks on the actual model, full private V3 dataset admission, GGUF export and speed/quality comparison remain unresolved. Hosted CI covers Python checks, not the locally verified UI fixtures.

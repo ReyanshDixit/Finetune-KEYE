@@ -1,6 +1,6 @@
 """Local-only Gemma 4 candidate admission and text LoRA training. No deployment path."""
 from __future__ import annotations
-import argparse, hashlib, json, math, os, random, re, time, unicodedata
+import argparse, hashlib, importlib, json, math, os, random, re, tempfile, time, unicodedata
 from collections import Counter
 from pathlib import Path
 try:
@@ -107,6 +107,9 @@ def encode(processor,row,system,max_length):
     if not any(label!=-100 for label in labels[1:]): raise ValueError("no supervised answer")
     return ids,labels
 def verify_snapshot(path, config):
+    permitted=set(config["files"])|{"README.md","LICENSE",".gitattributes"}
+    if any(entry.name not in permitted or not entry.is_file() for entry in path.iterdir()):
+        raise ValueError("snapshot contains unexpected files; materialize only pinned snapshot files")
     for filename,digests in config["files"].items():
         f=path/filename
         if not f.is_file(): raise ValueError(f"missing pinned snapshot file {filename}")
@@ -123,7 +126,25 @@ def preflight(config):
     if not torch.cuda.is_available(): return "CUDA GPU unavailable"
     if not torch.cuda.is_bf16_supported(including_emulation=False): return "native BF16 unavailable"
     if torch.cuda.get_device_properties(0).total_memory/2**30 < config["min_vram_gb"]: return "GPU VRAM below conservative 24 GiB candidate floor"
+    for package in ("transformers","peft","bitsandbytes","accelerate"):
+        try: importlib.import_module(package)
+        except Exception: return f"training dependency unavailable: {package}"
+    free,_=torch.cuda.mem_get_info(0)
+    if free/2**30 < config["min_vram_gb"]-1: return "available GPU VRAM below candidate safety floor"
     return None
+def publish_candidate(output, model, identity, resume, report):
+    final=output/"completed"
+    if final.exists(): raise ValueError("refusing overwrite")
+    with tempfile.TemporaryDirectory(prefix=".final-",dir=output) as tmp:
+        stage=Path(tmp)/"completed";stage.mkdir()
+        adapter=stage/"adapter";model.save_pretrained(adapter,safe_serialization=True)
+        manifest=write_adapter_manifest(adapter,adapter/"adapter_manifest.json",identity["dataset_sha256"],identity["config_sha256"],MODEL,PIN,42,resume)
+        manifest["candidate_identity"]=identity
+        (adapter/"adapter_manifest.json").write_text(json.dumps(manifest,indent=2,sort_keys=True)+chr(10))
+        verify_adapter_manifest(adapter/"adapter_manifest.json")
+        (stage/"training_report.json").write_text(json.dumps({**report,"manifest":manifest},indent=2)+"\n")
+        if final.exists(): raise ValueError("refusing overwrite")
+        stage.rename(final)
 def train(config, directory, snapshot, output, system_path, train_rows, holdout_rows, approval_hash, format_manifest):
     import numpy as np
     import torch
@@ -139,7 +160,7 @@ def train(config, directory, snapshot, output, system_path, train_rows, holdout_
     identity={"base_model":MODEL,"base_revision":PIN,"config_sha256":sha256_file(CONFIG),"dataset_sha256":sha256_file(directory/"train.jsonl"),"holdout_sha256":sha256_file(directory/"holdout.jsonl"),"system_sha256":sha256_file(system_path),"format_approval_sha256":approval_hash,"format_train_sha256":format_manifest["files"]["candidates"]["sha256"],"format_holdout_sha256":format_manifest["files"]["holdout"]["sha256"],"seed":config["seed"]}
     resume=resolve_resume_checkpoint(output)
     cursor=checkpoint_metadata(resume,identity) if resume else None
-    if (output/"adapter").exists() or (output.exists() and any(output.iterdir()) and not resume): raise ValueError("refusing overwrite")
+    if (output/"completed").exists() or (output/"adapter").exists() or (output.exists() and any(output.iterdir()) and not resume): raise ValueError("refusing overwrite")
     torch.cuda.reset_peak_memory_stats()
     started=time.perf_counter()
     quant=BitsAndBytesConfig(load_in_4bit=True,bnb_4bit_quant_type="nf4",bnb_4bit_use_double_quant=True,bnb_4bit_compute_dtype=torch.bfloat16)
@@ -185,16 +206,10 @@ def train(config, directory, snapshot, output, system_path, train_rows, holdout_
     model.eval()
     with torch.no_grad(): vals=[float(loss(ex).detach().cpu()) for ex in validation]
     if any(not math.isfinite(x) for x in vals): raise RuntimeError("nonfinite holdout loss")
-    adapter=output/"adapter";model.save_pretrained(adapter,safe_serialization=True)
-    manifest=write_adapter_manifest(adapter,adapter/"adapter_manifest.json",identity["dataset_sha256"],identity["config_sha256"],MODEL,PIN,42,resume)
-    manifest["candidate_identity"]=identity
-    tmp=adapter/"adapter_manifest.json.tmp"
-    tmp.write_text(json.dumps(manifest,indent=2,sort_keys=True)+chr(10))
-    os.replace(tmp,adapter/"adapter_manifest.json")
-    verify_adapter_manifest(adapter/"adapter_manifest.json")
     duration=elapsed+time.perf_counter()-started
-    report={"status":"completed_candidate","identity":identity,"promotion_mode":"manual","runtime_defaults_modified":False,"train_loss_curve":losses,"eval_loss_curve":vals,"tokens_per_second":tokens/duration,"peak_vram_gb":max(peak,torch.cuda.max_memory_allocated()/2**30),"wall_clock_seconds":duration,"steps":steps,"target_modules":targets,"manifest":manifest}
-    (output/"training_report.json").write_text(json.dumps(report,indent=2)+"\n")
+    report={"status":"completed_candidate","identity":identity,"promotion_mode":"manual","runtime_defaults_modified":False,"train_loss_curve":losses,"eval_loss_curve":vals,"tokens_per_second":tokens/duration,"peak_vram_gb":max(peak,torch.cuda.max_memory_allocated()/2**30),"wall_clock_seconds":duration,"steps":steps,"target_modules":targets}
+    publish_candidate(output,model,identity,resume,report)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--dataset",type=Path,required=True);p.add_argument("--snapshot",type=Path);p.add_argument("--output",type=Path);p.add_argument("--system",type=Path);p.add_argument("--format-approval",type=Path);p.add_argument("--train",action="store_true")
@@ -212,6 +227,7 @@ def main():
     if sha256_file(args.system)!="623a59cf887e6e8f8a3b71f58f2ab3034e75c27412cdac4bdad2beda0db4a51d": raise ValueError("pinned KEYE system prompt mismatch")
     if args.output.resolve().is_relative_to(ROOT): raise ValueError("keep private output outside repository")
     approval=admit_formats(args.format_approval,candidates,format_manifest)
+    print(json.dumps({"format_admission":"approved_exact_candidates","approval_sha256":approval}),flush=True)
     os.umask(0o077)
     train(c,args.dataset,args.snapshot,args.output,args.system,train_rows+candidates,holdout+format_held,approval,format_manifest)
     return 0

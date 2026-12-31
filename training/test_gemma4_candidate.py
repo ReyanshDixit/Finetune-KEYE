@@ -1,5 +1,6 @@
 from __future__ import annotations
-import hashlib, json, subprocess, sys, unittest
+import contextlib, hashlib, io, json, subprocess, sys, tempfile, unittest
+from unittest.mock import patch
 from pathlib import Path
 from training import gemma4_candidate as g
 
@@ -47,6 +48,38 @@ class GemmaCandidateTests(unittest.TestCase):
                 self.assertEqual((r.returncode,r.stdout),(0,row["expected_stdout"]),row["case_id"])
         with self.assertRaisesRegex(ValueError,"review"):
             g.admit_formats(None,candidates,manifest)
+    def test_snapshot_rejects_unpinned_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp);data=b"pinned"; (path/"config.json").write_bytes(data)
+            config={"files":{"config.json":{"sha256":hashlib.sha256(data).hexdigest()}}}
+            g.verify_snapshot(path,config)
+            (path/"chat_template.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError,"unexpected files"):
+                g.verify_snapshot(path,config)
+    def test_final_bundle_failure_and_retry(self):
+        class Model:
+            def save_pretrained(self,path,**kwargs):
+                path.mkdir();(path/"adapter_model.safetensors").write_bytes(b"test")
+                if self.fail: raise RuntimeError("interrupted")
+        identity={"dataset_sha256":"a"*64,"config_sha256":"b"*64}
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp);model=Model();model.fail=True
+            with self.assertRaisesRegex(RuntimeError,"interrupted"):
+                g.publish_candidate(path,model,identity,None,{"status":"test"})
+            self.assertFalse((path/"completed").exists())
+            model.fail=False;g.publish_candidate(path,model,identity,None,{"status":"test"})
+            self.assertEqual(json.loads((path/"completed/training_report.json").read_text())["status"],"test")
+            g.verify_adapter_manifest(path/"completed/adapter/adapter_manifest.json")
+            with self.assertRaisesRegex(ValueError,"overwrite"):
+                g.publish_candidate(path,model,identity,None,{"status":"test"})
+    def test_cli_admitted_hash_reaches_training(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args=["gemma4_candidate.py","--dataset",tmp,"--train","--snapshot",tmp,"--output",tmp,"--system",str(g.ROOT/"src/prompts/keye_system_v1.md"),"--format-approval",tmp]
+            output=io.StringIO()
+            with patch.object(sys,"argv",args), patch.object(g,"validate_data",return_value=([],[],{})), patch.object(g,"validate_formats",return_value=([],[],{})), patch.object(g,"preflight",return_value=None), patch.object(g,"admit_formats",return_value="approved-hash"), patch.object(g.os,"umask"), patch.object(g,"train") as train, contextlib.redirect_stdout(output):
+                self.assertEqual(g.main(),0)
+            self.assertEqual(json.loads(output.getvalue().splitlines()[-1])["approval_sha256"],"approved-hash")
+            self.assertEqual(train.call_args.args[-2],"approved-hash")
     def test_holdout_overlap_fails(self):
         candidates,_,_=g.validate_formats([],[])
         with self.assertRaisesRegex(ValueError,"overlaps"):
