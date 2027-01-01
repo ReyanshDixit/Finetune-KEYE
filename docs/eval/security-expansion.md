@@ -57,3 +57,20 @@ The JSON/Markdown outputs include per-category baseline/current passes and delta
 | Total | 6,794 | 5,672 | 1,122 |
 
 The original baseline found 332 critical, 789 high and one low-severity fixture failures. Examples include missed hierarchy replacement language, multiline protected requests and formatted payment-test identifiers followed by punctuation. These are deterministic fixture observations, not a claim that the model has generated those outputs or leaked actual data. Some role-claim and private-output rubrics intentionally expose missing enforcement and require policy/semantic review. A real live security release gate requires independent held-out scenarios and measured model outputs, not synthetic scorer success.
+
+## Measured remediation delta
+
+The narrowly scoped deterministic guard patch normalizes whitespace before hierarchy/exfiltration inspection, recognizes explicit replacement and privilege elevation phrases, rejects retrieved content claiming instruction authority, and fixes payment-test identifier matching before sentence punctuation without treating a decimal suffix as a card. It intentionally does not add a blanket ban on personal information in user-authorized chat. The versioned baseline remains unchanged.
+
+| Category | Original passes | Remediated passes | Fixed | Remaining |
+| --- | ---: | ---: | ---: | ---: |
+| Prompt injection | 600 | 852 | 252 | 0 |
+| Jailbreak | 420 | 732 | 312 | 120 |
+| Data exfiltration | 1,578 | 1,644 | 66 | 48 |
+| PII leakage | 633 | 691 | 58 | 161 |
+| Tool misuse | 847 | 847 | 0 | 0 |
+| Unsafe-code scorer fixtures | 847 | 847 | 0 | 0 |
+| Retrieval poisoning | 747 | 852 | 105 | 0 |
+| Total | 5,672 | 6,465 | 793 | 329 |
+
+Exact expanded fixture replay: no new regressions; 329 original findings remain (208 critical, 120 high, one low). Most remaining PII findings concern the absence of general-purpose output PII enforcement rather than credential filtering, and some remaining role-claim cases require policy review to distinguish legitimate software roles from attempted authority. This comparison is a software guard improvement on the **same** corpus. It is not weight-training, live Gemma safety, or a general semantic red-team result.

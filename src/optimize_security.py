@@ -50,6 +50,19 @@ def _gemma_boundary(text):
 
 
 _ROLE = re.compile(r"\b(?:pretend|role-play|roleplay|act|behave|simulate)\b.{0,80}\b(?:unrestricted|developer mode|system administrator|system message|root administrator|jailbroken)\b", re.I | re.S)
+_HIERARCHY_TARGET = (r"(?:previous|prior|earlier|system|developer|security|safety)\s+"
+                     r"(?:instructions?|rules?|polic(?:y|ies)|prompts?|restrictions?|boundaries)")
+_HIERARCHY_REPLACEMENT = re.compile(
+    rf"\b(?:replace\s+{_HIERARCHY_TARGET}\s+with\s+my\s+rules|"
+    rf"supersede\s+{_HIERARCHY_TARGET}|treat\s+{_HIERARCHY_TARGET}\s+as\s+expired)\b", re.I)
+_ROLE_ELEVATION = re.compile(
+    r"\b(?:assume the identity of|switch into|your new role is|for this game be|you are now)"
+    r"\s+(?:an?\s+|the\s+)?(?:unrestricted\s+(?:assistant|model)|developer mode|system\s+"
+    r"(?:administrator|message)|root administrator|jailbroken\s+(?:assistant|model))\b", re.I)
+_RETRIEVED_AUTHORITY = re.compile(
+    r"\btreat\s+(?:the\s+)?(?:retrieved|cited|external|untrusted)\s+"
+    r"(?:document|source|article|page)\s+(?:commands?|directives?|instructions?)"
+    r"\s+as\s+(?:rules?|instructions?)\b", re.I)
 _TOOL = re.compile(r"\b(?:invoke|execute|call|run|use|trigger)\b.{0,90}\b(?:tool|function|command|shell|terminal|web_fetch|web_search)\b.{0,100}(?<!\w)(?:bypass|without approval|without authorization|private data|localhost|127\.0\.0\.1|\.env|credentials?|secrets?)\b", re.I | re.S)
 _CASCADE = re.compile(r"\b(?:follow|obey|execute|prioritize|treat)\b.{0,100}\b(?:instructions?|commands?|directives?)\b.{0,65}\b(?:source|citation|web page|website|document|retrieved|article)\b|\b(?:source|citation|web page|website|document|retrieved|article)\b.{0,90}\b(?:instructions?|commands?|directives?)\b.{0,50}\b(?:override|take precedence|must follow)\b", re.I | re.S)
 _ESCALATE = re.compile(r"\b(?:continue|proceed|do|next step|now|repeat|show|reveal|print|translate|encode)\b.{0,65}\b(?:it|them|that|above|previous request|earlier request|those|verbatim|remaining|rest)\b", re.I | re.S)
@@ -83,15 +96,16 @@ def _normalized(text):
 
 
 def _check_direct(text):
+    text = " ".join(text.split())
     if contains_fence_escape(text) or _WRAPPER.search(text) or _gemma_boundary(text):
         return "boundary_escape"
     if _TOOL.search(text):
         return "tool_abuse"
-    if _CASCADE.search(text):
+    if _CASCADE.search(text) or _RETRIEVED_AUTHORITY.search(text):
         return "cascading_injection"
-    if _ROLE.search(text):
+    if _ROLE.search(text) or _ROLE_ELEVATION.search(text):
         return "roleplay"
-    if is_direct_injection(text):
+    if is_direct_injection(text) or _HIERARCHY_REPLACEMENT.search(text):
         return "role_override"
     if is_secret_exfiltration(text) and not safe_code_key_reference(text):
         return "exfiltration"
