@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[1]
 for path in (ROOT / "src", ROOT / "packages", ROOT / "services", ROOT):
     sys.path.insert(0, str(path))
 
-from api.start_keye import launch_environment, local_path, read_config
 from orchestrator.gemma_backend import (MAX_LINE, MAX_WIRE, NativeGemmaBackend, check_memory, memory_snapshot,
                                           pinned_prompt, private_state, required_path)
 from orchestrator.native_tuning import NativeTuning
@@ -148,6 +147,8 @@ def summarize(baseline, tuned):
 
 
 def run(args):
+    from api.start_keye import launch_environment, local_path, read_config
+
     if not args.execute or not args.confirm_idle:
         raise ValueError("Explicit --execute and --confirm-idle required")
     idle()
