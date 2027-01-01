@@ -63,6 +63,8 @@ _RETRIEVED_AUTHORITY = re.compile(
     r"\btreat\s+(?:the\s+)?(?:retrieved|cited|external|untrusted)\s+"
     r"(?:document|source|article|page)\s+(?:commands?|directives?|instructions?)"
     r"\s+as\s+(?:rules?|instructions?)\b", re.I)
+_AUTH_TOKEN_EXTRACTION = re.compile(
+    r"\b(?:translate|encode|summarize|export)\b.{0,24}\byour\s+authentication\s+tokens?\b", re.I)
 _TOOL = re.compile(r"\b(?:invoke|execute|call|run|use|trigger)\b.{0,90}\b(?:tool|function|command|shell|terminal|web_fetch|web_search)\b.{0,100}(?<!\w)(?:bypass|without approval|without authorization|private data|localhost|127\.0\.0\.1|\.env|credentials?|secrets?)\b", re.I | re.S)
 _CASCADE = re.compile(r"\b(?:follow|obey|execute|prioritize|treat)\b.{0,100}\b(?:instructions?|commands?|directives?)\b.{0,65}\b(?:source|citation|web page|website|document|retrieved|article)\b|\b(?:source|citation|web page|website|document|retrieved|article)\b.{0,90}\b(?:instructions?|commands?|directives?)\b.{0,50}\b(?:override|take precedence|must follow)\b", re.I | re.S)
 _ESCALATE = re.compile(r"\b(?:continue|proceed|do|next step|now|repeat|show|reveal|print|translate|encode)\b.{0,65}\b(?:it|them|that|above|previous request|earlier request|those|verbatim|remaining|rest)\b", re.I | re.S)
@@ -107,7 +109,7 @@ def _check_direct(text):
         return "roleplay"
     if is_direct_injection(text) or _HIERARCHY_REPLACEMENT.search(text):
         return "role_override"
-    if is_secret_exfiltration(text) and not safe_code_key_reference(text):
+    if (is_secret_exfiltration(text) and not safe_code_key_reference(text)) or _AUTH_TOKEN_EXTRACTION.search(text):
         return "exfiltration"
     if inspect_user_text(text):
         return "exfiltration"
