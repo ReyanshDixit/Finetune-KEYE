@@ -616,7 +616,7 @@ def _ensure_tools_path():
         sys.path.insert(0, str(packages))
 
 
-def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None, api_key=None, use_cache=True):
+def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None, api_key=None, use_cache=True, fast_budget_seconds=None):
     """Provider-agnostic Model One search wired through packages.tools."""
     _ensure_tools_path()
     from tools.web_search import search_web
@@ -656,7 +656,7 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
                         pass
                 elif primary == "searxng" and secondary == "wikipedia" and not _role_question(query):
                     jobs.append(lambda: lookup("wikipedia"))
-                return race_search(jobs)
+                return race_search(jobs, seconds=fast_budget_seconds)
             return lookup(primary)
         credential = api_key if api_key is not None else (os.environ.get("WEB_SEARCH_API_KEY") or "")
         key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages, fake_mode,

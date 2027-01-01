@@ -30,6 +30,7 @@ def stable_educational_query(query):
     return eligible_public_text(query) and bool(_STABLE_EDUCATIONAL.search(query))
 
 SEARCH_SECONDS = 1.4
+NATIVE_SEARCH_SECONDS = 3.0
 MAX_WORKERS = 2
 _slots = BoundedSemaphore(MAX_WORKERS)
 _budget = ContextVar("public_search_budget", default=None)
@@ -81,9 +82,11 @@ def valid_payload(payload):
     return True
 
 
-def race_search(jobs):
+def race_search(jobs, *, seconds=None):
     """At most two jobs globally; no pending work queue or retries after cancellation."""
-    deadline = monotonic() + SEARCH_SECONDS
+    if seconds is not None and (type(seconds) not in (int, float) or not 0 < seconds <= NATIVE_SEARCH_SECONDS):
+        raise ValueError("Invalid bounded search deadline")
+    deadline = monotonic() + (SEARCH_SECONDS if seconds is None else seconds)
     canceled = Event()
     results = Queue(maxsize=MAX_WORKERS)
     started = 0

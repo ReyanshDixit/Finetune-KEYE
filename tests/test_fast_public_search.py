@@ -64,6 +64,19 @@ class FastPublicSearchTests(unittest.TestCase):
         self.wait_workers()
         self.assertEqual(race_search([lambda: result()]), result())
 
+    def test_native_budget_override_is_bounded_and_isolated(self):
+        with patch.object(search_budget, "SEARCH_SECONDS", .01):
+            def late_valid():
+                time.sleep(.05)
+                budget_checkpoint()
+                return result()
+            self.assertEqual(race_search([late_valid])["search_reason"], "deadline")
+            self.wait_workers()
+            self.assertEqual(race_search([late_valid], seconds=.25), result())
+        for invalid in (True, 0, -1, 3.1, float("inf"), float("nan"), "3"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                race_search([lambda: self.fail("must not dispatch")], seconds=invalid)
+
     def test_cancellation_prevents_new_stage_and_cache(self):
         release = threading.Event(); after=[]
         def slow():
