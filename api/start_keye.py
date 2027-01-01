@@ -104,6 +104,8 @@ def main():
     parser.add_argument("--config", type=Path, help="Absolute local owner-only JSON configuration")
     parser.add_argument("--verify-only", action="store_true", help="Check private artifact digests without starting a server")
     parser.add_argument("--install", action="store_true", help="Install locked frontend dependencies if missing")
+    parser.add_argument("--tuning", choices=("baseline", "compact", "chat", "agent"),
+                        help="Opt in to hardware-gated native inference tuning")
     args = parser.parse_args()
     if args.verify_only and args.install:
         parser.error("--verify-only does not install dependencies")
@@ -114,6 +116,8 @@ def main():
             raise ValueError("Launcher configuration must stay outside the repository")
         config = read_config(config_path, optional=args.config is None)
         env = launch_environment(args.profile, os.environ, home, config, verify_only=args.verify_only)
+        if args.tuning is not None:
+            env["KEYE_NATIVE_TUNING"] = args.tuning
         command = [sys.executable, "-B", "-m", "api.keye_chat", "--profile", args.profile]
         if args.verify_only:
             command.append("--verify-only")

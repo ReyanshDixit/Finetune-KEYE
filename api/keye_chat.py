@@ -10,7 +10,7 @@ from contextlib import contextmanager
 
 from .server import ROOT, build_runtime, make_server
 from .model_profiles import NativeProfileController, FULL_PROFILES
-from orchestrator.gemma_backend import (BACKEND, CONTEXT, OUTPUT, PROFILES,
+from orchestrator.gemma_backend import (BACKEND, OUTPUT, PROFILES,
                                          NativeGemmaBackend, pinned_prompt,
                                          private_state, required_path, verify_artifacts)
 from orchestrator.models import load_catalog
@@ -43,14 +43,14 @@ def verified_runtime(profile="pilot-q4", backbone=None):
         catalog["by_id"]["model-one"].update(
             display_name="KeyE 0.1 (Gemma candidate)", base_model="Gemma 4 E2B",
             adapter=provider.adapter_id, backend=BACKEND,
-            context_window=CONTEXT, max_output_tokens=OUTPUT,
+            context_window=provider.context_window, max_output_tokens=OUTPUT,
             supports_tools=False,
             supports_web_search=candidate_public_search_configured(),
         )
         audit = SecurityAudit(state / "security_audit.jsonl", secrets.token_bytes(32))
         runtime = build_runtime(
             backend=BACKEND, fake_mode=False, primary_model=provider,
-            model_context_window=CONTEXT, max_output_tokens=OUTPUT,
+            model_context_window=provider.context_window, max_output_tokens=OUTPUT,
             catalog=catalog, system_prompt=prompt, candidate_security_audit=audit,
         )
         yield runtime
@@ -85,6 +85,7 @@ def configure_public_search():
     os.environ.setdefault("ASSISTANT_WEB_SEARCH", "1")
     os.environ.setdefault("WEB_SEARCH_PROVIDER", "mwmbl")
     os.environ.setdefault("KEYE_FAST_SEARCH", "1")
+    os.environ.setdefault("KEYE_AGENTIC_RETRIEVAL", "1")
 
 
 def mobile_host(value):

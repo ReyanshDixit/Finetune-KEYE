@@ -1,0 +1,73 @@
+# Local knowledge and bounded web fallback
+
+## Configuration
+
+This optional runtime path does not change model weights or training data. It is enabled when a local knowledge snapshot is configured, `KEYE_AGENTIC_RETRIEVAL=1` is set, or the request explicitly includes `use_web`. Existing callers that omit these settings retain the previous search routing. The existing UI's retrieval switch continues to work.
+
+```sh
+export KEYE_AGENTIC_RETRIEVAL=1
+export ASSISTANT_WEB_SEARCH=1
+export WEB_SEARCH_PROVIDER=searxng
+export SEARXNG_BASE_URL=https://search.example.org
+```
+
+Replace the example URL with your own approved SearXNG origin or its application base path, not the `/search` endpoint. Configure the instance using its [official installation instructions](https://docs.searxng.org/admin/installation.html). Merge JSON output into its existing `settings.yml`:
+
+```yaml
+search:
+  formats:
+    - html
+    - json
+```
+
+See the official [search settings](https://docs.searxng.org/admin/settings/settings_search.html) and [search API](https://docs.searxng.org/dev/search_api.html). Keep its existing rate limits and access protections. A manual public-query probe is:
+
+```sh
+curl --fail --max-time 10 --get 'https://search.example.org/search' \
+  --data-urlencode 'q=Python programming language' \
+  --data-urlencode 'format=json'
+```
+
+Only an operator-chosen public HTTPS endpoint on port 443, without credentials or query/fragment components, is accepted. Private/loopback addresses, private DNS resolutions, insecure TLS and redirects to disallowed addresses are not enabled by this upgrade. A localhost-only SearXNG instance is not supported by the existing SSRF boundary; do not disable that boundary to make it work. No community instance or paid provider is hardcoded. SearXNG forwards queries to its configured engines, so only public, non-sensitive requests can enter this path.
+
+Set `KEYE_KNOWLEDGE_DIR`, `KEYE_KNOWLEDGE_ENCODER`, and `KEYE_KNOWLEDGE_RERANKER` to your local calibrated knowledge snapshot and matching model directories. The knowledge store has its own ingestion and calibration instructions.
+
+## API
+
+Existing endpoint: `POST /v1/chat/stream`, with the same SSE contract. New optional field:
+
+| Field | Behavior |
+| --- | --- |
+| `use_web: true` | Permit a web fallback if operator-level external search is enabled and the request passes privacy, intent, and security validation. |
+| `use_web: false` | Explicitly prohibit every external search path; local knowledge can still answer when its calibrated confidence is sufficient. |
+| omitted | Use the configured runtime policy; operator-level search remains opt-in. |
+| `retrieval: false` | Preserve the existing explicit no-retrieval contract; this takes precedence over `use_web: true`. |
+
+The new field is strictly Boolean. Requests with local attachments cannot set it to true. Supplied private snippets are not sent to external providers. Plain greetings, identity, math and other non-lookup routes preserve existing local execution. Examples:
+
+```json
+{"messages":[{"role":"user","content":"What is Python?"}],"use_web":false}
+```
+
+```json
+{"messages":[{"role":"user","content":"What are the latest Python releases?"}],"use_web":true}
+```
+
+## Decision and verification
+
+1. Classify the current prompt using the existing routing and privacy checks. Screen the original prompt before rewriting or truncation, including encoded and sensitive content.
+2. Query the local calibrated hybrid store. The internal result exposes `confidence`, `threshold` and `status`; high-confidence results with valid timestamp, source URL and safe complete excerpt become evidence. Selection confidence is not an answer truth score. Uncalibrated or low-confidence data never authorizes factual output. Current officeholders and fresh facts require live evidence even if a static match scores well.
+3. On a miss, check `use_web` and the operator policy. Try configured self-hosted SearXNG, then Mwmbl, then Wikipedia, stopping after a relevant valid result. Explicit Wikipedia-only queries stay Wikipedia-only. An invalid or missing SearXNG URL skips that provider; fake or unknown provider configuration never dispatches real network calls.
+4. Enforce at most one local worker, a two-second local response deadline, the existing global two-search-worker limit and three-second aggregate web deadline. Divide the remaining deadline among remaining providers. A cold local load may continue warming in the one admitted daemon worker, but the requesting turn is not blocked indefinitely and another local worker is not spawned while it is busy. A provider may have roughly one second when all three are available; slow results may therefore be skipped. Cached responses are disabled for evidence in this path.
+5. Accept at most three bounded excerpts, apply the existing safe URL/credential checks, sanitize instruction-like content, and require lexical relevance for web snippets. This conservative relevance filter can reject legitimate semantic matches, especially long or multilingual requests. Retrieved material stays inside untrusted-context fences; private inputs and attachment content are not transmitted. Existing provider rate limiting and DNS pinning remain in place.
+6. For the native runtime, use the existing JSON schema to generate an answer plus allowed source IDs. Before releasing any answer delta, require each complete factual sentence to match an actual retained excerpt sentence, with a single trailing citation list referencing all and only the cited evidence. Reject unsupported claims, swapped inline citations, unknown citation IDs, incomplete/oversized generations, and unsafe output. Append citations only from server-validated source metadata.
+
+The validator is deliberately extractive, not a semantic natural-language entailment model or independent fact-checker. Provider excerpts can still be inaccurate, misleading, or stale. The strict rule protects against invented claims but may refuse valid paraphrases, truncated snippets, or otherwise useful answers. No live provider response latency, factual accuracy, or semantic recall is certified by the offline tests. In particular this is not an unrestricted browsing agent: it uses bounded search excerpts, not arbitrary web page execution.
+
+## Offline verification
+
+```sh
+python -m unittest discover -s tests -p 'test_agentic_retrieval.py' -v
+```
+
+Tests use a real hybrid retrieval fixture store with injected deterministic encoder/index/reranker and mocked provider and model transports. They cover the local-answer route, three-provider fallback, disabled web, private queries, fresh data, citation mismatch, claim grounding, native/streamed output, bounded cold load and capacity. No live network, GPU, or training run is required.
