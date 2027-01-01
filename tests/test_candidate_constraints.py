@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services"))
-from orchestrator.candidate_constraints import explicit_roman_prompt, generation_fields, output_constraint
+from orchestrator.candidate_constraints import explicit_roman_prompt, generation_fields, output_constraint, decode_grounded_answer
 from orchestrator.interactive_formats import FLOW_GUIDANCE, candidate_format_guidance
 from orchestrator.interactive_json import candidate_interactive_retry_needed, normalize_interactive_json
 
@@ -37,6 +37,30 @@ class CandidateConstraintTests(unittest.TestCase):
         for prompt in ("Explain what a flowchart does.", "Draw a flowchart as Mermaid.",
                        "Create a poll with four options.", "Draw a flowchart. Return only raw JSON."):
             self.assertNotEqual(candidate_format_guidance(prompt), FLOW_GUIDANCE)
+
+    def test_grounded_schema_binds_retained_ids_and_rejects_fabricated_markup(self):
+        req = {"task": "answer", "raw_prompt": "Search the web for NASA Artemis", "plan": {"native_public_search": True},
+               "sources": [{"citation": 1}, {"citation": 3}]}
+        self.assertEqual(output_constraint(req), {"output_constraint": "grounded:1,3"})
+        schema = generation_fields("grounded:1,3")["response_format"]["schema"]
+        self.assertEqual(schema["properties"]["citations"]["items"]["enum"], [1, 3])
+        self.assertEqual(schema["properties"]["citations"]["minItems"], 1)
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(decode_grounded_answer('{"answer":"Artemis is a NASA program.","citations":[3]}', (1,3)),
+                         ("Artemis is a NASA program.",(3,)))
+        for text in ('{"answer":"Evidence","citations":[2]}', '{"answer":"Evidence","citations":[]}',
+                     '{"answer":"Evidence","citations":[1,1]}', '{"answer":"Evidence","citations":[true]}',
+                     '{"answer":"Evidence"}', '{"answer":"A","answer":"B","citations":[1]}',
+                     '{"answer":"Evidence https://unverified.example/x","citations":[1]}',
+                     '{"answer":"Evidence [9]","citations":[1]}', '{"answer":"Evidence (retrieved 2025-01-01)","citations":[1]}',
+                     '{"answer":"  ","citations":[1]}', 'Evidence [1]'):
+            self.assertIsNone(decode_grounded_answer(text,(1,3)), text)
+        for constraint in ("grounded:0", "grounded:2,2", "grounded:3,1", "grounded:4"):
+            with self.assertRaises(ValueError):
+                generation_fields(constraint)
+        for blocked in ({"prefix":"x"}, {"plan":{}}, {"sources":[{"citation":True}]},
+                        {"raw_prompt":"Return only a JSON object."}, {"visual_observation":True}):
+            self.assertEqual(output_constraint({**req, **blocked}), {})
 
     def test_fields_and_downstream_validation(self):
         self.assertEqual(generation_fields(None), {})
