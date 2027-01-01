@@ -83,6 +83,15 @@ class BenchmarkSuiteTests(unittest.TestCase):
             forged["profiles"]["full-q4"]["samples"].pop()
             with self.assertRaises(ValueError):
                 compare_reports(report, forged)
+            for field, value in (("seed", 999), ("repeat", 99), ("phase", "warmup"), ("prompt_id", "forged")):
+                forged = copy.deepcopy(report)
+                forged["profiles"]["full-q4"]["samples"][0][field] = value
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    compare_reports(report, forged)
+            forged = copy.deepcopy(report)
+            forged["workload"]["schedule_sha256"] = "0" * 64
+            with self.assertRaises(ValueError):
+                compare_reports(forged, forged)
 
     def test_actual_native_stream_parsing_requires_real_terminal_metrics(self):
         raw = b'data: {"content":"response","stop":false}\n\ndata: {"stop":true,"timings":{"prompt_n":10,"prompt_per_second":40,"predicted_n":5,"predicted_per_second":8}}\n\n'

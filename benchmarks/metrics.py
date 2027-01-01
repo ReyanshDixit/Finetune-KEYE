@@ -1,6 +1,7 @@
 import hashlib
 import json
 import math
+import random
 import time
 
 MAX_LINE = 65536
@@ -104,11 +105,22 @@ def compare_reports(baseline, candidate, *, max_regression=10.0):
     if not isinstance(workload, dict) or type(workload.get("repeats")) is not int or not 5 <= workload["repeats"] <= 10:
         raise ValueError("Reports must contain at least five repeats of the same workload")
     prompts = workload.get("prompts")
-    if not isinstance(prompts, list) or not prompts or any(not isinstance(row, dict) or not isinstance(row.get("sha256"), str) for row in prompts):
+    if not isinstance(prompts, list) or not prompts or any(not isinstance(row, dict) or not isinstance(row.get("name"), str) or not isinstance(row.get("sha256"), str) for row in prompts):
         raise ValueError("Benchmark workload prompt digests are missing")
     expected_digests = {row["sha256"] for row in prompts}
     if len(expected_digests) != len(prompts):
         raise ValueError("Benchmark prompt digests must be distinct")
+    seed = workload.get("seed")
+    if type(seed) is not int or not 0 <= seed <= 2**31 - 11:
+        raise ValueError("Invalid workload seed")
+    rng = random.Random(seed)
+    expected_schedule = []
+    for repeat in range(workload["repeats"]):
+        batch = list(prompts)
+        rng.shuffle(batch)
+        expected_schedule.extend((row["name"], row["sha256"], seed + repeat, repeat) for row in batch)
+    if sha256(json.dumps(expected_schedule)) != workload.get("schedule_sha256"):
+        raise ValueError("Benchmark schedule digest does not match the seeded workload")
     old_profiles = baseline.get("profiles", {})
     new_profiles = candidate.get("profiles", {})
     if not old_profiles or set(old_profiles) != set(new_profiles):
@@ -123,12 +135,12 @@ def compare_reports(baseline, candidate, *, max_regression=10.0):
             raise ValueError("Benchmark model digests do not match")
         def checked(profile_report):
             rows = profile_report.get("samples")
-            expected = old_profiles[profile]["samples"]
-            if (not isinstance(rows, list) or len(rows) != len(prompts) * workload["repeats"]
-                    or any(not isinstance(row, dict) for row in rows)
-                    or any(sum(row.get("prompt_sha256") == digest for row in rows) != workload["repeats"] for digest in expected_digests)
-                    or [row.get("prompt_sha256") for row in rows] != [row.get("prompt_sha256") for row in expected]):
-                raise ValueError("Sequential workloads are not equivalent")
+            if (not isinstance(rows, list) or len(rows) != len(expected_schedule)
+                    or any(not isinstance(row, dict) or row.get("phase") != "sequential"
+                           or type(row.get("seed")) is not int or type(row.get("repeat")) is not int for row in rows)
+                    or [(row.get("prompt_id"), row.get("prompt_sha256"), row["seed"], row["repeat"])
+                        for row in rows] != expected_schedule):
+                raise ValueError("Sequential workload rows do not match the seeded schedule")
             summary = summarize(rows)
             if summary != profile_report.get("summary"):
                 raise ValueError("Stored benchmark summary does not match raw samples")
