@@ -9,6 +9,7 @@ import threading
 from contextlib import contextmanager
 
 from .server import ROOT, build_runtime, make_server
+from .model_profiles import NativeProfileController, FULL_PROFILES
 from orchestrator.gemma_backend import (BACKEND, CONTEXT, OUTPUT, PROFILES,
                                          NativeGemmaBackend, pinned_prompt,
                                          private_state, required_path, verify_artifacts)
@@ -18,7 +19,7 @@ from orchestrator.retrieval import candidate_public_search_configured
 
 
 @contextmanager
-def verified_runtime(profile="pilot-q4"):
+def verified_runtime(profile="pilot-q4", backbone=None):
     src = str(ROOT / "src")
     if src not in sys.path:
         sys.path.append(src)
@@ -31,7 +32,8 @@ def verified_runtime(profile="pilot-q4"):
     for name in ("KEYE_PRIVATE_MOBILE_HOST", "KEYE_PRIVATE_MOBILE_PORT", "KEYE_FAST_SEARCH_SECONDARY"):
         os.environ.pop(name, None)
     server = required_path("KEYE_GEMMA_SERVER")
-    backbone = required_path("KEYE_GEMMA_BACKBONE")
+    if backbone is None:
+        backbone = required_path("KEYE_GEMMA_BACKBONE")
     ple = required_path("KEYE_GEMMA_PLE")
     state = private_state()
     prompt = pinned_prompt()
@@ -54,11 +56,34 @@ def verified_runtime(profile="pilot-q4"):
         yield runtime
     finally:
         provider.close()
+        if provider.process.poll() is None:
+            raise RuntimeError("Native process cleanup could not be confirmed; restart required")
+
+
+@contextmanager
+def managed_runtime(profile):
+    names = {"full-q4": "KEYE_GEMMA_FULL_Q4", "full-q5": "KEYE_GEMMA_FULL_Q5"}
+    configured = all(os.environ.get(name) for name in names.values())
+    if profile in names and os.environ.get(names[profile]):
+        if required_path(names[profile]) != required_path("KEYE_GEMMA_BACKBONE"):
+            raise ModelUnavailableError("Selected backbone does not match configured full profile", retryable=False)
+    if not configured or profile not in FULL_PROFILES:
+        with verified_runtime(profile) as runtime:
+            yield runtime, None
+        return
+    paths = {name: required_path(env_name) for name, env_name in names.items()}
+    other = next(name for name in FULL_PROFILES if name != profile)
+    verify_artifacts(paths[other], required_path("KEYE_GEMMA_PLE"), other)
+    manager = NativeProfileController(paths, verified_runtime)
+    try:
+        yield manager.switch(profile), manager
+    finally:
+        manager.close()
 
 
 def configure_public_search():
     os.environ.setdefault("ASSISTANT_WEB_SEARCH", "1")
-    os.environ.setdefault("WEB_SEARCH_PROVIDER", "wikipedia")
+    os.environ.setdefault("WEB_SEARCH_PROVIDER", "mwmbl")
     os.environ.setdefault("KEYE_FAST_SEARCH", "1")
 
 
@@ -95,7 +120,7 @@ def main():
     if not (web_root / "node_modules/vite/bin/vite.js").is_file():
         parser.error("Install the frontend dependencies with npm --prefix apps/web ci")
     try:
-        with verified_runtime(args.profile) as runtime, make_server(port=8191, runtime=runtime) as server:
+        with managed_runtime(args.profile) as (runtime, profiles), make_server(port=8191, runtime=runtime, profiles=profiles) as server:
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:

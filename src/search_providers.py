@@ -18,8 +18,8 @@ from datetime import datetime, timezone
 from urllib.parse import unquote, urlencode, urlsplit
 
 from privacy import contains_sensitive
-from search_budget import budget_deadline, budget_checkpoint, budget_active, valid_payload
-from retrieval import BLOCKED_HOSTS, _ENCODED_IPV4_HOST, _PinnedHTTPSConnection, _is_public_ip, html_to_text
+from search_budget import budget_deadline, budget_checkpoint, budget_active, valid_payload, eligible_public_text
+from retrieval import BLOCKED_HOSTS, _ENCODED_IPV4_HOST, _PinnedHTTPSConnection, _is_public_ip, html_to_text, validate_public_https_url
 from untrusted import sanitize_untrusted
 from web_search import MAX_BYTES, MAX_SOURCES, USER_AGENT, SearchError, clean_text, validate_language, validate_query, _role_question
 from web_search import search as wikipedia
@@ -28,6 +28,11 @@ TTL = 600
 FAST_TTL = 3600
 RATE = 20
 TIMEOUT = 5
+MWMBL_ENDPOINT = "https://api.mwmbl.org/api/v2/search/"
+MWMBL_INTERVAL = 1.1
+_MWMBL_HOST = "api.mwmbl.org"
+_NAT64_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+_mwmbl_last = None
 _cache = {}
 _calls = deque()
 _lock = threading.Lock()
@@ -55,6 +60,28 @@ def checked_query(query):
             continue
         if plain.isprintable():
             screen(plain)
+    return query
+
+
+def checked_public_query(query):
+    from retrieval import _ensure_tools_path
+    _ensure_tools_path()
+    query = checked_query(query)
+    if not eligible_public_text(query):
+        raise ValueError("Private query")
+    view = query
+    for _ in range(3):
+        for token in re.findall(r"[A-Za-z0-9+/_-]{12,}={0,2}", view):
+            try:
+                plain = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True).decode()
+            except (binascii.Error, UnicodeError):
+                continue
+            if plain.isprintable() and not eligible_public_text(plain):
+                raise ValueError("Private encoded query")
+        decoded = unquote(view)
+        if decoded == view:
+            break
+        view = decoded
     return query
 
 
@@ -127,12 +154,34 @@ def _json(base, query, language):
     parsed = _url(base)
     if parsed.query or parsed.fragment or not re.fullmatch(r"[/a-zA-Z0-9_.-]*", parsed.path):
         raise ValueError("Invalid search base path")
+    params = urlencode({"q": query, "language": language, "format": "json"})
+    return _request_json(parsed, parsed.path.rstrip("/") + "/search?" + params)
+
+
+def _mwmbl_public_addresses(addresses):
+    public_a = {ipaddress.IPv4Address(value) for value in addresses
+                if isinstance(ipaddress.ip_address(value), ipaddress.IPv4Address) and _public(value)}
+    retained = []
+    for value in addresses:
+        ip = ipaddress.ip_address(value)
+        if isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64_PREFIX:
+            embedded = ipaddress.IPv4Address(int(ip) & 0xffffffff)
+            if embedded not in public_a:
+                raise ValueError("Unmatched or unsafe synthesized DNS address")
+        else:
+            retained.append(value)
+    return retained
+
+
+def _request_json(parsed, path):
     tls = parsed.scheme == "https"
     port = parsed.port or (443 if tls else 80)
     host = parsed.hostname
     deadline = budget_deadline(float("inf"))
     addresses = [r[4][0] for r in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
     budget_checkpoint()
+    if tls and host == _MWMBL_HOST and port == 443 and parsed.path == "/api/v2/search/":
+        addresses = _mwmbl_public_addresses(addresses)
     if deadline == float("inf"):
         remaining = TIMEOUT
         deadline = time.monotonic() + TIMEOUT
@@ -146,10 +195,9 @@ def _json(base, query, language):
         conn = _PinnedHTTPSConnection(host, addresses[0], port=port, timeout=remaining, context=ssl.create_default_context())
     else:
         conn = _PinnedHTTP(host, addresses[0], port=port, timeout=remaining)
-    params = urlencode({"q": query, "language": language, "format": "json"})
     try:
         budget_checkpoint()
-        conn.request("GET", parsed.path.rstrip("/") + "/search?" + params,
+        conn.request("GET", path,
                      headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "identity"})
         response = conn.getresponse()
         budget_checkpoint()
@@ -177,7 +225,17 @@ def _json(base, query, language):
 
 
 def _searxng(base, query, language):
-    payload = _json(base, query, language)
+    return _public_rows(_json(base, query, language))
+
+
+_LOOKUP_STOPWORDS = frozenset("a an the is are was were what which who when where how why search web wikipedia for and or to in on of by with source sources cite citation citations reference references explain tell about find look up verify online please latest current right now today official documentation docs website".split())
+
+
+def _query_terms(text):
+    return {token.casefold() for token in re.findall(r"[^\W_]{2,}", text, re.UNICODE)} - _LOOKUP_STOPWORDS
+
+
+def _public_rows(payload, *, query=None):
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         raise SearchError("Malformed search results")
     rows = []
@@ -188,6 +246,8 @@ def _searxng(base, query, language):
         url = item.get("url")
         try:
             _url(url)
+            if query is not None:
+                validate_public_https_url(url.split("#", 1)[0])
             if url in seen or contains_sensitive(unquote(url)) or sanitize_untrusted(unquote(url)) != unquote(url):
                 continue
         except ValueError:
@@ -195,11 +255,30 @@ def _searxng(base, query, language):
         title, snippet = (sanitize_untrusted(html_to_text(clean_text(item.get(k), 3000))[1])[:cap]
                           for k, cap in (("title", 150), ("content", 600)))
         if title and snippet:
+            if query is not None:
+                terms = _query_terms(query)
+                if not terms or len(terms & _query_terms(title + " " + snippet)) * 2 < len(terms):
+                    continue
             seen.add(url)
             rows.append(dict(title=title, url=url, excerpt=snippet))
             if len(rows) == MAX_SOURCES:
                 break
     return rows
+
+
+def _mwmbl(query, _language):
+    global _mwmbl_last
+    checked_public_query(query)
+    budget_checkpoint()
+    with _lock:
+        budget_checkpoint()
+        now = time.monotonic()
+        if _mwmbl_last is not None and now - _mwmbl_last < MWMBL_INTERVAL:
+            raise SearchError("Anonymous Mwmbl rate limit reached")
+        _mwmbl_last = now
+    parsed = _url(MWMBL_ENDPOINT)
+    payload = _request_json(parsed, parsed.path + "?" + urlencode({"q": query}))
+    return _public_rows(payload, query=query)
 
 
 def _lookup(query, language, provider, *, use_cache=True):
@@ -212,15 +291,17 @@ def _lookup(query, language, provider, *, use_cache=True):
     if configured == "fake" and name != configured:
         raise SearchError("Offline fixture only")
     base = os.environ.get("SEARXNG_BASE_URL", "") if name == "searxng" else ""
-    if name not in {"wikipedia", "searxng", "fake"}:
+    if name not in {"wikipedia", "searxng", "mwmbl", "fake"}:
         raise SearchError("Unknown search provider")
+    if name == "mwmbl":
+        checked_public_query(query)
 
     def load():
         if name == "wikipedia":
             rows = wikipedia(query, language=language)["sources"]
-        elif name == "searxng":
+        elif name in {"searxng", "mwmbl"}:
             try:
-                rows = _searxng(base, query, language)
+                rows = _searxng(base, query, language) if name == "searxng" else _mwmbl(query, language)
             except (OSError, http.client.HTTPException, ValueError, RecursionError):
                 raise SearchError("Search provider unavailable") from None
         else:

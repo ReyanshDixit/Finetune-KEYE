@@ -12,7 +12,7 @@ function scenario(value: Scenario) { selected = value; }
 function renderMock() { selected = 'success'; return render(<App transport={createMockTransport(() => selected)} />); }
 
 it('shows accessible empty state, sends with focus, displays code and usage', async () => {
-  renderMock(); expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy(); expect(screen.queryByText('Model One · 0.1')).toBeNull();
+  renderMock(); expect(screen.getByRole('heading', { name: 'What are you doing?' })).toBeTruthy(); expect(screen.queryByText('Model One · 0.1')).toBeNull();
   send('Explain code'); expect(document.activeElement).toBe(composer());
   await screen.findByText('Complete', {}, { timeout: 3000 }); expect(screen.getByText('12 input · 8 output')).toBeTruthy();
   const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -30,7 +30,7 @@ it('preserves partial response, retries without duplicate bubbles, and edits the
 it('stops via Escape, shows errors, and creates a new conversation by keyboard', async () => {
   renderMock(); send('Stop me'); await screen.findByText('Streaming'); fireEvent.keyDown(composer(), { key: 'Escape' }); await screen.findByText('Stopped');
   scenario('error'); fireEvent.click(screen.getByRole('button', { name: 'Retry' })); await screen.findByRole('alert', {}, { timeout: 2500 }); expect(screen.getByRole('alert').textContent).toContain('Mock stream interrupted');
-  fireEvent.keyDown(composer(), { key: 'n', ctrlKey: true, altKey: true }); expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy(); expect(document.activeElement).toBe(composer());
+  fireEvent.keyDown(composer(), { key: 'n', ctrlKey: true, altKey: true }); expect(screen.getByRole('heading', { name: 'What are you doing?' })).toBeTruthy(); expect(document.activeElement).toBe(composer());
 });
 
 
@@ -68,7 +68,7 @@ it('copies an answer, renames a session and deletes the last session safely', as
     expect(document.activeElement).toBe(screen.getByLabelText('History settings'));
     fireEvent.click(screen.getByText('Delete session'));
     expect(screen.queryByText('renamed')).toBeNull();
-    expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'What are you doing?' })).toBeTruthy();
   } finally { confirm.mockRestore(); }
 });
 
@@ -291,7 +291,7 @@ it('renames an inactive conversation in its sidebar row without switching, and c
   fireEvent.click(screen.getByRole('button', { name: 'Save session name' }));
   expect(screen.getByRole('button', { name: 'Renamed in place' })).toBeTruthy();
   expect((composer() as HTMLTextAreaElement).value).toBe('Preserve this draft');
-  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'What are you doing?' })).toBeTruthy();
 });
 
 it('uses a circular running indicator with accessible state and clears it on stop', async () => {

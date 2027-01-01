@@ -81,7 +81,6 @@ summary:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible {
 .sidebar-profile, .sidebar-conversations { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 5px; }
 .sidebar-conversations { flex: 1; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 13px 16px; color: var(--accent); font-size: 23px; font-weight: 700; letter-spacing: -.6px; }
-.brand img { flex: none; display: block; width: 30px; height: 30px; border-radius: 8px; }
 .sidebar h2 { margin: 0 12px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .sidebar nav { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; padding: 3px; margin: -3px; }
 .sidebar .new-chat, .sidebar .nav-action, .sidebar nav button {
@@ -134,15 +133,6 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   color: var(--muted); font-size: 12px; line-height: 1.5;
   max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain;
 }
-.greeting-onboarding { width: min(100%, 330px); margin: 0 0 12px; }
-.greeting-setting { display: grid; gap: 8px; margin: 0; padding: 13px 16px; min-width: 0; background: var(--subtle); border-radius: 20px; text-align: left; }
-.greeting-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.greeting-actions button:first-child:not(:disabled) { background: var(--copper); color: var(--copper-text); font-weight: 600; }
-.empty .greeting-edit { min-height: 28px; padding: 4px 10px; background: transparent; font-size: 12px; }
-.greeting-actions button { border-radius: 11px; }
-.greeting-setting label { font-size: 13px; font-weight: 600; color: var(--accent); }
-.greeting-setting input { width: 100%; min-width: 0; padding: 9px 10px; border: 0; border-radius: 9px; background: var(--soft); color: var(--accent); font-size: 16px; }
-.greeting-setting-note { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
 .history-menu button { justify-content: flex-start; min-height: 38px; }
 .history-menu button[aria-pressed="true"] { background: var(--box); font-weight: 600; }
 .history-menu span { padding: 2px 5px; overflow-wrap: anywhere; }
@@ -162,14 +152,7 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; min-height: 100%; padding: 16px; margin: auto;
 }
-.home-greeting { display: grid; justify-items: center; gap: 9px; min-width: 0; max-width: min(100%, 680px); margin: 0 0 20px; }
-.home-greeting p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
-.empty h2 { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; margin: 0; color: var(--accent); font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4vw, 38px); line-height: 1.15; letter-spacing: -.75px; font-weight: 400; }
-.home-mark { flex: none; width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 5px 10px #0004); }
-.empty h2 span { min-width: 0; }
-.suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.empty button { padding: 7px 13px; min-height: 34px; border-radius: 9px; background: var(--subtle); color: var(--muted); font-weight: 500; }
-.empty button:hover { background: var(--soft); color: var(--accent); }
+.empty .home-greeting { margin: 0; max-width: min(100%, 680px); min-width: 0; overflow-wrap: anywhere; color: var(--accent); font-family: inherit; font-size: clamp(26px, 4vw, 34px); font-weight: 400; font-style: normal; line-height: 1.3; letter-spacing: -.45px; }
 .message-list, .virtual-list { position: relative; width: 100%; max-width: var(--measure); margin: auto; }
 .message-row, .virtual-row { padding: 5px 0 24px; }
 .virtual-row { position: absolute; top: 0; left: 0; width: 100%; }
@@ -259,6 +242,10 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .composer-plus[aria-expanded="true"] { background: var(--box); }
 .composer-plus:disabled { color: var(--muted); background: transparent; }
 .composer-model { grid-column: 2; grid-row: 2; justify-self: center; align-self: center; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.composer-model select { font: inherit; color: inherit; border: 0; border-radius: 28px; background: transparent; padding: 6px; cursor: pointer; max-width: 100%; }
+.composer-model select:focus { outline: none; box-shadow: none; }
+.composer-model select:focus-visible { color: var(--accent); background: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+.composer-model select:disabled { cursor: default; opacity: .65; }
 .main:has(.empty) .composer-model { justify-self: end; }
 .composer-actions { grid-column: 3; grid-row: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .composer-actions .primary {
@@ -364,9 +351,7 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
   .open-drawer { display: grid; flex: none; }
   .transcript { padding: 12px var(--gutter); scrollbar-gutter: auto; }
   .empty { padding: 12px 8px; }
-  .empty h2 { font-size: 28px; letter-spacing: -.5px; gap: 9px; }
-  .home-greeting { margin-bottom: 14px; }
-  .home-mark { width: 42px; height: 42px; border-radius: 11px; }
+  .empty .home-greeting { font-size: 26px; letter-spacing: -.3px; }
   .message { font-size: 15px; }
   .message-row, .virtual-row { padding-bottom: 20px; }
   .message.user { max-width: 90%; padding: 12px 16px; }

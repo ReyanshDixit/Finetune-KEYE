@@ -4,11 +4,11 @@ import { App } from '../src/App';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-it('shows the native Gemma candidate without implying production verification', async () => {
+it('keeps native Gemma diagnostics accessible without a visible header label', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'ok', mode: 'gemma-native', vision_enabled: false, effort_levels: [] }))));
   render(<App />);
   const label = await screen.findByText('Local · Gemma candidate');
-  expect(label.classList.contains('sr-only')).toBe(false);
+  expect(label.classList.contains('sr-only')).toBe(true);
   expect(screen.queryByText('Local · KEYE export verified at launch')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Response effort: Auto' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Composer tools' }));

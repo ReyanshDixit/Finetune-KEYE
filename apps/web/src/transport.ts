@@ -1,4 +1,5 @@
 import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
+import { isNativeProfile, PROFILE_ADAPTERS, type NativeProfile } from './modelProfiles';
 
 export const RESPONSE_EFFORTS = ['low', 'medium', 'high'] as const;
 export type ResponseEffort = typeof RESPONSE_EFFORTS[number];
@@ -55,7 +56,7 @@ export function visualObservation(text: unknown): VisualObservation | null {
 }
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void, effort?: ResponseEffort): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void, effort?: ResponseEffort, profile?: NativeProfile): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
@@ -63,7 +64,7 @@ export class TransportError extends Error {
 
 export const CHAT_BODY_MAX_BYTES = 32 * 1024;
 
-export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval, effort?: ResponseEffort): { body: string; omittedTurns: number } {
+export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval, effort?: ResponseEffort, profile?: NativeProfile): { body: string; omittedTurns: number } {
   if (messages.length % 2 !== 1 || messages.some((message, index) =>
       message.role !== (index % 2 === 0 ? 'user' : 'assistant') || typeof message.content !== 'string' || !message.content.trim())) {
     throw new TransportError('Expected complete conversation turns followed by your current message.', false);
@@ -71,9 +72,11 @@ export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: 
   if (effort !== undefined && (!isResponseEffort(effort) || typeof retrieval === 'object')) {
     throw new TransportError('Response effort must be Low, Medium or High, and is available only for text messages without attachments.', false);
   }
+  if (profile !== undefined && !isNativeProfile(profile)) throw new TransportError('Invalid local KeyE profile.', false);
+  const adapter = profile === undefined ? undefined : PROFILE_ADAPTERS[profile];
   const encoder = new TextEncoder();
   const project = ({ role, content }: ChatMessage): ChatMessage => ({ role, content });
-  const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project), effort });
+  const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project), effort, adapter });
   let start = messages.length - 1;
   let bytes = encoder.encode(serialize(start)).length;
   if (bytes > CHAT_BODY_MAX_BYTES) {
@@ -106,7 +109,7 @@ function requestsExtendedIdle(prompt: string): boolean {
 
 // Use a same-origin path; the development server proxies only this route to loopback.
 export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs?: number): ChatTransport {
-  return { label, async *stream(messages, signal, retrieval, onContextTrim, effort) {
+  return { label, async *stream(messages, signal, retrieval, onContextTrim, effort, profile) {
     let retrievalPayload = retrieval;
     if (typeof retrieval === 'object') {
       if (retrieval && 'document_attachment' in retrieval) {
@@ -125,7 +128,8 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
       }
     }
     if (effort !== undefined && endpoint !== '/v1/chat/stream') throw new TransportError('Response effort is available only on the local chat endpoint.', false);
-    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload, effort);
+    if (profile !== undefined && endpoint !== '/v1/chat/stream') throw new TransportError('KeyE model selection requires the local chat endpoint.', false);
+    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload, effort, profile);
     if (omittedTurns) onContextTrim?.(omittedTurns);
     const requestIdleMs = idleMs ?? (endpoint === '/v1/chat/stream' && typeof retrievalPayload !== 'object'
       && (effort ? effort !== 'low' : requestsExtendedIdle(messages.at(-1)!.content)) ? EXTENDED_IDLE_MS : DEFAULT_IDLE_MS);

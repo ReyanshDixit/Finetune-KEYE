@@ -1,87 +1,54 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/App';
-import { GREETING_NAME_KEY, GREETING_ONBOARDING_KEY, greetingAt, HomeGreeting, normalizeGreetingName } from '../src/Greeting';
+import { HomeGreeting, WELCOME_LINES } from '../src/Greeting';
 import { createMockTransport } from '../src/transport';
 
-beforeEach(() => { localStorage.removeItem(GREETING_NAME_KEY); localStorage.removeItem(GREETING_ONBOARDING_KEY); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); localStorage.removeItem(GREETING_NAME_KEY); localStorage.removeItem(GREETING_ONBOARDING_KEY); });
+const greetingNameKey = 'keye.greeting-name.v1';
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.removeItem(greetingNameKey); });
 
-it('uses the device local time at exact morning, afternoon and evening boundaries', () => {
-  expect(greetingAt(new Date(2026, 11, 30, 0, 0))).toBe('Good morning');
-  expect(greetingAt(new Date(2026, 11, 30, 11, 59))).toBe('Good morning');
-  expect(greetingAt(new Date(2026, 11, 30, 12, 0), ' Ada ')).toBe('Good afternoon, Ada');
-  expect(greetingAt(new Date(2026, 11, 30, 17, 59))).toBe('Good afternoon');
-  expect(greetingAt(new Date(2026, 11, 30, 18, 0))).toBe('Good evening');
-  expect(greetingAt(new Date(2026, 11, 30, 23, 59))).toBe('Good evening');
+it('rotates one natural sentence every ten seconds through eight variants and cleans up', () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const view = render(<HomeGreeting />);
+  expect(WELCOME_LINES).toHaveLength(8);
+  expect(new Set(WELCOME_LINES).size).toBe(8);
+  for (const line of WELCOME_LINES) {
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: line })).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(10_000); });
+  }
+  expect(screen.getByRole('heading', { name: WELCOME_LINES[0] })).toBeTruthy();
+  view.unmount();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
-it('updates a greeting across a time boundary without a network request', () => {
-  vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 30, 11, 59, 30));
-  const view = render(<HomeGreeting name="Ada" />);
-  expect(screen.getByRole('heading', { name: 'Good morning, Ada' })).toBeTruthy();
-  act(() => { vi.advanceTimersByTime(60_000); });
-  expect(screen.getByRole('heading', { name: 'Good afternoon, Ada' })).toBeTruthy();
-  view.unmount(); expect(vi.getTimerCount()).toBe(0);
+it('does not rotate or announce unsolicited changes when reduced motion is enabled', () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  render(<HomeGreeting />);
+  act(() => { vi.advanceTimersByTime(90_000); });
+  const heading = screen.getByRole('heading', { name: WELCOME_LINES[0] });
+  expect(heading.closest('[aria-live]')).toBeNull();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
-it('normalizes spacing and controls, preserves multilingual names and caps by Unicode code points', () => {
-  expect(normalizeGreetingName('  Ada   Lovelace \u202e')).toBe('Ada Lovelace');
-  expect(normalizeGreetingName('अदिति')).toBe('अदिति');
-  expect(Array.from(normalizeGreetingName('𐐷'.repeat(41))).length).toBe(40);
-});
-
-function setName(name: string) {
-  const edit = screen.queryByRole('button', { name: /Change greeting name|Personalize greeting/ });
-  if (edit) fireEvent.click(edit);
-  fireEvent.change(screen.getByRole('textbox', { name: 'What should we call you?' }), { target: { value: name } });
-  fireEvent.click(screen.getByRole('button', { name: name.trim() ? 'Continue' : 'Clear name' }));
-}
-
-it('uses the polished K mark and saves only an explicitly configured local greeting name; never transmits it', async () => {
+it('shows a single sentence and no welcome logo, personal greeting, subline, or shortcut controls; chat still works', async () => {
+  localStorage.setItem(greetingNameKey, 'Previously Saved');
   const transport = createMockTransport('success', 0);
   const stream = vi.spyOn(transport, 'stream');
   const view = render(<App transport={transport} />);
-  expect(view.container.querySelector('.home-mark')?.getAttribute('src')).toBe('/icons/k-mark.svg');
-  expect(localStorage.getItem(GREETING_NAME_KEY)).toBeNull();
-  expect(screen.getByRole('textbox', { name: 'What should we call you?' })).toBeTruthy();
-  expect(within(screen.getByLabelText('History settings').parentElement!).queryByRole('textbox', { name: 'What should we call you?' })).toBeNull();
-  setName('Ada Example');
-  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ada Example$/ })).toBeTruthy();
-  expect(localStorage.getItem(GREETING_NAME_KEY)).toBe('Ada Example');
-  expect(localStorage.getItem('rey.chat.history.v1')).toBeNull();
+  const welcome = within(view.container.querySelector('.empty')! as HTMLElement);
+  expect(welcome.getByRole('heading', { name: WELCOME_LINES[0] })).toBeTruthy();
+  expect(welcome.queryAllByRole('button')).toHaveLength(0);
+  expect(view.container.querySelector('img[src="/icons/k-mark.svg"]')).toBeNull();
+  expect(welcome.queryByText(/Good (morning|afternoon|evening)|Previously Saved|How can I help/)).toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'What should we call you?' })).toBeNull();
+  expect(view.container.querySelector('.empty')?.children).toHaveLength(1);
   fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'A test message' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
   expect(stream.mock.calls[0]?.[0]).toEqual([{ role: 'user', content: 'A test message' }]);
-  expect(JSON.stringify(stream.mock.calls[0]?.[0])).not.toContain('Ada Example');
-  view.unmount(); render(<App transport={transport} />);
-  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ada Example$/ })).toBeTruthy();
-  setName(''); expect(localStorage.getItem(GREETING_NAME_KEY)).toBeNull();
-  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy();
-});
-
-it('keeps a name session-only when local browser storage is blocked', () => {
-  render(<App transport={createMockTransport('success', 0)} />);
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Blocked', 'SecurityError'); });
-  setName('Ada');
-  expect(screen.getByText('Updated for this session. Browser storage unavailable.')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ada$/ })).toBeTruthy();
-  expect(localStorage.getItem(GREETING_NAME_KEY)).toBeNull();
-});
-
-it('supports optional first-run skip and retains the choice across reloads; existing names migrate without prompting', () => {
-  const transport = createMockTransport('success', 0);
-  const first = render(<App transport={transport} />);
-  expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
-  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-  expect(localStorage.getItem(GREETING_ONBOARDING_KEY)).toBe('done');
-  expect(localStorage.getItem(GREETING_NAME_KEY)).toBeNull();
-  first.unmount(); const next = render(<App transport={transport} />);
-  expect(screen.queryByRole('textbox', { name: 'What should we call you?' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Personalize greeting' })).toBeTruthy();
-  next.unmount(); localStorage.removeItem(GREETING_ONBOARDING_KEY); localStorage.setItem(GREETING_NAME_KEY, 'Existing');
-  render(<App transport={transport} />);
-  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Existing$/ })).toBeTruthy();
-  expect(screen.queryByRole('textbox', { name: 'What should we call you?' })).toBeNull();
+  expect(view.container.querySelector('.empty')).toBeNull();
+  expect(localStorage.getItem(greetingNameKey)).toBe('Previously Saved');
 });
