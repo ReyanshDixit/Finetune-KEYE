@@ -51,7 +51,7 @@ MAX_CONNECTIONS = 16
 REQUESTS_PER_SECOND = 2.0
 REQUEST_BURST = 32
 ALLOWED_FIELDS = frozenset(
-    {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format", "effort"}
+    {"messages", "model", "adapter", "max_output_tokens", "retrieval", "response_format", "effort", "use_web"}
 )
 FIXTURE_ROOT = ROOT / "services" / "orchestrator" / "fixtures"
 CLIENT_DISCONNECT = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
@@ -159,6 +159,8 @@ def validate_chat_request(payload):
             raise RequestError("invalid_request", str(exc)) from exc
         if "max_output_tokens" in payload:
             raise RequestError("invalid_request", "effort cannot be combined with an explicit output budget")
+    if "use_web" in payload and type(payload["use_web"]) is not bool:
+        raise RequestError("invalid_request", "use_web must be a boolean")
     retrieval = payload.get("retrieval")
     if retrieval is not None and type(retrieval) not in (bool, dict, list):
         raise RequestError("invalid_request", "retrieval must be a boolean, object, or list")
@@ -184,6 +186,8 @@ def validate_chat_request(payload):
         except ValueError as exc:
             raise RequestError("invalid_request", str(exc)) from exc
         retrieval = False
+    if payload.get("use_web") is True and (visual is not None or document is not None):
+        raise RequestError("invalid_request", "web search is unavailable with local attachments")
     if effort is not None and (visual is not None or document is not None):
         raise RequestError("invalid_request", "effort is unavailable with attachments")
     if isinstance(retrieval, dict):
@@ -208,6 +212,8 @@ def validate_chat_request(payload):
         request["max_output_tokens"] = max_output_tokens
     if retrieval is not None:
         request["retrieval"] = retrieval
+    if "use_web" in payload:
+        request["use_web"] = payload["use_web"]
     if visual is not None:
         request["visual_observation"] = visual
     if document is not None:
