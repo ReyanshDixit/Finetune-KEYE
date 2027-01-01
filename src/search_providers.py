@@ -197,13 +197,20 @@ def clean_result_text(value, *, maximum):
         return ""
     # Decode bounded HTML entities before extraction, including encoded tags.
     # Never evaluate scripts or interpret retrieved HTML in the browser.
-    for _ in range(2):
+    for _ in range(8):
         decoded = html.unescape(value)
         if decoded == value:
             break
         value = decoded
+    else:
+        if html.unescape(value) != value:
+            return ""
     title, body = html_to_text(value)
     text = body or title
+    # Fail closed if malformed extraction leaves recognizable HTML markup.
+    # Plain comparisons (e.g. "x < 2") are not markup.
+    if re.search(r"(?is)<\s*(?:/?[a-z][^>]*>|!--|!doctype)", text):
+        return ""
     return clean_text(sanitize_untrusted(text), maximum)
 
 
