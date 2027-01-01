@@ -29,10 +29,11 @@ case "${1:-}" in
   coder-train) run none python src/coder.py train --epochs "${2:-1}" ;;
   coder-evaluate) run none python src/coder.py evaluate ;;
   coder-repair) run none python src/coder.py repair ;;
+  start) shift; exec python3 -B -m api.start_keye "$@" ;;
   keye-chat|gemma-chat) shift; exec python3 -m api.keye_chat "$@" ;;
   legacy-keye-gpu) shift; exec python3 src/keye_gpu.py pilot "$@" ;;
   legacy-keye-chat) shift; exec python3 src/keye_gpu.py chat "$@" ;;
-  serve) echo "Use ./run.sh keye-chat for the local Gemma assistant." >&2; exit 2 ;;
+  serve) echo "Use ./run.sh start for the full fine-tuned local Gemma assistant." >&2; exit 2 ;;
   legacy-serve)
     : "${ASSISTANT_API_KEY:?Set ASSISTANT_API_KEY first}"
     docker run --rm --network bridge --cpus=4 --memory=6g --pids-limit=256 \
@@ -47,7 +48,7 @@ case "${1:-}" in
       -v "$PWD/reports/training.json:/work/reports/training.json:ro" \
       -w /work "$image" python src/api.py --host 0.0.0.0
     ;;
-  interactive|chat) echo "Use ./run.sh keye-chat for the Gemma browser assistant; legacy experiments are opt-in." >&2; exit 2 ;;
+  interactive|chat) echo "Use ./run.sh start for the full fine-tuned Gemma browser assistant; legacy experiments are opt-in." >&2; exit 2 ;;
   legacy-interactive)
     shift
     # The explicitly selected Ollama mode runs on the host because its only
@@ -84,5 +85,5 @@ case "${1:-}" in
   legacy-chat) shift; run none python src/evaluate.py --prompt "$*" ;;
   audit) run bridge pip-audit --format json --output /work/reports/dependency-audit.json ;;
   versions) run none sh -c 'pip freeze > /work/reports/dependency-versions.txt' ;;
-  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|keye-chat|gemma-chat|legacy-keye-gpu [--batch]|legacy-keye-chat [--prompt PROMPT]|legacy-serve|legacy-interactive [options]|legacy-chat PROMPT|audit|versions}"; exit 2 ;;
+  *) echo "Usage: $0 {build|prepare|download|train [epochs]|evaluate|golden|baselines [epochs]|benchmark|coder-train|coder-evaluate|coder-repair|start [--profile full-q4|full-q5] [--install]|keye-chat|gemma-chat|legacy-keye-gpu [--batch]|legacy-keye-chat [--prompt PROMPT]|legacy-serve|legacy-interactive [options]|legacy-chat PROMPT|audit|versions}"; exit 2 ;;
 esac
