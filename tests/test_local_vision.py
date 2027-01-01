@@ -19,7 +19,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services"))
 from orchestrator.vision import (LocalVision, VisionError, canonical_png, parse_vision_payload, local_authority,
-                                 _chunk, PNG, MODEL, LIMITATION, MAX_BODY_BYTES, _local_json, _NoRedirect, PINNED_DIGEST, QWEN_VISION_MODEL, QWEN_VISION_DIGEST,
+                                 _chunk, PNG, MODEL, LIMITATION, MAX_BODY_BYTES, _local_json, _NoRedirect, PINNED_DIGEST, FRAME_FIXTURE_MODEL, FRAME_FIXTURE_DIGEST,
                                  parse_frames_payload, MAX_FRAME_BYTES, MAX_FRAME_DIM, MAX_FRAMES_BODY_BYTES,
                                  FRAME_LIMITATION, FRAME_CONTEXT, FRAME_TIMEOUT, TIMEOUT)
 
@@ -107,37 +107,27 @@ class FrameValidationTests(unittest.TestCase):
             with self.subTest(bad=str(bad)[:80]), self.assertRaises(VisionError):
                 parse_frames_payload(bad)
 
-    def test_explicit_frame_profile_and_disable_default(self):
-        env = {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_PROFILE": "qwen3vl"}
-        with patch.dict(os.environ, env, clear=True):
-            self.assertFalse(LocalVision.from_environment().frames_enabled)
-        with patch.dict(os.environ, {**env, "KEYE_VISION_FRAMES_ENABLED": "1"}, clear=True):
-            self.assertTrue(LocalVision.from_environment().frames_enabled)
+    def test_frame_transport_is_retired_in_release(self):
         with patch.dict(os.environ, {"KEYE_VISION_FRAMES_ENABLED": "1"}, clear=True):
             self.assertIsNone(LocalVision.from_environment())
-        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_FRAMES_ENABLED": "1"}, clear=True):
+        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1"}, clear=True):
             with self.assertRaises(ValueError):
                 LocalVision.from_environment()
-
-    def test_frame_transport_timeout_isolated(self):
-        with patch("orchestrator.vision.urllib.request.build_opener") as mock:
-            mock.return_value.open.return_value.__enter__.return_value.read.return_value = b"{}"
-            for ctx, expected in ((2048, TIMEOUT), (FRAME_CONTEXT, FRAME_TIMEOUT)):
-                _local_json("POST", "/api/chat", {"model": QWEN_VISION_MODEL, "options": {"num_ctx": ctx}})
-                self.assertEqual(mock.return_value.open.call_args.kwargs["timeout"], expected)
-            _local_json("POST", "/api/chat", {"model": MODEL, "options": {"num_ctx": FRAME_CONTEXT}})
-            self.assertEqual(mock.return_value.open.call_args.kwargs["timeout"], TIMEOUT)
+        with patch("orchestrator.vision.urllib.request.build_opener") as opener:
+            with self.assertRaises(VisionError):
+                _local_json("POST", "/api/chat", {"model": FRAME_FIXTURE_MODEL})
+            opener.assert_not_called()
 
 
 class FrameInferenceTests(unittest.TestCase):
     def setUp(self):
-        self.fake = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
-        self.adapter = LocalVision(QWEN_VISION_DIGEST, self.fake, model=QWEN_VISION_MODEL, frames_enabled=True)
+        self.fake = FakeLocal(FRAME_FIXTURE_DIGEST, FRAME_FIXTURE_MODEL)
+        self.adapter = LocalVision(FRAME_FIXTURE_DIGEST, self.fake, model=FRAME_FIXTURE_MODEL, frames_enabled=True)
 
     def test_frame_request_and_result_preserve_order(self):
         result = self.adapter.analyze_frames(frame_payload())
         self.assertEqual(result, {"observation": "Red.", "limitation": FRAME_LIMITATION, "verified": False,
-                                  "model": QWEN_VISION_MODEL,
+                                  "model": FRAME_FIXTURE_MODEL,
                                   "frames": [{"index": 1, "width": 2, "height": 3}, {"index": 2, "width": 3, "height": 2}]})
         self.assertEqual([p for _, p, _ in self.fake.calls], ["/api/tags", "/api/show", "/api/chat", "/api/tags", "/api/show"])
         sent = self.fake.calls[2][2]
@@ -150,7 +140,7 @@ class FrameInferenceTests(unittest.TestCase):
 
     def test_disabled_busy_and_fail_closed(self):
         with self.assertRaises(VisionError) as exc:
-            LocalVision(QWEN_VISION_DIGEST, self.fake, model=QWEN_VISION_MODEL).analyze_frames(frame_payload())
+            LocalVision(FRAME_FIXTURE_DIGEST, self.fake, model=FRAME_FIXTURE_MODEL).analyze_frames(frame_payload())
         self.assertEqual(exc.exception.status, 404)
         self.adapter._slot.acquire()
         try:
@@ -161,10 +151,10 @@ class FrameInferenceTests(unittest.TestCase):
             self.adapter._slot.release()
         self.assertEqual(self.fake.calls, [])
         for field, value in (("content", ""), ("content", "\u0000"), ("thinking", "x"), ("tool_calls", [{}])):
-            fake = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
+            fake = FakeLocal(FRAME_FIXTURE_DIGEST, FRAME_FIXTURE_MODEL)
             fake.response["message"][field] = value
             with self.assertRaises(VisionError) as exc:
-                LocalVision(QWEN_VISION_DIGEST, fake, model=QWEN_VISION_MODEL, frames_enabled=True).analyze_frames(frame_payload())
+                LocalVision(FRAME_FIXTURE_DIGEST, fake, model=FRAME_FIXTURE_MODEL, frames_enabled=True).analyze_frames(frame_payload())
             self.assertEqual(exc.exception.status, 503)
         self.fake.digest = DIGEST
         with self.assertRaises(VisionError):
@@ -184,11 +174,11 @@ class LocalVisionTests(unittest.TestCase):
         self.assertNotIn("tools", request)
 
     def test_candidate_profile_uses_exact_model_and_preserves_guardrails(self):
-        fake = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
-        adapter = LocalVision(QWEN_VISION_DIGEST, fake, model=QWEN_VISION_MODEL)
-        self.assertEqual(adapter.analyze(payload())["model"], QWEN_VISION_MODEL)
-        self.assertEqual(fake.calls[1][2], {"model": QWEN_VISION_MODEL})
-        self.assertEqual(fake.calls[2][2]["model"], QWEN_VISION_MODEL)
+        fake = FakeLocal(FRAME_FIXTURE_DIGEST, FRAME_FIXTURE_MODEL)
+        adapter = LocalVision(FRAME_FIXTURE_DIGEST, fake, model=FRAME_FIXTURE_MODEL)
+        self.assertEqual(adapter.analyze(payload())["model"], FRAME_FIXTURE_MODEL)
+        self.assertEqual(fake.calls[1][2], {"model": FRAME_FIXTURE_MODEL})
+        self.assertEqual(fake.calls[2][2]["model"], FRAME_FIXTURE_MODEL)
         self.assertFalse(adapter.analyze(payload())["verified"])
         fake.response["model"] = MODEL
         with self.assertRaises(VisionError):
@@ -199,33 +189,29 @@ class LocalVisionTests(unittest.TestCase):
             adapter.analyze(payload())
         self.assertNotIn("/api/chat", [p for _, p, _ in fake.calls])
         for field in ("tool_calls", "thinking"):
-            bad = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
+            bad = FakeLocal(FRAME_FIXTURE_DIGEST, FRAME_FIXTURE_MODEL)
             bad.response["message"][field] = [{}] if field == "tool_calls" else "private reasoning"
             with self.assertRaises(VisionError):
-                LocalVision(QWEN_VISION_DIGEST, bad, model=QWEN_VISION_MODEL).analyze(payload())
-        bad = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
+                LocalVision(FRAME_FIXTURE_DIGEST, bad, model=FRAME_FIXTURE_MODEL).analyze(payload())
+        bad = FakeLocal(FRAME_FIXTURE_DIGEST, FRAME_FIXTURE_MODEL)
         bad.show["remote_host"] = "https://example.invalid"
         with self.assertRaises(VisionError):
-            LocalVision(QWEN_VISION_DIGEST, bad, model=QWEN_VISION_MODEL).analyze(payload())
+            LocalVision(FRAME_FIXTURE_DIGEST, bad, model=FRAME_FIXTURE_MODEL).analyze(payload())
         self.assertNotIn("/api/chat", [p for _, p, _ in bad.calls])
 
-    def test_candidate_requires_explicit_opt_in_and_rejects_unknown_profile(self):
-        with patch.dict(os.environ, {"KEYE_VISION_PROFILE": "qwen3vl"}, clear=True):
+    def test_candidate_requires_explicit_fixture_and_refuses_environment_selection(self):
+        with patch.dict(os.environ, {"KEYE_VISION_PROFILE": "retired-profile"}, clear=True):
             self.assertIsNone(LocalVision.from_environment())
-        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1"}, clear=True):
-            self.assertEqual(LocalVision.from_environment().model, MODEL)
-        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_PROFILE": "qwen3vl",
-                                     "KEYE_VISION_DIGEST": "b" * 64}, clear=True):
-            adapter = LocalVision.from_environment()
-            self.assertEqual(adapter.digest, QWEN_VISION_DIGEST)
-            self.assertEqual(adapter.model, QWEN_VISION_MODEL)
-        with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_PROFILE": "arbitrary"}, clear=True):
-            with self.assertRaises(ValueError):
-                LocalVision.from_environment()
+        for profile in ("retired-profile", "arbitrary"):
+            with patch.dict(os.environ, {"KEYE_VISION_ENABLED": "1", "KEYE_VISION_PROFILE": profile}, clear=True):
+                with self.assertRaises(ValueError):
+                    LocalVision.from_environment()
+        with self.assertRaises(ValueError):
+            LocalVision(DIGEST)
         with self.assertRaises(ValueError):
             LocalVision(DIGEST, FakeLocal(), model="arbitrary")
         with self.assertRaises(ValueError):
-            LocalVision(DIGEST, FakeLocal(), model=QWEN_VISION_MODEL)
+            LocalVision(DIGEST, FakeLocal(), model=FRAME_FIXTURE_MODEL)
 
     def test_wrong_digest_or_capability_blocks_images(self):
         for fake in (FakeLocal("b"*64), FakeLocal()):
@@ -337,7 +323,8 @@ class HttpVisionTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(SERVER.RuntimeAPI(runtime=SimpleNamespace(backend="fake")).vision)
         with patch.dict(os.environ, {"KEYE_VISION_ENABLED":"1", "KEYE_VISION_DIGEST":"b"*64}, clear=True):
-            self.assertEqual(SERVER.RuntimeAPI(runtime=SimpleNamespace(backend="fake")).vision.digest, PINNED_DIGEST)
+            with self.assertRaises(ValueError):
+                SERVER.RuntimeAPI(runtime=SimpleNamespace(backend="fake"))
         self.server.api.vision = None
         self.assertEqual(self.request(json.dumps(payload()))[0],404)
         self.assertEqual(self.fake.calls, [])
@@ -345,8 +332,8 @@ class HttpVisionTests(unittest.TestCase):
 
 class HttpFrameTests(unittest.TestCase):
     def setUp(self):
-        self.fake = FakeLocal(QWEN_VISION_DIGEST, QWEN_VISION_MODEL)
-        vision = LocalVision(QWEN_VISION_DIGEST, self.fake, model=QWEN_VISION_MODEL, frames_enabled=True)
+        self.fake = FakeLocal(FRAME_FIXTURE_DIGEST, FRAME_FIXTURE_MODEL)
+        vision = LocalVision(FRAME_FIXTURE_DIGEST, self.fake, model=FRAME_FIXTURE_MODEL, frames_enabled=True)
         self.server = SERVER.make_server(runtime=SimpleNamespace(backend="fake"), vision=vision)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

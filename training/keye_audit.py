@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from keye_v3 import HERE, digest, statistics
-from train_qwen3_4b import DEFAULT_CONFIG, read_splits, select_v3, select_training, V3_VERSION
+from conversation_data import DEFAULT_CONFIG, read_splits, select_v3, select_training, V3_VERSION
 
 TOKENIZER = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
 

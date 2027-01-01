@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "base_model": "unsloth/gemma-4-E2B-it-unsloth-bnb-4bit",
+  "base_revision": "0ae102ac289cc3f17500a607ad817849778b8ba7",
+  "parent_checkpoint_sha256": "f95931ed0ace1094c0ffc5f64f9f97141adc54dd119cb71c188c95d2ea5a65ca",
+  "tokenizer_sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f",
+  "system_prompt_sha256": "623a59cf887e6e8f8a3b71f58f2ab3034e75c27412cdac4bdad2beda0db4a51d",
+  "parent_records": {
+    "train": 25000,
+    "validation": 747
+  },
+  "native_max_context": 131072,
+  "rope_parameters": {
+    "full_attention": {
+      "partial_rotary_factor": 0.25,
+      "rope_theta": 1000000.0,
+      "rope_type": "proportional"
+    },
+    "sliding_attention": {
+      "rope_theta": 10000.0,
+      "rope_type": "default"
+    }
+  },
+  "sliding_window": 512,
+  "stages": {
+    "8192": 24,
+    "32768": 48,
+    "65536": 80,
+    "131072": 144
+  },
+  "seed": 42,
+  "micro_batch_size": 1,
+  "gradient_accumulation_steps": 8,
+  "epochs": 1,
+  "checkpoint_every_steps": 1,
+  "replay_records": 16,
+  "training_status": "untrained_candidate",
+  "promotion_mode": "manual",
+  "quantization": {
+    "load_in_4bit": true,
+    "quant_type": "nf4",
+    "double_quant": true
+  },
+  "lora_rank": 8,
+  "snapshot_files": {
+    "chat_template.jinja": {
+      "bytes": 18810,
+      "git_blob_sha1": "fd8315193f1d8ae3b8baf4d948cb23cac455db28"
+    },
+    "config.json": {
+      "bytes": 7094,
+      "git_blob_sha1": "106d5157433e791b3ed05c57b070dab9252539e4"
+    },
+    "generation_config.json": {
+      "bytes": 203,
+      "git_blob_sha1": "edda3c1950276d89fa83f5c515fdc0a38734fc59"
+    },
+    "model-00001-of-00003.safetensors": {
+      "bytes": 1422130776,
+      "sha256": "9ebcea1985a201703cd702b4bb5e3cfc4efddaa4e2b4c58fce3703baa456a11e"
+    },
+    "model-00002-of-00003.safetensors": {
+      "bytes": 4986348677,
+      "sha256": "9cbdc6078f97f3d17aa04f6d7249e1273ea2cfc9d6b0b226ae86b6d59bc017bc"
+    },
+    "model-00003-of-00003.safetensors": {
+      "bytes": 1716554394,
+      "sha256": "210da9fc074da8ead235b56594c55c1e833af0aeeb67729dfb5f55f5d7627a86"
+    },
+    "model.safetensors.index.json": {
+      "bytes": 300501,
+      "git_blob_sha1": "a1f01dfb86b9efb6b0fa199ad8ac8b53706a8334"
+    },
+    "processor_config.json": {
+      "bytes": 1688,
+      "git_blob_sha1": "bfaa5e360ad17c2761b7ee3b05abf03e381e8aa1"
+    },
+    "tokenizer.json": {
+      "bytes": 32169626,
+      "sha256": "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f"
+    },
+    "tokenizer_config.json": {
+      "bytes": 21936,
+      "git_blob_sha1": "f4e9b06dfff3c11a7b1a5c9e1b3bba197cee2dbd"
+    }
+  }
+}

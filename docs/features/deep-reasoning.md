@@ -1,6 +1,6 @@
 # Candidate public search and deep reasoning
 
-The experimental Gemma path adds opt-in `KEYE_OPTIMIZE_RAG=1`, `KEYE_OPTIMIZE_RAG_AUTO=1`, and `KEYE_OPTIMIZE_RAG_DEEP=1` behind a trusted candidate retrieval callback. The auto path requires a native, exact-artifact calibrated policy. `config/search.yaml` documents this deployment profile; it does not change the live Qwen model, frozen prompt, default public search settings or chat-stream v1 contract.
+The experimental Gemma path adds opt-in `KEYE_OPTIMIZE_RAG=1`, `KEYE_OPTIMIZE_RAG_AUTO=1`, and `KEYE_OPTIMIZE_RAG_DEEP=1` behind a trusted candidate retrieval callback. The auto path requires a native, exact-artifact calibrated policy. `config/search.yaml` documents this deployment profile; it does not change the managed model weights, frozen prompt, default public search settings or chat-stream v1 contract.
 
 A bounded rule classifier distinguishes factual public questions, procedural tasks and pure conversation. It uses current-fact cues, interrogatives, dates, names and numeric details, giving procedural requests priority except for explicit fresh-fact cues. Factual candidate requests require evidence and refuse if search is off, private, invalid, uncalibrated, unavailable or rejected. Procedural web verification is explicitly opt-in. Conversational queries do not contact providers. Existing local arithmetic/identity and security checks precede model inference; no external query is sent merely because a local name is recognized.
 

@@ -1,4 +1,7 @@
 """Load an exact, audited-format public base model; local paths only during training."""
+
+if __name__ == "__main__":
+    raise SystemExit('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 from pathlib import Path
 import hashlib
 import json
@@ -23,20 +26,7 @@ def digest(path):
     return h.hexdigest()
 
 def load():
-    report = json.loads((ROOT / "reports" / "base-model.json").read_text())
-    if report["repo_id"] != BASE_ID or report["revision"] != REVISION or set(report["files"]) != set(FILES):
-        raise RuntimeError("Unexpected snapshot metadata")
-    if report["files"]["model.safetensors"]["sha256"] != WEIGHT_SHA256:
-        raise RuntimeError("Base checkpoint must match the pinned upstream SHA-256")
-    for name in FILES:
-        path = BASE / name
-        if not path.is_file() or digest(path) != report["files"][name]["sha256"]:
-            raise RuntimeError(f"Base integrity check failed: {name}")
-    tokenizer = AutoTokenizer.from_pretrained(str(BASE), trust_remote_code=False, local_files_only=True)
-    model = AutoModelForCausalLM.from_pretrained(str(BASE), trust_remote_code=False, local_files_only=True, use_safetensors=True, dtype="float32")
-    if tokenizer.pad_token_id is None:
-        tokenizer.pad_token = tokenizer.eos_token
-    return tokenizer, model
+    raise RuntimeError('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 
 if __name__ == "__main__":
     fetch()

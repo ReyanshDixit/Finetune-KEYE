@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import keye_v3 as v3
-from train_qwen3_4b import select_v3
+from conversation_data import select_v3
 
 
 class Dataset(unittest.TestCase):

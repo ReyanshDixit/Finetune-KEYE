@@ -1,6 +1,6 @@
 # Candidate security boundaries
 
-Status: candidate-only; production acceptance is closed. Existing Qwen deployment, chat-stream v1 and frozen prompts are not modified by this module.
+Status: candidate-only; production acceptance is closed. The managed Gemma runtime preserves chat-stream v1 and its pinned system prompt.
 
 ## Data flow
 
@@ -8,7 +8,7 @@ A trusted server-side candidate selection enables additional checks. A client ca
 
 External provider responses are untrusted. The server must reject suspicious raw documents and chunks with `inspect_candidate_evidence` **before** redaction or normalization can erase the detection signal; then apply the existing URL, privacy, tokenizer, size, and escaping checks. Evidence uses escaped, bounded user-role context, not system-role instructions. The wrapper's `WEB_NOTICE` is an extra instruction to treat evidence as data; it is not a security guarantee. Any rejected evidence must not reappear in a citation or fallback path.
 
-Before serializing a candidate completion to the API, `inspect_candidate_output` examines the entire raw response with the exact active system prompt text. Optional short lists of explicitly protected local text fragments can be supplied by the trusted operator; they are not public request fields. It is unsafe to stream response prefixes before this check because the prefix may contain irreversible leakage. The candidate is consequently buffered until a terminal response passes all applicable output and citation checks; standard SSE event types remain unchanged. The existing live Qwen model and ordinary streaming path do not use this additional mode.
+Before serializing a candidate completion to the API, `inspect_candidate_output` examines the entire raw response with the exact active system prompt text. Optional short lists of explicitly protected local text fragments can be supplied by the trusted operator; they are not public request fields. It is unsafe to stream response prefixes before this check because the prefix may contain irreversible leakage. The candidate is consequently buffered until a terminal response passes all applicable output and citation checks; standard SSE event types remain unchanged. Historical ordinary streaming did not implement this additional mode.
 
 ## Five layers
 

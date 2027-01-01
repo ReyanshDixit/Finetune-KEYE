@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from privacy import contains_sensitive
 from snapshot_prompt import PROMPT_VERSION, SYSTEM_PROMPT
-from train_qwen3_4b import SPLITS, check_row, imported_family, normalize
+from conversation_data import SPLITS, check_row, imported_family, normalize
 
 HERE = ROOT / "datasets/keye-conversations-v2"
 SYSTEM = {"role": "system", "content": SYSTEM_PROMPT}

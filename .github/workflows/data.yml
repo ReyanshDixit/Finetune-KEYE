@@ -2,6 +2,7 @@ name: Dataset checks
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 jobs:
@@ -25,12 +26,15 @@ jobs:
       - run: python src/dpo_data.py
       - run: python src/safety_dataset.py
       - run: python src/multilingual_boundary_eval.py
-      - run: python -m compileall -q src tests deploy scripts api services packages
+      - run: python -m compileall -q src tests deploy scripts api services packages benchmarks
       - run: bash -n run.sh && bash -n scripts/smoke-api.sh
       - run: python -m unittest discover -s tests -v
       - run: python -m pip install jsonschema==4.25.1
       - run: python -m unittest discover -s apps/web/e2e -p test_chat_stream_contract.py -v
       - run: git diff --exit-code -- data
+      - name: Require actual matched latency evidence for ready pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false && (startsWith(github.event.pull_request.title, 'feat(gemma):') || github.head_ref == 'agent/rey/0-gemma-benchmarked-release')
+        run: make bench-release
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -58,3 +62,12 @@ jobs:
       - run: python -m pip install numpy==2.2.6 faiss-cpu==1.12.0
       - run: python -c "import faiss; print(faiss.__version__)"
       - run: python -m unittest discover -s tests -p test_knowledge_store.py -v
+  benchmark-security-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: make bench BENCH_DIR="$RUNNER_TEMP/keye-bench"
+      - run: make eval-security SECURITY_DIR="$RUNNER_TEMP/keye-security"

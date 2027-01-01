@@ -10,24 +10,15 @@ A reviewed example about `add_generation_prompt` contained a literal ChatML cont
 
 ## Reproducible entry points
 
-Install PyArrow 21.0.0 and the pinned Qwen tokenizer dependencies. For CPU batch verification install the official PyTorch 2.8.0 CPU wheel:
+Install the dataset dependencies and use the model-independent merge/validation tools.
 
-```bash
-python -m pip install pyarrow==21.0.0 transformers==4.55.4
-python -m pip install torch==2.8.0+cpu --index-url https://download.pytorch.org/whl/cpu
-# Materialize the Task 1 snapshot first, or extract the previously delivered private archive.
+```sh
+python -m pip install -r scripts/tech-research-requirements.txt
 python src/merge_technical_dataset.py
-python src/train_qwen3_4b.py check-data
-python src/train_qwen3_4b.py check-batch --cache .cache/analyst-tokenizer --offline
+PYTHONPATH=src python -c 'from pathlib import Path; from conversation_data import read_splits, require_current_system_snapshot; p=Path(".cache/analyst-tech-merged-v1"); rows,_=read_splits(p); require_current_system_snapshot(p, rows)'
 ```
 
-The default training config is `config/qwen3-4b-training.json` and binds the exact canonical prompt by version and SHA-256. The runner default dataset is `.cache/analyst-tech-merged-v1`; explicit legacy `--data` paths remain supported if the exact prompt migration is present. The builder refuses to overwrite any existing snapshot. To reproduce independently choose a new `--output` path and compare manifests and split hashes. The private generated dataset is not committed to GitHub; download the private archive into the project or reproduce it locally.
-
-### Sampling policy
-
-For the default 2,048-example pilot, reserve every eligible curated record, including all 19 reviewed technical training rows, and preserve all represented languages and approved import families. Apply positive relative source weights Aya 1, OASST1 2, OASST2 2 when choosing least-represented import families; per-language coverage and genuine multi-turn priority remain mandatory. No data duplication/oversampling or fabricated turns; the realized mix is supply-limited. A full-data run uses all eligible rows once. Selection report records realized family and technical counts, total/supervised token counts and group digest. The weighted sampler and configuration must match the merge manifest; technical rows cannot silently be excluded.
-
-The CPU batch check uses the actual pinned fast tokenizer, exact assistant-content/EOS masks, the real sampler, and the same tensor collator as CUDA training. A PyTorch DataLoader loads one selected technical row. It checks aligned input IDs, labels and attention masks without loading model weights, evaluating holdout or taking optimizer steps.
+The frozen sampling configuration is `config/conversation-sampling.json`; unchanged manifest and holdout identity checks preserve the original corpus. Before training, retokenize admitted dialogs with the exact Gemma checkpoint and native template. Historical CPU batch/token totals are evidence from their original protocol, not current Gemma model measurements.
 
 ## Residual risk and uncertainty
 

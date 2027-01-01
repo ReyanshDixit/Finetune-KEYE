@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from compare_datasets import compare, format_report, main
-from train_qwen3_4b import SPLITS
+from conversation_data import SPLITS
 
 
 def row(group, language="en", pairs=1, source="fixture"):

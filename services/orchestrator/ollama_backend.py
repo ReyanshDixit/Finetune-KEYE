@@ -264,7 +264,7 @@ class OllamaBackend:
             info = self._request_json("POST", "/api/show", {"model": self.model}, **extra)
             if long_code:
                 metadata = info.get("model_info")
-                native = metadata.get("qwen3.context_length") if isinstance(metadata, dict) else None
+                native = metadata.get("gemma4.context_length") if isinstance(metadata, dict) else None
                 if type(native) is not int or native < CONTEXT_WINDOW:
                     raise ModelUnavailableError("extended local context is unavailable", retryable=False)
             if info.get("remote_model") or info.get("remote_host"):

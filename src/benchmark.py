@@ -1,4 +1,7 @@
 """Measure greedy inference latency on identical prompts, not training-time throughput."""
+
+if __name__ == "__main__":
+    raise SystemExit('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 import json
 import resource
 import statistics

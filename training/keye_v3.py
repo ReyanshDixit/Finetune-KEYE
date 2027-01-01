@@ -11,7 +11,7 @@ from pathlib import Path
 
 import keye_snapshot as old
 from keye_snapshot import ROOT, SPLITS, digest, packed, normalize, check_row, contains_sensitive
-from train_qwen3_4b import DEFAULT_CONFIG, GSM, V3_VERSION, v3_prompt, published_manifest
+from conversation_data import DEFAULT_CONFIG, GSM, V3_VERSION, v3_prompt, published_manifest
 
 HERE = ROOT / "datasets/keye-conversations-v3"
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}

@@ -28,5 +28,5 @@ def host_supported(model_info):
         memory_bytes = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     except (AttributeError, OSError, ValueError):
         return False
-    native_window = model_info.get("qwen3.context_length") if isinstance(model_info, dict) else None
+    native_window = model_info.get("gemma4.context_length") if isinstance(model_info, dict) else None
     return memory_bytes >= MIN_RAM_BYTES and type(native_window) is int and native_window >= CONTEXT_WINDOW

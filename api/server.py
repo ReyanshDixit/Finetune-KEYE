@@ -669,7 +669,7 @@ def make_handler(api):
                 include_developer = expose_developer_metadata(query)
                 payload = list_public_models(catalog=getattr(api.runtime, "catalog", None), include_developer=include_developer)
                 encoded = json.dumps(payload)
-                if not include_developer and ("Qwen" in encoded or "Qwen3-4B-Instruct-2507" in encoded):
+                if not include_developer and ("base_model" in encoded or '"adapter"' in encoded):
                     self._send_json(500, {"error": "model_metadata_blocked"})
                     return
                 self._send_json(200, payload)

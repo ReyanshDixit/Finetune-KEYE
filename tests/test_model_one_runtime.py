@@ -61,8 +61,8 @@ class ModelCatalogTests(unittest.TestCase):
         self.assertEqual(one["ollama_model"], "model-one")
         self.assertEqual([model["id"] for model in catalog["models"] if model.get("selectable")], ["model-one"])
         self.assertEqual(one["backend"], "local")
-        self.assertEqual(one["base_model"], "Qwen3-4B-Instruct-2507")
-        self.assertEqual(one["adapter"], "multilingual")
+        self.assertEqual(one["base_model"], "Offline fixture (no real model)")
+        self.assertEqual(one["adapter"], "runtime-default")
         self.assertTrue(one["supports_tools"])
         self.assertTrue(one["supports_web_search"])
         self.assertEqual(one["context_window"], 8192)
@@ -91,8 +91,8 @@ class ModelCatalogTests(unittest.TestCase):
     def test_public_list_hides_base_model_branding(self):
         payload = list_public_models(include_developer=False)
         encoded = json.dumps(payload)
-        self.assertNotIn("Qwen", encoded)
-        self.assertNotIn("Qwen3-4B-Instruct-2507", encoded)
+        self.assertNotIn("Offline fixture", encoded)
+        self.assertNotIn("Offline fixture (no real model)", encoded)
         ids = [item["id"] for item in payload["models"]]
         self.assertEqual(ids, ["model-one", "model-two"])
         one = payload["models"][0]
@@ -332,16 +332,16 @@ class ModelOneAPITests(unittest.TestCase):
         admission.release()
         return status, body
 
-    def test_models_route_and_health_hide_qwen_branding(self):
+    def test_models_route_and_health_hide_fixture_metadata(self):
         status, payload = self._get("/v1/models")
         self.assertEqual(status, 200)
         encoded = json.dumps(payload)
-        self.assertNotIn("Qwen", encoded)
+        self.assertNotIn("Offline fixture", encoded)
         self.assertEqual(payload["models"][0]["id"], "model-one")
         self.assertEqual(payload["models"][0]["display_name"], "KEYE V1")
         health_status, health = self._get("/healthz")
         self.assertEqual(health_status, 200)
-        self.assertNotIn("Qwen", json.dumps(health))
+        self.assertNotIn("Offline fixture", json.dumps(health))
 
     def test_primary_alias_streams_and_unknown_models_fail(self):
         status, body = self._post_stream(
@@ -396,7 +396,7 @@ class ModelOneAPITests(unittest.TestCase):
         text = "".join(frame["data"]["delta"] for frame in frames if frame["event"] == "message.delta")
         self.assertIn("https://", text)
         self.assertIn("retrieved", text.casefold())
-        self.assertNotIn("Qwen", text)
+        self.assertNotIn("Offline fixture", text)
 
         _, blocked = self._post_stream(
             {

@@ -32,8 +32,10 @@ def resolve_backend(*, cli=False, default=None):
             return default
         return "gemma-native" if cli else "fake"
     value = str(raw).strip().casefold()
+    if value == "ollama":
+        raise BackendConfigError("Only the managed Gemma runtime is supported; external model selection is retired")
     if value not in ALLOWED_BACKENDS:
-        raise BackendConfigError("MODEL_ONE_BACKEND must be ollama, fake or gemma-native")
+        raise BackendConfigError("MODEL_ONE_BACKEND must be fake or gemma-native")
     return value
 
 

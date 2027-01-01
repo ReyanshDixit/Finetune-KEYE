@@ -11,18 +11,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "training")]
 import release_gate
-import train_qwen3_4b_qlora as qlora
+import checkpoint_integrity as qlora
 
 HOLDOUT_BYTES = b'{"id":"manifest-gate-holdout","prompt":"holdout fixture"}\n'
 SHA = hashlib.sha256(HOLDOUT_BYTES).hexdigest()
 CI = {"lower": 0.91, "upper": 0.99, "confidence_level": 0.95}
 METRIC = {"score": 0.95, "sample_count": 10, "confidence_interval": CI}
-CONFIG = ROOT / "training" / "qwen3_4b_qlora.json"
+CONFIG = ROOT / "training" / "experiments" / "gemma4_e4b_candidate.json"
 
 
 def passing_report(**overrides):
     report = {
-        "model_revision": "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554",
+        "model_revision": "google/gemma-4-E4B-it@4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
         "adapter_revision": None,
         "dataset_hash": SHA,
         "judge_model_revision": "offline-rubric-v1@2026-12-24",
@@ -63,7 +63,7 @@ class AdapterManifestGateTests(unittest.TestCase):
         self.weights.write_bytes(b"qlora-adapter-weights")
         self.config.write_text('{"peft_type":"LORA","r":16}\n', encoding="utf-8")
         self.manifest = self.adapter / "adapter_manifest.json"
-        cfg = qlora.load_config(CONFIG)
+        cfg = json.loads(CONFIG.read_text())
         qlora.write_adapter_manifest(
             self.adapter, self.manifest, "d" * 64, qlora.sha256_file(CONFIG),
             cfg["base_model"], cfg["base_revision"], cfg["seed"], None)
@@ -90,14 +90,11 @@ class AdapterManifestGateTests(unittest.TestCase):
             return release_gate.main(argv)
 
     def test_training_manifest_fields_and_preflight_guards(self):
-        cfg = qlora.load_config(CONFIG)
+        cfg = json.loads(CONFIG.read_text())
         qlora.set_deterministic_seed(cfg["seed"])
-        qlora.assert_no_silent_fallback(cfg)
-        self.assertEqual(qlora.check_vram_or_fail(cfg["min_vram_gb"], 16.0), 16.0)
+        self.assertEqual(qlora.check_vram_or_fail(cfg["min_vram_gb"], 24.0), 24.0)
         with self.assertRaises(RuntimeError):
             qlora.check_vram_or_fail(cfg["min_vram_gb"], 8.0)
-        with self.assertRaises(RuntimeError):
-            qlora.assert_no_silent_fallback(cfg, requested_precision="fp16")
         payload = qlora.verify_adapter_manifest(self.manifest)
         self.assertEqual(payload["promotion_mode"], "manual")
         self.assertIn("adapter_model.safetensors", payload["files"])

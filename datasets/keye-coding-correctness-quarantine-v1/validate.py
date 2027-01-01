@@ -20,7 +20,7 @@ try:
     from keye_v3 import PromptIndex
     from privacy import contains_sensitive
     from step05_preflight import content_hash, turns
-    from train_qwen3_4b import check_row, normalize
+    from conversation_data import check_row, normalize
 finally:
     sys.path[:] = original_path
 

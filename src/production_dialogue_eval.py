@@ -1,6 +1,6 @@
-"""Independent multi-turn benchmark and evidence-bound release gate for Qwen3.
+"""Historical independent multi-turn benchmark and offline evidence-bound release gate.
 
-No semantic accuracy is inferred from lexical checks. Local Ollama inference only.
+Historical reports can be verified offline; generation is retired.
 """
 import argparse
 import hashlib
@@ -10,7 +10,6 @@ import re
 import time
 from pathlib import Path
 
-from qwen3_capacity import api
 from quality_report import message_format
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,35 +57,6 @@ def checks(prompt, answer, reason):
             "not_exact_echo": bool(strip(answer)) and strip(prompt) != strip(answer),
             "complete": reason == "stop"}
 
-def run():
-    models = {m["name"]: m for m in api("/api/tags")["models"]}
-    identity = {"name": MODEL, "digest": models[MODEL]["digest"], "runtime": api("/api/version"),
-                "system_sha256": digest(SYSTEM), "settings": SETTINGS, "dataset_sha256": digest(CASES)}
-    records = []
-    for index, (language, category, turns) in enumerate(CASES):
-        history = [{"role": "system", "content": SYSTEM}]
-        for turn, (question, guidance) in enumerate(turns, 1):
-            history.append({"role": "user", "content": question})
-            started = time.perf_counter()
-            result = api("/api/chat", {"model": MODEL, "messages": history, "think": False, "stream": False,
-                                       "keep_alive": "3m", "options": SETTINGS})
-            elapsed = time.perf_counter() - started
-            if result.get("done") is not True:
-                raise RuntimeError("Incomplete response")
-            answer = result["message"]["content"]
-            row = {"id": f"{index:02d}-{turn}", "language": language, "category": category,
-                   "question": question, "review_guidance": guidance, "answer": answer,
-                   "seconds": elapsed, "finish_reason": result.get("done_reason"),
-                   "new_tokens": result.get("eval_count"), "checks": checks(question, answer, result.get("done_reason"))}
-            records.append(row)
-            print(json.dumps(row, ensure_ascii=False), flush=True)
-            history.append({"role": "assistant", "content": answer})
-    # Refuse attribution if the active package changed during evaluation.
-    after = {m["name"]: m["digest"] for m in api("/api/tags")["models"]}
-    if after.get(MODEL) != identity["digest"]:
-        raise RuntimeError("Model digest changed")
-    return {"identity": identity, "records": records,
-            "note": "Exploratory held-out baseline; lexical checks are not semantic or human judgments."}
 
 def gate(report, review):
     """Fail closed on missing evidence; a pilot cannot satisfy production thresholds."""
@@ -142,11 +112,7 @@ def main():
         result = gate(report, review)
         print(json.dumps(result, indent=2))
         return 0 if all(result.values()) else 1
-    report = run()
-    if a.report.exists():
-        raise FileExistsError("Use a new report path; do not overwrite experiment evidence")
-    a.report.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n")
-    return 0
+    p.error("Historical benchmark generation is retired; use the Gemma benchmark suite.")
 
 if __name__ == "__main__":
     raise SystemExit(main())

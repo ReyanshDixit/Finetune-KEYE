@@ -10,8 +10,6 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from api import Generation, validate_generation
 from cli_display import CliOutputError, DEFAULT_TITLE, describe_error, display_reply, validate_title
-from interactive import main
-from ollama_runtime import OllamaRuntime,MODEL,DIGEST,SIZE
 
 
 class CliDisplayTests(unittest.TestCase):
@@ -77,37 +75,3 @@ class CliDisplayTests(unittest.TestCase):
         self.assertIn("missing or changed",describe_error(ValueError("Pinned experimental model unavailable or changed")))
         self.assertIn("code fence",describe_error(ValueError("Incomplete code fence")))
         self.assertNotIn("sensitive test value",describe_error(RuntimeError("sensitive test value")))
-
-    def test_cli_title_command_and_incomplete_response(self):
-        calls=[]
-        def transport(path,payload=None):
-            if path=="/api/tags":
-                return {"models":[{"name":MODEL,"digest":DIGEST,"size":SIZE}]}
-            calls.append(payload)
-            return {"model":MODEL,"done":True,"done_reason":"length","message":{"role":"assistant","content":"Partial answer"}}
-        captured=io.StringIO()
-        argv=["interactive.py","--model","qwen3-4b","--title","प्रारंभिक शीर्षक"]
-        inputs=["/title 新しい名前","/title bad\x1b]0;PRIVATE-MARKER","/title","Hi","/quit"]
-        with patch.object(sys,"argv",argv),patch("builtins.input",side_effect=inputs),patch(
-                "interactive.load_selected",return_value=OllamaRuntime(transport)),contextlib.redirect_stdout(captured):
-            main()
-        text=captured.getvalue()
-        self.assertIn("Session: प्रारंभिक शीर्षक",text)
-        self.assertIn("Session: 新しい名前",text)
-        self.assertIn("1-80 safe characters",text)
-        self.assertNotIn("PRIVATE-MARKER",text)
-        self.assertIn("finish=length",text)
-        self.assertIn("this turn was not saved to context",text)
-        self.assertEqual(len(calls),1)
-        self.assertEqual(calls[0]["messages"][-1],{"role":"user","content":"Hi"})
-        self.assertNotIn("新しい名前",str(calls[0]["messages"]))
-
-    def test_vscode_task_is_manual_explicit_experimental_launcher(self):
-        task=json.loads((ROOT/".vscode/tasks.json").read_text())["tasks"][0]
-        self.assertEqual(task["type"],"process")
-        self.assertIn("Experimental",task["label"])
-        self.assertEqual(task["command"],"python3")
-        self.assertEqual(task["args"],["-m","api.keye_chat"])
-        self.assertNotIn("runOptions",task)
-        self.assertTrue(task["presentation"]["focus"])
-        self.assertEqual(DEFAULT_TITLE,"Local Assistant")

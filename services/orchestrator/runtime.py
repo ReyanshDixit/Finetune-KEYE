@@ -141,7 +141,9 @@ class Runtime:
         if primary_model is not None:
             self.primary_model = primary_model
         elif self.backend == "ollama":
-            self.primary_model = ollama_backend or OllamaBackend(catalog=catalog)
+            if ollama_backend is None:
+                raise ValueError("Live external model selection is retired; use the managed Gemma runtime")
+            self.primary_model = ollama_backend
         else:
             self.primary_model = FakeModel("primary")
         self.fallback_model = fallback_model

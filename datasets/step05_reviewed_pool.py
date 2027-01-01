@@ -9,7 +9,7 @@ from step05_preflight import (ROOT, HERE, PromptIndex, contains_sensitive,
                               content_hash, normalize, pair, private_rows,
                               public_rows, read, sha, turns)
 from step05_public_pool import SOURCE_URL, SOURCE_SHA256, SOURCE_REVISION, LICENSE, CATEGORIES
-from train_qwen3_4b import check_row, imported_family
+from conversation_data import check_row, imported_family
 import hashlib
 import zipfile
 

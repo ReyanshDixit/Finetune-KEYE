@@ -14,7 +14,10 @@ import expansion_adapters as a
 class FakeTokenizer:
     def apply_chat_template(self, messages, **kwargs):
         self.messages = messages
-        return list(range(sum(len(m["content"].split()) for m in messages)))
+        return " ".join(m["content"] for m in messages)
+
+    def encode(self, text, **kwargs):
+        return list(range(len(text.split())))
 
 
 class ExpansionTests(unittest.TestCase):

@@ -222,9 +222,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         setFramesEnabled(localAttachments && status.vision_enabled === true && status.vision_frames_enabled === true);
         updateVisualCapability(localAttachments && (status.vision_enabled === true || status.ocr_enabled === true) && status.visual_chat_enabled === true);
         updateDocumentCapability(localAttachments && status.document_chat_enabled === true);
-        setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'gemma-native' ? 'Local · Gemma candidate' : status.mode === 'ollama' ?
-          status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
-            'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
+        setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'gemma-native' ? 'Local · Gemma candidate' : status.mode === 'ollama' ? 'Offline transport fixture' : 'Runtime connected');
       } catch { if (!controller.signal.aborted && requestVersion === version && !profileRequest.current) { setProfileState(previous => previous && { ...previous, active: null, digest: null, phase: previous.phase === 'switching' || previous.phase === 'blocked' ? previous.phase : 'unavailable' }); setConnection('Runtime unavailable'); setSearchConfigured(false); setVisionEnabled(false); setOCREnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); } }
     };
     void check();

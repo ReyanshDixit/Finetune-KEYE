@@ -4,11 +4,11 @@ import argparse, hashlib, importlib, json, math, os, random, re, tempfile, time,
 from collections import Counter
 from pathlib import Path
 try:
-    from .train_qwen3_4b_qlora import (sha256_file, set_deterministic_seed,
+    from .checkpoint_integrity import (sha256_file, set_deterministic_seed,
         checkpoint_metadata, save_checkpoint, resolve_resume_checkpoint, write_adapter_manifest, verify_adapter_manifest)
     from .loss_mask import labels_from_offsets
 except ImportError:
-    from train_qwen3_4b_qlora import (sha256_file, set_deterministic_seed,
+    from checkpoint_integrity import (sha256_file, set_deterministic_seed,
         checkpoint_metadata, save_checkpoint, resolve_resume_checkpoint, write_adapter_manifest, verify_adapter_manifest)
     from loss_mask import labels_from_offsets
 ROOT = Path(__file__).resolve().parents[1]

@@ -15,9 +15,9 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-TAG = "keye-v1-tuned:latest"
-DIGEST = "c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244"
-SYSTEM = ROOT / "services/orchestrator/prompts/keye_v3.md"
+TAG = "keye-offline-fixture:latest"
+DIGEST = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+SYSTEM = ROOT / "src/prompts/keye_system_v1.md"
 TOPICS = ("photosynthesis", "the water cycle", "gravity", "fractions", "lunar eclipses",
           "compound interest", "electric circuits", "recycling", "supply and demand", "ocean tides")
 TASKS = ("Explain {} simply in three short sentences.", "Give two examples of {}.",
@@ -407,46 +407,7 @@ def main():
         print(json.dumps({"status": "NOT_EXECUTED", "planned": "profile-sweep" if args.profile_sweep else 100 if args.full else 5,
                           "options": options, "keep_alive": keep_alive, "model_digest": DIGEST}))
         return 0
-    maximum = SWEEP_SECONDS if args.profile_sweep else MEASUREMENT_MAX_SECONDS if args.measurement_only else MAX_SECONDS
-    if not args.output or not 1 <= args.budget_seconds <= maximum:
-        parser.error(f"explicit output and 1–{maximum} second budget required")
-    path = args.output.resolve()
-    if path.is_relative_to(ROOT):
-        parser.error("output must be outside repository; no release evidence overwrite")
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as sink:
-        budget = args.budget_seconds
-        support_elapsed = 0.0
-        if custom:
-            support_started = time.monotonic()
-            try:
-                support = installed_profile_support(support_started + min(10, budget))
-                if options.get("num_thread", 1) > min(support["logical_cores"], 16):
-                    raise ValueError("configured thread count exceeds detected logical CPU budget")
-                support_elapsed = time.monotonic() - support_started
-                budget -= support_elapsed
-                if budget <= 0:
-                    raise TimeoutError("profile support validation consumed budget")
-            except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-                failed = {"classification":"LOCAL_CPU_DIAGNOSTIC_NOT_RELEASE_EVIDENCE", "model":TAG,
-                          "model_digest":DIGEST, "options":options,"keep_alive":keep_alive,
-                          "planned":100 if args.full else 5,"status":"profile_support_"+type(exc).__name__,
-                          "rows":[],"complete":False,"attempted":0,"successes":0,"errors":0}
-                json.dump(failed, sink, indent=2); sink.write("\n"); sink.flush()
-                print(json.dumps({k:v for k,v in failed.items() if k != "rows"}))
-                return 1
-        result = (run_profile_sweep(budget, sink) if args.profile_sweep
-                  else run(args.full, budget, sink, options=options if custom else None, keep_alive=keep_alive,
-                           measurement_only=args.measurement_only))
-        if custom:
-            result["support_preflight_elapsed_seconds"] = support_elapsed
-            result["total_budget_seconds"] = args.budget_seconds
-            result["total_elapsed_seconds"] = result["elapsed_seconds"] + support_elapsed
-            sink.seek(0); json.dump(result,sink,indent=2); sink.write("\n"); sink.truncate(); sink.flush()
-    if args.profile_sweep:
-        print(json.dumps({k: v for k, v in result.items() if k != "points"}))
-        return 0 if result.get("status") == "complete" else 1
-    print(json.dumps({k: v for k, v in result.items() if k != "rows"}))
-    return 0 if result["complete"] else 1
+    parser.error("Legacy benchmark execution is retired; use the Gemma benchmark suite.")
 
 
 if __name__ == "__main__":

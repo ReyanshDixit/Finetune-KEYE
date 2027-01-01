@@ -25,7 +25,7 @@ api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
 
 INVENTORY = {"models": [{"name": _VISUAL_TAG, "digest": _VISUAL_DIGEST}]}
-INFO = {"model_info": {"qwen3.context_length": 262144}}
+INFO = {"model_info": {"gemma4.context_length": 262144}}
 PROMPT = "Write a complete Python program implementing a bounded cache with a demonstration."
 
 
@@ -54,7 +54,7 @@ class LongCodeProfileTests(unittest.TestCase):
         for pages, native, want in ((4194304, 262144, True), (2097152, 262144, False),
                                     (4194304, 2048, False), (4194304, None, False), (4194304, "262144", False)):
             with self.subTest(pages=pages, native=native), patch("os.sysconf", side_effect=[pages, 4096]):
-                self.assertEqual(long_code.host_supported({"qwen3.context_length": native}), want)
+                self.assertEqual(long_code.host_supported({"gemma4.context_length": native}), want)
         with patch("os.sysconf", side_effect=OSError):
             self.assertFalse(long_code.host_supported(INFO["model_info"]))
 
@@ -121,7 +121,7 @@ class LongCodeProfileTests(unittest.TestCase):
         with visual_local_transport(True), self.assertRaises(ModelUnavailableError):
             list(backend().stream("synthetic", 1024, long_code=True))
         for inventory, info in (({"models": []}, INFO), ({"models": [{"name": _VISUAL_TAG, "digest": "wrong"}]}, INFO),
-                                (INVENTORY, {"model_info": None}), (INVENTORY, {"model_info": {"qwen3.context_length": 2048}}),
+                                (INVENTORY, {"model_info": None}), (INVENTORY, {"model_info": {"gemma4.context_length": 2048}}),
                                 (INVENTORY, {**INFO, "remote_host": "outside"})):
             model = backend()
             with self.subTest(info=info), patch.object(model, "_request_json", side_effect=[inventory, info]), \

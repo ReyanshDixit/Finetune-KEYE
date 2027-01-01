@@ -57,7 +57,7 @@ def screen(repo):
     from keye_v3 import PromptIndex
     from privacy import contains_sensitive
     from step05_preflight import content_hash, turns
-    from train_qwen3_4b import check_row, normalize
+    from conversation_data import check_row, normalize
 
     corpus = runpy.run_path(str(repo / "datasets/keye-concept-corrections-cycle-1/validate.py"))
     old = runpy.run_path(str(repo / "datasets/keye-truthfulness-quarantine-v1/validate.py"))
