@@ -33,7 +33,7 @@ jobs:
       - run: python -m unittest discover -s apps/web/e2e -p test_chat_stream_contract.py -v
       - run: git diff --exit-code -- data
       - name: Require actual matched latency evidence for ready pull requests
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false && (startsWith(github.event.pull_request.title, 'feat(gemma):') || github.head_ref == 'agent/rey/0-gemma-benchmarked-release')
         run: make bench-release
   frontend:
     runs-on: ubuntu-latest

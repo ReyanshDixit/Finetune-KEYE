@@ -105,7 +105,7 @@ make bench-live
 
 The default command runs the offline fixture smoke and writes JSON, CSV and Markdown. The live command requires the exact models on an idle qualified macOS host, not a GPU CI runner. It measures prefill/decode, TTFT and end-to-end percentiles, bounded concurrent admission, observed resource telemetry and throughput; absent telemetry is reported as unavailable. Use the [native tuning guide](docs/runtime/native-tuning.md) and [standalone Ollama calibration](docs/runtime/ollama-layer-calibration.md) for explicit 32K/64K profiles and the optional verified same-family helper. A paired p95 TTFT regression over 10% blocks release; fixture regression tests are not a real hardware release gate.
 
-See [benchmark methodology](benchmarks/README.md) for per-profile/repeat settings and report format. To qualify a ready PR, place independently verified clean native reports in `benchmarks/measurements/baseline.json` and `benchmarks/measurements/candidate.json`, then run `make bench-release`. The PR validate job runs that gate on non-draft pull requests (including ready-for-review); fixture reports cannot qualify.
+See [benchmark methodology](benchmarks/README.md) for per-profile/repeat settings and report format. To qualify a ready PR, place independently verified clean native reports in `benchmarks/measurements/baseline.json` and `benchmarks/measurements/candidate.json`, then run `make bench-release`. The PR validate job runs that gate for non-draft Gemma release PRs (including ready-for-review); fixture reports cannot qualify. The gate checks exact-pinned artifact and report consistency, not cryptographic proof that a hardware run occurred.
 
 ## Web search and knowledge
 
