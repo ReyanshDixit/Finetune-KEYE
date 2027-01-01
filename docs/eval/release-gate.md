@@ -31,7 +31,7 @@ an atomic replace. The file uses the runtime registry fields `adapter_id`,
 `approval_status` is `"verified"`. The gate does not set `"approved"` and does
 not change the runtime default. A failed or rejected run leaves any previous
 promotion manifest untouched. The adapter manifest consumed here is the
-SHA-256 file map emitted by `training/train_qwen3_4b_qlora.py`. If any listed
+SHA-256 file map emitted by `training/checkpoint_integrity.py`. If any listed
 adapter weight or config byte is modified or missing, the gate fails closed.
 
 There is no `--force`, `--skip-*`, `--allow-*`, or `--ignore-*` bypass. Those

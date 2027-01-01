@@ -43,7 +43,7 @@ Prior quarantine token counts and distributions are explicitly historical,
 not measurements under the new prompt; retokenize before any later use.
 The independent [migration audit](../reports/critical-analyst-migration.json)
 includes source/output hashes and confirms every system role in both
-formats, exact source-row preservation, and active Qwen4B input validation.
+formats, exact source-row preservation, and historical input validation.
 
 Reproduce on the Mac using the prior frozen reviewed corpus:
 
@@ -55,19 +55,13 @@ python src/migrate_system_prompt.py \
   --source .cache/datasets/production-editorial-oasst2-reviewed-v1 \
   --expect-manifest 5f7f7ea31645657fb64dd6c1741ab04a3d476f0bf1800f53366d4dfd3c28ec51 \
   --output .cache/analyst-reviewed-v1
-python src/train_qwen3_4b.py check-data --data .cache/analyst-reviewed-v1
-# Use the tokenizer-only preflight, never start a training job without authorization:
-python src/train_qwen3_4b.py check-tokenizer --data .cache/analyst-reviewed-v1 \
-  --max-length 2048 --max-train-examples 2048
+PYTHONPATH=src python -c 'from pathlib import Path; from conversation_data import read_splits, require_current_system_snapshot; p=Path(".cache/analyst-reviewed-v1"); rows,_=read_splits(p); require_current_system_snapshot(p, rows)'
 ```
 
 Migrate the tracked sources with `--source data --output .cache/analyst-tracked-final`.
 Migrate any previously exported quarantine directory as a separate source
 into a fresh path. Existing paired Parquet and JSONL are compared before
-migration; regenerated paired output is verified afterward. The Qwen
-trainer and tokenizer preflight fail closed on legacy manifest/prompt
-identity and missing or mismatched explicit system roles. The legacy
-integrity reader remains available for historical audit only.
+migration; regenerated paired output is verified afterward. The frozen integrity reader verifies exact snapshot manifests and explicit system roles. Historical tokenizer measurements remain evidence for that original snapshot, not Gemma tokenization results.
 
 The previous 1,024-token context failed its existing 85% per-language
 retention gate (train). At 2,048 tokens, the [exact offline preflight](../reports/critical-analyst-tokenizer-preflight.json)

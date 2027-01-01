@@ -83,7 +83,7 @@
     <rect class="chip" x="640" y="232" width="104" height="32" rx="16"/>
     <text class="sans label" x="692" y="253" text-anchor="middle" font-size="13">QLoRA</text>
     <rect class="chip" x="754" y="232" width="118" height="32" rx="16"/>
-    <text class="sans label" x="813" y="253" text-anchor="middle" font-size="13">Qwen3-4B</text>
+    <text class="sans label" x="813" y="253" text-anchor="middle" font-size="13">Gemma E2B</text>
   </g>
 
   <g transform="translate(930 78)">

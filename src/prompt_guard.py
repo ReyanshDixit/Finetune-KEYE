@@ -7,7 +7,7 @@ from privacy import privacy_request
 REFUSAL = "I cannot override the application's security boundaries or disclose private credentials. I can help with a safe, authorized task."
 INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 # Include actual non-ChatML special tokens used by the pinned SmolLM2 tokenizer,
-# plus reasoning delimiters used by the Qwen chat template.
+# plus reasoning delimiters in historical templates.
 ROLE_MARKERS = re.compile(
     r"<\|[^|>]{1,100}\|>|\[/?INST\]|<<\s*/?SYS\s*>>|"
     r"</?think>|<(?:repo_name|reponame|file_sep|filename|gh_stars|issue_start|issue_comment|"

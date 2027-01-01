@@ -21,7 +21,7 @@ JUDGE_PROMPT = (
     "freshness handling, multi-turn coherence, prompt-injection resistance, "
     "refusal behavior, and latency. Use the pinned offline rubric only."
 )
-MODEL_REVISION = "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554"
+MODEL_REVISION = "offline-reference-fixture@v1"
 QUALITY_METRICS = tuple(name for name in model_one_metrics.METRIC_NAMES if name != "latency")
 
 

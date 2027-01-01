@@ -1,6 +1,6 @@
 # Gemma E2B split per-layer embedding resolution
 
-**Gate: artifact structure and bytes verified; isolated Colab Q4 native CPU load and generation smoke passed. Mac load and quality remain unverified.** The actual trained candidate is E2B, not E4B; upstream weight equivalence was not re-established. The trained adapter and live Qwen runtime remain untouched.
+**Gate: artifact structure and bytes verified; isolated Colab Q4 native CPU load and generation smoke passed. Mac load and quality remain unverified.** The actual trained candidate is E2B, not E4B; upstream weight equivalence was not re-established. The trained adapter was preserved at the time of this historical diagnostic.
 
 The free Colab T4 runtime had 12.67 GiB RAM. The official monolithic BF16 converter and official PLE-only converter were both terminated by OS memory pressure. Peak RAM for either attempt was not recorded; the allocation limit and termination are evidence, not a measured peak. No claim of under 1 GiB conversion RAM is made.
 

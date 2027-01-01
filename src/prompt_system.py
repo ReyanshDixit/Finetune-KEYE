@@ -115,7 +115,7 @@ def tokenize_runtime(tok, prompt, history=(), *, budget, thinking=None, coding=F
     while True:
         messages = build_messages(prompt, history, coding=coding, keye=keye)
         if conversation_v3:
-            from train_qwen3_4b import v3_prompt
+            from conversation_data import v3_prompt
             messages[0]["content"] = v3_prompt()
         rendered = tok.apply_chat_template(
             messages,

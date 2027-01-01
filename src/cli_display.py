@@ -103,7 +103,7 @@ def describe_error(exc):
         if message in ("Invalid message text","Reserved control marker","Invalid Unicode"):
             return "Invalid prompt. Use valid text up to 2,000 characters without reserved markers."
         if message=="Pinned experimental model unavailable or changed":
-            return "The pinned local Qwen3 4B model is missing or changed. No unverified model was used."
+            return "The pinned local model is missing or changed. No unverified model was used."
         if message in ("Malformed local model inventory","Incomplete or mismatched local response","Unsupported local finish reason",
                        "Unexpected local response action or role","Invalid generation token metadata"):
             return "The local model returned invalid or incomplete response metadata. Nothing was displayed."

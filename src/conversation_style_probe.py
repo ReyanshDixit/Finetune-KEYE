@@ -6,8 +6,6 @@ import json
 import time
 from pathlib import Path
 from prompt_system import SYSTEM_PROMPT, build_messages
-from ollama_runtime import MODEL,DIGEST,CONTEXT,MAX_TOKENS
-from qwen3_capacity import api
 from quality_report import message_format
 
 ROOT=Path(__file__).resolve().parents[1]

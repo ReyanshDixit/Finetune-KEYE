@@ -119,7 +119,7 @@ def main():
     from keye_v3 import PromptIndex
     from privacy import contains_sensitive
     from step05_preflight import content_hash, turns
-    from train_qwen3_4b import check_row, normalize
+    from conversation_data import check_row, normalize
 
     helpers = runpy.run_path(str(repo / "datasets/keye-concept-corrections-cycle-1/validate.py"))
     manifest = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))

@@ -159,7 +159,7 @@ def migrate(source, output, *, expected_manifest=None):
                 "parent_parquet_sha256":paired_hash,"sha256":sha(target),"parquet_sha256":sha(target.with_suffix(".parquet"))}
         if parent_hash and sha(parent_manifest)!=parent_hash:
             raise ValueError("Source manifest changed")
-        # Preserve prior provenance and per-split attributes for the Qwen reader.
+        # Preserve prior provenance and per-split attributes for the frozen snapshot reader.
         result=dict(old_manifest) if old_manifest else {}
         parent_prompt_hashes={k:result[k] for k in ("prompt_sha256","system_prompt_sha256") if k in result}
         if isinstance(result.get("splits"),dict):

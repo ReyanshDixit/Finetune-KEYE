@@ -11,11 +11,9 @@ sys.path.insert(0,str(ROOT/"src"))
 import migrate_system_prompt as m
 from snapshot_prompt import SYSTEM_PROMPT as SNAPSHOT_PROMPT
 from prompt_system import SYSTEM_PROMPT, CODING_PROMPT, build_messages
-from ollama_runtime import bounded_messages
 from rey_beta import SKILL_NAMES, messages as beta_messages
-from train_qwen3_4b import check_row, multi_turn, require_current_system_snapshot, read_splits
+from conversation_data import check_row, multi_turn, require_current_system_snapshot, read_splits
 from expand_dataset import SYSTEM as EXPANSION_SYSTEM
-from qwen3_capacity import SYSTEM as QWEN_SYSTEM, api
 from production_dialogue_eval import SYSTEM as EVAL_SYSTEM
 
 EXPECTED_HASH="5fc2cf4ed462723480252e55bdaf73fe8a01dec1a73d99aedee6f76bc040090a"
@@ -28,15 +26,12 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(EXPANSION_SYSTEM, SNAPSHOT_PROMPT)
         self.assertEqual(m.ROLE, {"role": "system", "content": SNAPSHOT_PROMPT})
         runtime_role = {"role": "system", "content": SYSTEM_PROMPT}
-        for prompt in (CODING_PROMPT,QWEN_SYSTEM,EVAL_SYSTEM):
+        for prompt in (CODING_PROMPT,EVAL_SYSTEM):
             self.assertEqual(prompt,SYSTEM_PROMPT)
         for coding in (False,True):
             self.assertEqual(build_messages("hi",coding=coding)[0],runtime_role)
         for skill in SKILL_NAMES:
             self.assertEqual(beta_messages("hi",skill=skill)[0],runtime_role)
-            self.assertEqual(bounded_messages("hi",[],beta=True,skill=skill)[0][0],runtime_role)
-        with self.assertRaises(ValueError):
-            api("/api/chat",{"messages":[{"role":"system","content":"wrong"}]})
 
     def test_replace_only_old_system_preserve_tool_trace_and_metadata(self):
         row={"group_id":"fixture","messages":[{"role":"system","content":"old"},

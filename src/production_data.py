@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from fetch import hashfile
-from fetch_multilingual import AYA_REVISION, AYA_SHA, AYA_PATH
+from fetch_aya import AYA_REVISION, AYA_SHA, AYA_PATH
 from multilingual_data import CODES, SCRIPTS, RISK
 from prepare import clean
 from prompt_guard import reserved_markers, suspicious_request

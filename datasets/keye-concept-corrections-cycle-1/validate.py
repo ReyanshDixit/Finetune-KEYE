@@ -93,7 +93,7 @@ def main() -> int:
     sys.path[:0] = [str(repo / "datasets"), str(repo / "training"), str(repo / "src")]
     from step05_preflight import content_hash, turns
     from keye_v3 import PromptIndex
-    from train_qwen3_4b import check_row, normalize
+    from conversation_data import check_row, normalize
     from privacy import contains_sensitive
 
     candidate_path = HERE / "quarantine.jsonl"

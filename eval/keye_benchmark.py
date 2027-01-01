@@ -127,45 +127,7 @@ def summary(results):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=["regression", "generalization"], default="regression")
-    parser.add_argument("--tag", required=True)
-    parser.add_argument("--digest", required=True)
-    parser.add_argument("--port", type=int, default=8191)
-    parser.add_argument("--mode", choices=["api", "direct", "wrapped"], default="api")
-    parser.add_argument("--limit", type=int, default=128)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--ids", nargs="+")
-    args = parser.parse_args()
-    rows = cases(args.split)
-    if args.ids:
-        rows = [r for r in rows if r["id"] in args.ids]
-        if len(rows) != len(args.ids):
-            parser.error("unknown or repeated case ID")
-    with request(11434, "api/tags") as response:
-        models = json.load(response)["models"]
-    if not any(m["name"] == args.tag and m["digest"] == args.digest for m in models):
-        parser.error("missing exact Ollama model and digest")
-    if args.mode == "api":
-        with request(args.port, "healthz") as response:
-            health = json.load(response)
-            if health.get("mode") != "ollama" or health.get("model_digest") != args.digest:
-                parser.error("verified API model digest required")
-        def turn(history, limit):
-            return api_turn(args.port, history, limit)
-    else:
-        filename = "keye_v3.md" if args.tag in ("keye-v1-tuned", "keye-v1-tuned:latest") else "model_one_system.md"
-        system = (ROOT / "services/orchestrator/prompts" / filename).read_text().strip()
-        def turn(history, limit):
-            return direct_turn(args.tag, history, limit, system, args.mode == "wrapped")
-    results = []
-    with args.output.open("x", encoding="utf-8") as sink:
-        for result in evaluate(rows, turn, args.limit):
-            results.append(result)
-            print(json.dumps(result, ensure_ascii=False), file=sink, flush=True)
-    print(json.dumps(summary(results), indent=2))
-    if any(row["status"] in {"error", "interrupted", "fail"} for row in results):
-        raise SystemExit(1)
+    raise SystemExit("Historical generation command is retired; use the Gemma benchmark suite.")
 
 
 if __name__ == "__main__":

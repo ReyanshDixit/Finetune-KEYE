@@ -1,9 +1,0 @@
-# Tested versions must be resolved on the actual GPU host. See docs/QWEN3_4B_QLORA.md.
-torch==2.13.0
-transformers==5.27.1
-peft==0.22.0
-accelerate==1.16.0
-bitsandbytes==0.51.0
-huggingface-hub==2.8.0
-safetensors==0.8.0
-setuptools==84.1.0

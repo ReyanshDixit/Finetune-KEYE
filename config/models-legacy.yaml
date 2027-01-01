@@ -1,4 +1,4 @@
-# Model catalog for the streaming runtime.
+# Offline synthetic catalog for transport-contract tests only.
 # Public API responses omit base_model and adapter unless a developer flag is set.
 
 models:
@@ -9,8 +9,8 @@ models:
     version: "0.1"
     backend: local
     ollama_model: model-one
-    base_model: Qwen3-4B-Instruct-2507
-    adapter: multilingual
+    base_model: Offline fixture (no real model)
+    adapter: runtime-default
     supports_tools: true
     supports_web_search: true
     context_window: 8192

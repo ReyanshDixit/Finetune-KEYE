@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from train_qwen3_4b import SPLITS, read_splits, sha256, check_row
+from conversation_data import SPLITS, read_splits, sha256, check_row
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / ".cache/datasets/production-multilingual-oasst"

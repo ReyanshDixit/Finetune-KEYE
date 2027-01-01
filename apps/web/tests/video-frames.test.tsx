@@ -17,7 +17,7 @@ function selectVideo() {
 }
 const goodResponse = { ok: true, json: async () => ({
   observation: '<img src="https://example.invalid/"> first and second', verified: false,
-  model: 'qwen3-vl:2b-instruct-q4_K_M',
+  model: 'fixture-ordered-frames',
   frames: [{ index: 1, width: 128, height: 128 }, { index: 2, width: 128, height: 128 }],
 }) };
 
@@ -85,7 +85,7 @@ it('shows the video panel only when runtime advertises the additional frame opt-
 
 it('rejects a response with inconsistent frame metadata and does not retain previews', async () => {
   const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
-    observation: 'wrong metadata', verified: false, model: 'qwen3-vl:2b-instruct-q4_K_M',
+    observation: 'wrong metadata', verified: false, model: 'fixture-ordered-frames',
     frames: [{ index: 2, width: 128, height: 128 }, { index: 1, width: 128, height: 128 }],
   }) });
   vi.stubGlobal('fetch', fetcher);

@@ -218,7 +218,7 @@ The independently pinned Phi-3.5-mini GGUF revision
 `6d70da17e749a471ccb62ade694486011a75cda3` (weight SHA-256
 `e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5`)
 was run locally with a constrained PASS/FAIL/ABSTAIN grammar, temperature
-0, seed 42. 60/60 synthetic controls and 30 actual public Qwen-base
+0, seed 42. 60/60 synthetic controls and 30 actual historical public-base
 responses were scored with zero abstentions. The combined judge and
 one-line format labels agreed with the strict fixture oracle on the
 30 selected cases; raw labels are preserved separately. This is a

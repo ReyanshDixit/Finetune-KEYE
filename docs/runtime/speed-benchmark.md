@@ -2,7 +2,7 @@
 
 **Status: BLOCKED.** No valid 50-request sample, speedup, latency percentage or PASS claimed.
 
-A read-only host check observed macOS system-wide memory free 59% and 1943 MiB used swap, exceeding the candidate admission ceiling of 128 MiB. Earlier benchmark evidence was discarded when swap grew by more than 128 MiB. At the preflight snapshot, the exact split artifacts were not present on the Mac, and a native llama.cpp executable was not on PATH. The root coordinator's separate free Colab CPU smoke loaded Q4 with lazy PLE, but only produced partial thinking at 3.5 tokens/s; its two threads, 512-token context and 16-token limit are not the Mac protocol. Do not automatically quit apps, purge the OS file cache with elevated privileges, unload the live Qwen model or force-clear swap.
+A read-only host check observed macOS system-wide memory free 59% and 1943 MiB used swap, exceeding the candidate admission ceiling of 128 MiB. Earlier benchmark evidence was discarded when swap grew by more than 128 MiB. At the preflight snapshot, the exact split artifacts were not present on the Mac, and a native llama.cpp executable was not on PATH. The root coordinator's separate free Colab CPU smoke loaded Q4 with lazy PLE, but only produced partial thinking at 3.5 tokens/s; its two threads, 512-token context and 16-token limit are not the Mac protocol. Do not automatically quit apps, purge the OS file cache with elevated privileges, unload another running model or force-clear swap.
 
 The pinned llama.cpp backend's lazy PLE requires mmap. The actual Q4 file set is 6,197,539,328 bytes on disk including the shared BF16 PLE. Lazy loading may reduce resident pages, but no measured RAM/KV/OS total or guaranteed 3 GB footprint exists.
 

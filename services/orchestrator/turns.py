@@ -23,7 +23,7 @@ OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "×": operator.m
 
 
 PROVENANCE = re.compile(
-    r"(?:were you (?:pre)?trained from scratch|are you (?:the )?(?:original|unmodified|stock) qwen"
+    r"(?:were you (?:pre)?trained from scratch|are you (?:the )?(?:original|unmodified|stock) gemma"
     r"(?: model| release)?|did (?:your (?:creator|developer)|reyansh(?: dixit)?) "
     r"(?:pre)?train (?:you|the (?:base|model)|every weight) from scratch)"
     r"(?:[?!.]\s*(?:(?:then|also|and)\s+)?(?P<task>.*))?", re.I | re.S,
@@ -78,12 +78,12 @@ def resolve_turn(prompt, history, tuned, *, allow_bounded=True, supplied_claim_e
     if origin:
         from prompt_system import KEYE_IDENTITY
 
-        identity = KEYE_IDENTITY + " The Qwen team pretrained the Qwen3-4B-Instruct-2507 base."
+        identity = KEYE_IDENTITY + " The supported KeyE release uses Google’s pretrained Gemma model."
         task = origin.group("task") or ""
     else:
         identity, task = split_identity_request(prompt)
-    if identity and not origin and re.search(r"\b(?:base|qwen|pretrain\w*|alibaba)\b", prompt[:len(prompt)-len(task)], re.I):
-        identity += " My pretrained base is Qwen3-4B-Instruct-2507 from the Qwen team."
+    if identity and not origin and re.search(r"\b(?:base|gemma|pretrain\w*|google)\b", prompt[:len(prompt)-len(task)], re.I):
+        identity += " The supported release is based on Gemma 4 E2B from Google."
     if identity:
         identity = identity.replace("KEYE V1", PUBLIC_KEYE_NAME)
     if not task:

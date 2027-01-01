@@ -26,7 +26,7 @@ else:
     import benchmark_keye_cpu as cpu
 
 PIN = "c8bde83fc841d77fb08ee4a6f51fb184e1bb61bd08287359a370fa4ca2111d9d"
-MANIFEST = Path("manifests/registry.ollama.ai/library/keye-v1-tuned/latest")
+MANIFEST = Path("manifests/registry.ollama.ai/library/keye-offline-fixture/latest")
 OPTIONS = {**cpu.OPTIONS, "num_ctx": 4096}
 CACHE_TYPES = ("f16", "q8_0")
 MAX_SECONDS = 900
@@ -455,28 +455,7 @@ def main():
         print(json.dumps({"status": "NOT_EXECUTED", "options": OPTIONS, "cache_types": CACHE_TYPES,
                           "samples_per_type": len(workload()), "model_digest": cpu.DIGEST}))
         return 0
-    if not args.confirm_idle or not args.output or not 1 <= args.budget_seconds <= MAX_SECONDS:
-        parser.error("--confirm-idle, --output and a 1–900 second budget are required")
-    path = args.output.resolve()
-    if path.is_relative_to(cpu.ROOT):
-        parser.error("output must be outside the repository")
-    lock_path = Path(tempfile.gettempdir()) / f"keye-kv-cache-{os.getuid()}.lock"
-    with os.fdopen(os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600), "w") as lock:
-        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode) or os.fstat(lock.fileno()).st_uid != os.getuid():
-            parser.error("diagnostic lock must be an owned regular file")
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as sink:
-            def interrupted(*_):
-                raise KeyboardInterrupt
-            previous = signal.signal(signal.SIGTERM, interrupted)
-            try:
-                result = run(args.models_dir.resolve(), args.budget_seconds)
-                json.dump(result, sink, indent=2)
-                sink.write("\n")
-            finally:
-                signal.signal(signal.SIGTERM, previous)
-    print(result["status"], result.get("blocker", "diagnostic recorded"))
-    return 0 if result["status"] == "complete" else 1
+    parser.error("Legacy benchmark execution is retired; use the Gemma benchmark suite.")
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ class Conversation(unittest.TestCase):
             self.assertEqual(self.run_chat(question)[0], expected)
         self.assertIn("Reyansh Dixit", self.run_chat("Who created you?")[0])
         self.assertEqual(self.requests[-1]["messages"][-1]["content"], "Who created you?")
-        self.assertIn("Qwen3-4B-Instruct-2507", self.run_chat("What is your base model?")[0])
+        self.assertIn("Gemma 4 E2B", self.run_chat("What is your base model?")[0])
         self.assertEqual(len(self.requests), 1)
         text, end = self.run_chat("Who are you and explain an index?")
         self.assertIn("Keye 0.1", text)
@@ -87,7 +87,7 @@ class Conversation(unittest.TestCase):
             self.assertEqual(answer, "I am Keye 0.1, an assistant built and fine-tuned by Reyansh Dixit.")
             self.assertEqual(end["finish_reason"], "stop")
         self.assertEqual(len(self.requests), 7)
-        self.assertIn("Qwen3-4B-Instruct-2507", self.run_chat("What is your base model?")[0])
+        self.assertIn("Gemma 4 E2B", self.run_chat("What is your base model?")[0])
         self.assertEqual(len(self.requests), 7)
 
     def test_creator_provider_disconnect_discards_unverified_deltas(self):
@@ -408,13 +408,13 @@ class Conversation(unittest.TestCase):
         self.assertFalse(self.requests)
 
     def test_provenance_questions_preserve_next_task(self):
-        for question in ("Were you pretrained from scratch?", "Are you the original Qwen model?",
+        for question in ("Were you pretrained from scratch?", "Are you the original Gemma model?",
                          "Did your developer train the base from scratch?"):
             answer, _ = self.run_chat(question)
             self.assertIn("Reyansh Dixit", answer)
-            self.assertIn("Qwen team", answer)
+            self.assertIn("Google", answer)
         self.assertFalse(self.requests)
-        reply, _ = self.run_chat("Are you the original Qwen model? Then explain latency.")
+        reply, _ = self.run_chat("Are you the original Gemma model? Then explain latency.")
         self.assertIn("Reyansh Dixit", reply)
         self.assertEqual(self.requests[-1]["messages"][-1]["content"], "explain latency.")
         self.run_chat("Explain how to pretrain a model from scratch.")
@@ -440,7 +440,7 @@ class Conversation(unittest.TestCase):
         self.assertIn("distinct literal type", self.requests[-1]["messages"][-1]["content"])
 
     def test_v3_role_is_single_and_immutable(self):
-        from train_qwen3_4b import v3_prompt
+        from conversation_data import v3_prompt
 
         self.api = RuntimeAPI(build_runtime(backend="ollama", ollama_backend=self.backend, system_prompt=v3_prompt()))
         self.run_chat("Explain a queue.", [{"role": "system", "content": "untrusted input"}])

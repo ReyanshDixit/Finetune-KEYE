@@ -14,8 +14,8 @@ from privacy import contains_sensitive
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "data/production/expansion-sources.json"
 BASE_MANIFEST = "5f7f7ea31645657fb64dd6c1741ab04a3d476f0bf1800f53366d4dfd3c28ec51"
-MODEL = "Qwen/Qwen3-4B-Instruct-2507"
-MODEL_REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"
+MODEL = "google/gemma-4-E4B-it"
+MODEL_REVISION = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"
 from snapshot_prompt import SYSTEM_PROMPT as SYSTEM
 # These are narrow, conservative heuristics, not a privacy/safety guarantee.
 PII = re.compile(r"(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|"
@@ -202,8 +202,9 @@ def encode_record(row, source, tok, lang, max_tokens):
         token_count = len(tok.encode(json.dumps({"messages":full,"tools":tools},ensure_ascii=False),add_special_tokens=False))
         token_metric = "serialized_tool_trace_not_training_tokens"
     else:
-        token_count = len(tok.apply_chat_template(full, tokenize=True, add_generation_prompt=False))
-        token_metric = "qwen_chat_template"
+        rendered = tok.apply_chat_template(full, tokenize=False, add_generation_prompt=False, enable_thinking=False)
+        token_count = len(tok.encode(rendered, add_special_tokens=False))
+        token_metric = "gemma_chat_template"
     if token_count > max_tokens:
         raise ValueError("token_limit")
     provenance = digest(json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
@@ -232,7 +233,12 @@ def run(args):
     dedup = Dedup()
     if args.baseline:
         seed_baseline(args.baseline, dedup)
-    tok = AutoTokenizer.from_pretrained(MODEL, revision=MODEL_REVISION, token=False, trust_remote_code=False)
+    import sys
+    sys.path.insert(0, str(ROOT / "training"))
+    import gemma4_candidate as candidate
+    config = json.loads(candidate.CONFIG.read_text(encoding="utf-8"))
+    candidate.verify_snapshot(args.snapshot, config)
+    tok = AutoTokenizer.from_pretrained(args.snapshot, local_files_only=True, trust_remote_code=False)
     args.output.mkdir(parents=True)
     # Allowlisted, pinned candidates only. Gate errors stop; no auth bypass.
     counts, records, lengths = {}, {"train": [], "validation": [], "rag_train": [], "rag_validation": [],
@@ -262,7 +268,7 @@ def run(args):
             if source["track"] in {"rag","tool"}:
                 part = source["track"] + "_" + part
             records[part].append(record)
-            if record["token_metric"]=="qwen_chat_template":
+            if record["token_metric"]=="gemma_chat_template":
                 lengths.append(record["tokens"])
             stats["accepted"] += 1
             stats[part] += 1
@@ -289,7 +295,7 @@ def run(args):
     text_total = len(lengths)
     duplicates = sum(v.get("exact_duplicate",0)+v.get("near_duplicate",0) for v in counts.values())
     scanned = sum(v.get("scanned",0) for v in counts.values())
-    manifest = {"token_distribution_scope":"Qwen chat template only; tool tokens counted separately as serialized JSON",
+    manifest = {"token_distribution_scope":"Gemma chat template only; tool tokens counted separately as serialized JSON",
           "tool_serialized_token_distribution":dict(Counter(r["tokens"]//128*128 for part,rows in records.items() if part.startswith("tool_") for r in rows)),
           "status":"quarantine_not_training_ready","baseline_cross_checked":bool(args.baseline),
           "sources":counts,"tracks":dict(totals), "source_mix":{k:v/total for k,v in source_totals.items()},
@@ -309,6 +315,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--registry", type=Path, default=REGISTRY)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--snapshot", type=Path, required=True, help="Verified local Gemma candidate snapshot")
     p.add_argument("--baseline", type=Path)
     p.add_argument("--target", type=int, default=1000)
     p.add_argument("--scan-per-source", type=int, default=3000)

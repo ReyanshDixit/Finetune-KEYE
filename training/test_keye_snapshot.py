@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import keye_snapshot as snapshot
-from evaluate_qwen3_4b import comparison_order, summarize
-from train_qwen3_4b import DEFAULT_CONFIG, configured_weights, read_splits, require_current_system_snapshot
+from dialogue_eval import comparison_order, summarize
+from conversation_data import DEFAULT_CONFIG, configured_weights, read_splits, require_current_system_snapshot
 
 
 class KeyeSnapshot(unittest.TestCase):

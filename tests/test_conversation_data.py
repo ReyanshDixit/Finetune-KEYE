@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import train_qwen3_4b as training
+import conversation_data as training
 
 
 def row(group="g1", user="Hello", answer="Hi", second=True):
@@ -24,31 +24,6 @@ def imported_row(group, category, language, *, second):
     return example
 
 
-class TinyTokenizer:
-    eos_token = training.END
-    eos_token_id = 2
-    all_special_ids = [1, 2]
-
-    def apply_chat_template(self, messages, **kwargs):
-        return "".join(f"{training.START}{m['role']}\n{m['content']}{training.END}\n" for m in messages)
-
-    def __call__(self, text, **kwargs):
-        ids, offsets = [], []
-        cursor = 0
-        while cursor < len(text):
-            if text.startswith(training.START, cursor):
-                end = cursor + len(training.START)
-                token = 1
-            elif text.startswith(training.END, cursor):
-                end = cursor + len(training.END)
-                token = 2
-            else:
-                end = cursor + 1
-                token = ord(text[cursor]) + 3
-            ids.append(token)
-            offsets.append((cursor, end))
-            cursor = end
-        return SimpleNamespace(input_ids=ids, offset_mapping=offsets)
 
 
 class TrainingDataTests(unittest.TestCase):
@@ -60,14 +35,6 @@ class TrainingDataTests(unittest.TestCase):
             manifest[split] = {"records": len(dataset), "sha256": training.sha256(path)}
         (directory / "manifest.json").write_text(json.dumps(manifest))
 
-    def test_only_two_assistant_answers_and_eos_supervised(self):
-        tok = TinyTokenizer()
-        ids, labels = training.encode(tok, row(), "Trusted instructions", 1024)
-        selected = [x for x in labels if x != -100]
-        expected = [ord(c) + 3 for c in "Hi"] + [2] + [ord(c) + 3 for c in "ठीक है"] + [2]
-        self.assertEqual(selected, expected)
-        self.assertEqual(len(ids), len(labels))
-        self.assertEqual(sum(x == 2 for x in selected), 2)
 
     def test_forbidden_role_and_markers(self):
         value = row()
@@ -78,15 +45,7 @@ class TrainingDataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reserved"):
             training.check_row(value)
 
-    def test_length_refuses_instead_of_truncation(self):
-        with self.assertRaisesRegex(ValueError, "context budget"):
-            training.encode(TinyTokenizer(), row(), "Trusted", 20)
 
-    def test_template_mismatch_rejected(self):
-        tok = TinyTokenizer()
-        with patch.object(tok, "apply_chat_template", return_value="wrong"):
-            with self.assertRaisesRegex(ValueError, "Unexpected chat template"):
-                training.encode(tok, row(), "Trusted", 1024)
 
     def test_valid_manifest_and_changed_bytes(self):
         with tempfile.TemporaryDirectory() as path:
@@ -122,14 +81,6 @@ class TrainingDataTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "source/category mismatch"):
                 training.read_splits(directory)
 
-    def test_holdout_not_tokenized_during_preflight(self):
-        data = {"train": [row("a", "A")], "validation": [row("b", "B")],
-                "holdout": [row("c", "C")]}
-        with patch.object(training, "encode", wraps=training.encode) as spy:
-            result, stats = training.preflight(TinyTokenizer(), data, "Trusted", 1024)
-            self.assertEqual(spy.call_count, 2)
-            self.assertNotIn("holdout", result)
-            self.assertEqual(stats["train"]["accepted"], 1)
 
     def test_balanced_sampling_preserves_curated_and_all_languages(self):
         curated = row("curated")
@@ -275,66 +226,12 @@ class TrainingDataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source/category mismatch"):
             training.imported_family(altered)
 
-    def test_preflight_reports_semantic_and_source_counts(self):
-        train = [row("authored", "A"),
-                 imported_row("aya", "aya_instruction", "en", second=False),
-                 imported_row("o1", "oasst1_dialogue", "de", second=False),
-                 imported_row("o2", "oasst2_dialogue", "de", second=True)]
-        data = {"train": train, "validation": [row("val", "Val")],
-                "holdout": [row("heldout", "Heldout")]}
-        _, stats = training.preflight(TinyTokenizer(), data, "Trusted", 1024)
-        self.assertEqual(stats["train"]["selection_policy"], training.PILOT_POLICY)
-        self.assertEqual(stats["train"]["available_multi_turn"], 2)
-        self.assertEqual(stats["train"]["selected_multi_turn"], 2)
-        self.assertEqual(stats["train"]["selected_multi_turn_fraction"], .5)
-        self.assertIsNone(stats["train"]["selected_multi_turn_target"])
-        self.assertEqual(stats["train"]["available_multi_turn_by_source"], {
-            "synthetic": 1, training.IMPORT_SOURCES["oasst2_dialogue"]: 1})
-        self.assertEqual(stats["train"]["selected_by_category"]["oasst2_dialogue"], 1)
-        self.assertEqual(stats["train"]["selected_multi_turn_by_source"], {
-            "synthetic": 1, training.IMPORT_SOURCES["oasst2_dialogue"]: 1})
-        self.assertEqual(stats["validation"]["selection_policy"], "all-retained")
-        self.assertNotIn("holdout", stats)
 
-    def test_model_hash_verification(self):
-        with tempfile.TemporaryDirectory() as path:
-            folder = Path(path)
-            data = b"test"
-            (folder / "shard").write_bytes(data)
-            with patch.dict(training.FILES, {"shard": (len(data), hashlib.sha256(data).hexdigest())}):
-                self.assertEqual(training.verify_files(folder, ["shard"])["shard"], hashlib.sha256(data).hexdigest())
-                (folder / "shard").write_bytes(b"fail")
-                with self.assertRaisesRegex(ValueError, "hash mismatch"):
-                    training.verify_files(folder, ["shard"])
 
 class HeldoutEvaluationTests(unittest.TestCase):
-    def test_verify_adapter_fails_closed_on_identity_and_extra_files(self):
-        from evaluate_qwen3_4b import verify_adapter
-        with tempfile.TemporaryDirectory() as path:
-            run = Path(path)
-            adapter = run / "adapter"
-            adapter.mkdir()
-            (adapter / "adapter_config.json").write_text(json.dumps({
-                "base_model_name_or_path": training.BASE_ID, "revision": training.REVISION}))
-            (adapter / "adapter_model.safetensors").write_bytes(b"synthetic unit test bytes")
-            hashes = {p.name: training.sha256(p) for p in adapter.iterdir()}
-            report = {"base": training.BASE_ID, "revision": training.REVISION,
-                      "data_sha256": {"holdout": "A"}, "system_prompt_sha256": "B",
-                      "decision": "NOT PROMOTED", "holdout_used_for_training": False,
-                      "adapter_files_sha256": hashes}
-            self.assertEqual(verify_adapter(run, report, {"holdout": "A"}, "B"), adapter)
-            with self.assertRaisesRegex(ValueError, "provenance"):
-                verify_adapter(run, report, {"holdout": "X"}, "B")
-            (adapter / "adapter_model.bin").write_bytes(b"unexpected")
-            with self.assertRaisesRegex(ValueError, "Unexpected adapter"):
-                verify_adapter(run, report, {"holdout": "A"}, "B")
-            (adapter / "adapter_model.bin").unlink()
-            (adapter / "adapter_model.safetensors").write_bytes(b"modified")
-            with self.assertRaisesRegex(ValueError, "integrity mismatch"):
-                verify_adapter(run, report, {"holdout": "A"}, "B")
 
     def test_smoke_sampling_retains_every_language(self):
-        from evaluate_qwen3_4b import select_rows, summarize
+        from dialogue_eval import select_rows, summarize
         example = row("en-example")
         example["language"] = "en"
         selected = select_rows([row(), row("hi2"), example], 1)

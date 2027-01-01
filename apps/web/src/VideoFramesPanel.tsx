@@ -3,7 +3,7 @@ import { visualObservation } from './transport';
 import { sampleVideoFrames, type SampledFrames } from './videoFrames';
 
 const LIMITATION = 'Unverified visual observation. Two ordered still frames are not continuous video or proof of timing, motion, identity, authenticity, or events between them.';
-const MODEL = 'qwen3-vl:2b-instruct-q4_K_M';
+const MODEL = 'fixture-ordered-frames';
 
 export function VideoFramesPanel({ disabled = false, onBusy, onAttachObservation, onDismiss }: { disabled?: boolean; onBusy?: (busy: boolean) => void; onAttachObservation?: (text: string) => void; onDismiss?: () => void }) {
   const [file, setFile] = useState<File | null>(null);

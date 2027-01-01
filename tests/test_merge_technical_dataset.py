@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from prompt_system import SYSTEM_PROMPT
 from merge_technical_dataset import (merge, materialize_technical, MARKER_GROUP, MARKER_OLD,
                                       MARKER_SAFE, ROLE)
-from train_qwen3_4b import (sha256, read_splits, require_current_system_snapshot, configured_weights,
+from conversation_data import (sha256, read_splits, require_current_system_snapshot, configured_weights,
                           select_training, IMPORT_SOURCES, trainer_batch)
 
 def row(group, question, answer, category="context", source="synthetic", language="en"):
@@ -60,7 +60,7 @@ class MergeTests(unittest.TestCase):
         try:import pyarrow as pa;import pyarrow.parquet as pq
         except ImportError:self.skipTest("Install pyarrow==21.0.0")
         baseline=root/"baseline";technical=root/"tech";baseline.mkdir();technical.mkdir()
-        cfg= json.loads((Path(__file__).resolve().parents[1]/"config/qwen3-4b-training.json").read_text())
+        cfg= json.loads((Path(__file__).resolve().parents[1]/"config/conversation-sampling.json").read_text())
         m={};t={"prompt_sha256":cfg["system_prompt_sha256"],"status":"reviewed_candidate_not_training_approved","splits":{}}
         for i,split in enumerate(("train","validation","holdout")):
             content=json.dumps(row(str(i),"Original question "+str(i),"Original answer "+str(i)),ensure_ascii=False)

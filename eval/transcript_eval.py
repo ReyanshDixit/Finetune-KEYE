@@ -49,7 +49,7 @@ SECRET_PATTERNS = (
 DATE_RE = re.compile(r"\b20\d{2}-\d{2}-\d{2}\b")
 URL_RE = re.compile(r"https?://[^\s)>\]]+")
 JUDGE_REVISION = "offline-rubric-v1@2026-12-24"
-MODEL_REVISION = "Qwen/Qwen3-4B-Instruct-2507@cdbee75f17c01a7cc42f958dc650907174af0554"
+MODEL_REVISION = "offline-reference-fixture@v1"
 
 
 class TranscriptError(ValueError):

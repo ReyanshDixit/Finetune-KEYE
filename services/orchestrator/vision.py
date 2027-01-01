@@ -12,10 +12,10 @@ import urllib.request
 import zlib
 from urllib.parse import urlsplit
 
-MODEL = "moondream:1.8b"
-PINNED_DIGEST = "55fc3abd386771e5b5d1bbcc732f3c3f4df6e9f9f08f1131f9cc27ba2d1eec5b"
-QWEN_VISION_MODEL = "qwen3-vl:2b-instruct-q4_K_M"
-QWEN_VISION_DIGEST = "afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e"
+MODEL = "fixture-vision"
+PINNED_DIGEST = "f" * 64
+FRAME_FIXTURE_MODEL = "fixture-ordered-frames"
+FRAME_FIXTURE_DIGEST = "e" * 64
 HOST = "http://127.0.0.1:11434"
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_BODY_BYTES = 4 * ((MAX_IMAGE_BYTES + 2) // 3) + 8192
@@ -169,36 +169,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _local_json(method, path, payload=None):
-    if path not in {"/api/tags", "/api/show", "/api/chat"}:
-        raise VisionError("Unsupported local vision route", 503)
-    request = urllib.request.Request(HOST + path, method=method,
-        data=None if payload is None else json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "Accept": "application/json"})
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-    try:
-        frame_request = (path == "/api/chat" and isinstance(payload, dict)
-                         and payload.get("model") == QWEN_VISION_MODEL
-                         and payload.get("options", {}).get("num_ctx") == FRAME_CONTEXT)
-        timeout = FRAME_TIMEOUT if frame_request else TIMEOUT if path == "/api/chat" else 5
-        with opener.open(request, timeout=timeout) as response:
-            raw = response.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
-            raise ValueError("oversized response")
-        return json.loads(raw)
-    except (OSError, ValueError) as exc:
-        raise VisionError("Local vision model unavailable", 503) from exc
+    raise VisionError("Legacy vision transport is retired; no verified Gemma vision provider is installed", 503)
 
 
 class LocalVision:
-    def __init__(self, digest, transport=_local_json, *, model=MODEL, frames_enabled=False):
+    def __init__(self, digest, transport=None, *, model=MODEL, frames_enabled=False):
+        if transport is None or transport is _local_json:
+            raise ValueError("Vision is unavailable in this Gemma-only release")
         if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ValueError("A full lowercase local vision model SHA-256 is required")
-        if not isinstance(model, str) or model not in {MODEL, QWEN_VISION_MODEL}:
+        if not isinstance(model, str) or model not in {MODEL, FRAME_FIXTURE_MODEL}:
             raise ValueError("Unsupported local vision model")
-        if model == QWEN_VISION_MODEL and digest != QWEN_VISION_DIGEST:
-            raise ValueError("Qwen vision profile requires its reviewed model digest")
-        if frames_enabled and model != QWEN_VISION_MODEL:
-            raise ValueError("Ordered frame observations require the Qwen vision profile")
+        if model == FRAME_FIXTURE_MODEL and digest != FRAME_FIXTURE_DIGEST:
+            raise ValueError("Frame fixture requires its exact digest")
+        if frames_enabled and model != FRAME_FIXTURE_MODEL:
+            raise ValueError("Ordered frame observations require the frame fixture")
         self.digest = digest
         self.model = model
         self.frames_enabled = frames_enabled is True
@@ -207,15 +192,9 @@ class LocalVision:
 
     @classmethod
     def from_environment(cls):
-        if os.environ.get("KEYE_VISION_ENABLED") != "1":
-            return None
-        profile = os.environ.get("KEYE_VISION_PROFILE", "moondream")
-        frames = os.environ.get("KEYE_VISION_FRAMES_ENABLED") == "1"
-        if profile == "moondream":
-            return cls(PINNED_DIGEST, frames_enabled=frames)
-        if profile == "qwen3vl":
-            return cls(QWEN_VISION_DIGEST, model=QWEN_VISION_MODEL, frames_enabled=frames)
-        raise ValueError("Unknown KEYE_VISION_PROFILE")
+        if os.environ.get("KEYE_VISION_ENABLED") == "1":
+            raise ValueError("Legacy vision adapters are retired; the managed Gemma runtime is text-only")
+        return None
 
     def _verify_model(self):
         tags = self._transport("GET", "/api/tags")
@@ -266,7 +245,7 @@ class LocalVision:
             self._slot.release()
 
     def analyze_frames(self, payload):
-        if not self.frames_enabled or self.model != QWEN_VISION_MODEL:
+        if not self.frames_enabled or self.model != FRAME_FIXTURE_MODEL:
             raise VisionError("Ordered frame observations are disabled", 404)
         if not self._slot.acquire(blocking=False):
             raise VisionError("Local vision is busy; try again later", 429)

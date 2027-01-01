@@ -5,7 +5,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
-from fetch_multilingual import ROOT,AYA_PATH,AYA_SHA,AYA_REVISION
+from fetch_aya import ROOT,AYA_PATH,AYA_SHA,AYA_REVISION
 from fetch import hashfile
 from prepare import clean,norm
 from prompt_guard import reserved_markers,suspicious_request

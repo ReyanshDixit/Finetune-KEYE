@@ -18,7 +18,7 @@ the native chat template, model metadata and tokenizer, including Git blob
 hashes for small metadata files and SHA-256 for large LFS files. No weight
 download occurred.
 
-The separate candidate runner preserves the Qwen trainer and runtime. The
+The separate candidate runner preserves checkpoint integrity helpers. The
 Gemma path checks the native prompt template before offset-based assistant-only
 loss, including turn-closing tokens; it uses local-only, checksum-verified
 model files, text-attention LoRA targets only, NF4 + native BF16, rank 16,
@@ -65,7 +65,7 @@ quantization export, or live Gemma speed result was produced. Native text tokeni
 ## Residual risk and uncertainty
 
 The candidate is a new architecture with a different tokenizer/turn protocol.
-Do not load Qwen adapter weights onto Gemma. Fine-tuning must use a compatible
+Do not load adapters trained on another model family onto Gemma. Fine-tuning must use a compatible
 owner-controlled CUDA host; a free T4 does not provide native BF16. Do not
 upload the private data to a shared service without explicit permission.
 No latency gain is assumed from changing the base model. The previous Intel

@@ -51,7 +51,7 @@ export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
 export HF_HUB_DISABLE_TELEMETRY=1
 export OPENBLAS_NUM_THREADS=1
 export OMP_NUM_THREADS=1
-python src/expand_dataset.py \
+python src/expand_dataset.py --snapshot "$GEMMA_SNAPSHOT" \
   --baseline .cache/datasets/production-editorial-oasst2-reviewed-v1 \
   --output .cache/datasets/expansion-quarantine-v1 \
   --target 900 --scan-per-source 2500 --max-tokens 1024
@@ -78,7 +78,7 @@ Exact normalized user-turn and whole-history matching precedes MinHash
 the actual character 5-shingle Jaccard overlap of at least 0.85. Approximate
 LSH can miss duplicates. All new source candidates share one index before
 split assignment. Validation uses deterministic user-history hash bucketing.
-The actual Qwen tokenizer and pinned chat template enforce the 1,024-token
+The pinned Gemma tokenizer and native chat template enforce the 1,024-token
 budget for chat, alignment, reasoning and grounded QA. Tool payloads are
 measured as serialized structured traces, not training token sequences.
 
@@ -107,7 +107,7 @@ simulated tool train and 11 validation. There are 360 multi-turn dialogue
 records plus 67 multi-turn simulated tool traces (not equivalent to dialogue).
 Of 3,338 scanned rows, 149 were rejected as exact/near duplicate (4.46%).
 All 900 groups and 2,386 normalized user keys are globally disjoint;
-all six Parquet files match their JSONL records. Median Qwen rendered
+all six Parquet files match their JSONL records. Historical median rendered
 length is 601 tokens, p95 981, maximum 1,024. The 90 tool traces use a
 separate serialized token metric. No model weights were downloaded.
 The Mac baseline was not available, so these are quarantine-only results.

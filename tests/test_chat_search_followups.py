@@ -121,10 +121,10 @@ class ChatSearchFollowupTests(unittest.TestCase):
     def test_display_alias_does_not_replace_base_provenance(self):
         answer,_=self.chat("What is your base model?")
         self.assertIn("Keye 0.1",answer)
-        self.assertIn("Qwen3-4B-Instruct-2507",answer)
+        self.assertIn("Gemma 4 E2B",answer)
         self.assertIn("Reyansh Dixit",answer)
         self.assertIn("Keye 0.1",self.chat("Tum kaun ho?")[0])
-        self.assertIn("The Qwen team pretrained",self.chat("Were you pretrained from scratch?")[0])
+        self.assertIn("Google’s pretrained Gemma model",self.chat("Were you pretrained from scratch?")[0])
         self.assertEqual(self.model_calls,[])
 
 
