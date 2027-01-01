@@ -21,6 +21,7 @@ from context.builder import ContextBudgetExceeded
 
 from .ollama_backend import ModelUnavailableError
 from .candidate_constraints import generation_fields
+from .native_tuning import DRAFT_SHA256, DRAFT_SIZE, GIB, NativeTuning, selected_mode, verify_context
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = "gemma-native"
@@ -169,7 +170,7 @@ def normalize_messages(messages):
     return result
 
 
-def parse_stream(response, budget, deadline):
+def parse_stream(response, budget, deadline, *, context_window=CONTEXT):
     total = 0
     parts = []
     finish = usage = None
@@ -216,7 +217,7 @@ def parse_stream(response, budget, deadline):
             or any(type(usage.get(k)) is not int or usage[k] < 1
                    for k in ("prompt_tokens", "completion_tokens"))
             or usage["completion_tokens"] > budget or
-            usage["prompt_tokens"] + usage["completion_tokens"] > CONTEXT or not parts):
+            usage["prompt_tokens"] + usage["completion_tokens"] > context_window or not parts):
         raise fail("Incomplete candidate response")
     yield {"kind": "done", "text": "".join(parts), "finish_reason": finish,
            "prompt_tokens": usage["prompt_tokens"], "completion_tokens": usage["completion_tokens"]}
@@ -231,8 +232,10 @@ class NativeGemmaBackend:
     cpu_profile = None
     long_code_enabled = False
 
-    def __init__(self, process, port, key, profile="pilot-q4"):
+    def __init__(self, process, port, key, profile="pilot-q4", *, tuning=None):
         self._candidate = candidate_profile(profile)
+        self.tuning = tuning
+        self.context_window = tuning.context if tuning is not None else CONTEXT
         self.process = process
         self.port = port
         self.host = f"http://127.0.0.1:{port}"
@@ -252,7 +255,7 @@ class NativeGemmaBackend:
         return self._candidate.adapter_id
 
     @classmethod
-    def start(cls, *, state, server, backbone, ple, profile="pilot-q4"):
+    def start(cls, *, state, server, backbone, ple, profile="pilot-q4", tuning_mode=None, draft_path=None):
         pinned_prompt()
         check_memory(memory_snapshot(), startup=True)
         verify_artifacts(backbone, ple, profile)
@@ -274,18 +277,42 @@ class NativeGemmaBackend:
         try:
             cores = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.physicalcpu"],
                                                 text=True, timeout=3))
-            if not 1 <= cores <= 32:
-                raise fail("Native physical core count is unsupported")
+            try:
+                mode = selected_mode() if tuning_mode is None else tuning_mode
+                if tuning_mode is None and os.environ.get("KEYE_GEMMA_MTP_DRAFT"):
+                    draft_path = required_path("KEYE_GEMMA_MTP_DRAFT")
+                if draft_path is not None:
+                    draft_path = Path(draft_path)
+                    if (profile not in {"full-q4", "full-q5"} or mode == "baseline"
+                            or not draft_path.is_absolute() or draft_path.is_symlink()
+                            or draft_path.resolve().is_relative_to(ROOT)):
+                        raise ValueError("Draft requires an explicit tuned full-candidate profile and private local path")
+                    validate_file(draft_path, DRAFT_SIZE, DRAFT_SHA256)
+                ram = None
+                snapshot = memory_snapshot()
+                if mode in {"chat", "agent"} or draft_path is not None:
+                    ram = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"],
+                                                      text=True, timeout=3))
+                tuning = NativeTuning.select(mode, cores, ram_bytes=ram, free_percent=snapshot[0])
+                if draft_path is not None:
+                    minimum = (18 if mode == "agent" else 14) * GIB
+                    if ram < 24 * GIB or ram * snapshot[0] < minimum * 100:
+                        raise ValueError("Insufficient conservative headroom for the optional MTP drafter")
+                help_text = "" if mode == "baseline" else subprocess.check_output(
+                    [str(server), "--help"], text=True, stderr=subprocess.STDOUT, timeout=10, env=native_env())
+                tuning_args = tuning.native_args(help_text, draft=draft_path)
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                raise fail("Native tuning preflight failed: " + str(exc)) from exc
             args = [str(server), "--model", str(backbone), "--shard", str(ple),
                     "--lazy-mode", "on", "--load-mode", "auto", "--host", "127.0.0.1",
-                    "--port", str(port), "--ctx-size", str(CONTEXT), "--threads", str(cores),
-                    "--parallel", "1", "--n-gpu-layers", "0", "--alias", MODEL,
+                    "--port", str(port), *tuning_args,
+                    "--parallel", "1", "--alias", MODEL,
                     "--reasoning", "off", "--reasoning-budget", "0", "--jinja",
                     "--no-webui", "--no-context-shift", "--log-disable", "--api-key-file", str(key_path)]
             check_memory(memory_snapshot(), startup=True)
             process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, env=native_env())
-            instance = cls(process, port, key, profile)
+            instance = cls(process, port, key, profile, tuning=tuning)
             end = time.monotonic() + 120
             while time.monotonic() < end:
                 check_memory(memory_snapshot())
@@ -302,6 +329,12 @@ class NativeGemmaBackend:
             rows = models.get("data")
             if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict) or rows[0].get("id") != MODEL:
                 raise fail("Unexpected native model inventory")
+            if tuning.mode != "baseline":
+                try:
+                    verify_context(instance._json("GET", "/props", None, time.monotonic() + 3),
+                                   tuning.context, draft=draft_path is not None)
+                except ValueError as exc:
+                    raise fail(str(exc)) from exc
             instance.watcher = threading.Thread(target=instance._watch_memory, daemon=True)
             instance.watcher.start()
             return instance
@@ -422,7 +455,7 @@ class NativeGemmaBackend:
                 "content": formatted, "add_special": True, "parse_special": True}, deadline).get("tokens")
             if not isinstance(tokens, list) or not tokens or any(type(t) is not int for t in tokens):
                 raise fail("Candidate tokenizer preflight failed")
-            if len(tokens) + max_output_tokens + 16 > CONTEXT:
+            if len(tokens) + max_output_tokens + 16 > self.context_window:
                 raise ContextBudgetExceeded("request exceeds candidate native token window")
             conn = self._connection(deadline)
             timer = threading.Timer(max(0, deadline - time.monotonic()), self._abort, args=(conn.sock,))
@@ -434,7 +467,7 @@ class NativeGemmaBackend:
             response = conn.getresponse()
             if response.status != 200:
                 raise fail("Candidate generation rejected")
-            for event in parse_stream(response, max_output_tokens, deadline):
+            for event in parse_stream(response, max_output_tokens, deadline, context_window=self.context_window):
                 if self.closed.is_set():
                     raise fail("Candidate stopped")
                 if event["kind"] == "done":
