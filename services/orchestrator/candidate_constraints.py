@@ -9,7 +9,9 @@ from .interactive_json import interactive_json_kind
 
 ROMAN_GUIDANCE = (
     "Write the requested Roman Hindi or natural Hindi-English (Hinglish) using Latin letters only, as explicitly "
-    "requested. Do not use Devanagari or switch entirely to English."
+    "requested. Use natural Hindi sentence structure and common Hindi words (such as hai, ka, ke, se, aur), "
+    "with English technical terms where useful. Follow the requested sentence count. "
+    "Do not use Devanagari or answer entirely in English, even if earlier messages were English."
 )
 _ROMAN_TARGET = re.compile(
     r"\b(?:in|using)\s+(?:(?:two|three|four|simple|short|natural|plain|[1-9])\s+){0,5}"

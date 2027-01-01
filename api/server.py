@@ -232,8 +232,9 @@ def load_default_registry(trusted_root=None):
 
 def build_runtime(adapters=None, *, cli=False, **kwargs):
     kwargs.setdefault("model_one_mode", True)
-    kwargs.setdefault("builder", ContextBuilder(retrieval_token_cap=256, top_k=4))
     backend = kwargs.pop("backend", None) or resolve_backend(cli=cli)
+    kwargs.setdefault("builder", ContextBuilder(last_n_turns=24 if backend == "gemma-native" else 6,
+                                                 retrieval_token_cap=256, top_k=4))
     fake_mode = kwargs.pop("fake_mode", backend == "fake")
     if backend == "gemma-native":
         if adapters is not None:

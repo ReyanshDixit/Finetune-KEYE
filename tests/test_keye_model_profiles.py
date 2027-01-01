@@ -28,6 +28,23 @@ from orchestrator.gemma_backend import PROFILES
 from orchestrator.ollama_backend import ModelUnavailableError
 
 
+class NativeHistoryBudgetTests(unittest.TestCase):
+    def test_native_builder_preserves_more_history_within_existing_budget(self):
+        with patch.object(_SERVER, "Runtime") as runtime:
+            _SERVER.build_runtime(backend="gemma-native", fake_mode=False)
+        builder = runtime.call_args.kwargs["builder"]
+        self.assertEqual(builder.last_n_turns, 24)
+        history = [{"role": "user", "content": "The project is Atlas."},
+                   {"role": "assistant", "content": "Understood."}]
+        for i in range(7):
+            history.extend([{"role": "user", "content": f"Question {i}?"},
+                            {"role": "assistant", "content": f"Answer {i}."}])
+        context = builder.build(system_prompt="You are an assistant.", current_user="What was the project?",
+                                history=history, model_context_window=2048, max_output_tokens=512, safety_margin=16)
+        self.assertIn("Atlas", context.prompt)
+        self.assertLessEqual(context.prompt_tokens, context.hard_budget)
+
+
 class FixtureRuntime:
     backend = "gemma-native"
     fake_mode = False
