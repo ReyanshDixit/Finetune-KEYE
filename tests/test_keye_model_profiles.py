@@ -1,14 +1,29 @@
 import http.client
+import importlib
+import importlib.util
 import json
+import sys
 import threading
 import unittest
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from api.server import make_server
-from api.model_profiles import NativeProfileController
-from api.keye_chat import managed_runtime
+ROOT = Path(__file__).resolve().parents[1]
+_PACKAGE_NAME = "keye_profiles_test_api"
+_SPEC = importlib.util.spec_from_file_location(
+    _PACKAGE_NAME, ROOT / "api/__init__.py", submodule_search_locations=[str(ROOT / "api")],
+)
+_PACKAGE = importlib.util.module_from_spec(_SPEC)
+sys.modules[_PACKAGE_NAME] = _PACKAGE
+_SPEC.loader.exec_module(_PACKAGE)
+_SERVER = importlib.import_module(_PACKAGE_NAME + ".server")
+_PROFILES = importlib.import_module(_PACKAGE_NAME + ".model_profiles")
+_CHAT = importlib.import_module(_PACKAGE_NAME + ".keye_chat")
+make_server = _SERVER.make_server
+NativeProfileController = _PROFILES.NativeProfileController
+managed_runtime = _CHAT.managed_runtime
 from orchestrator.gemma_backend import PROFILES
 from orchestrator.ollama_backend import ModelUnavailableError
 
@@ -210,8 +225,8 @@ class ProfileTests(unittest.TestCase):
         factory = Factory()
         def legacy(profile):
             return factory(profile, env["KEYE_GEMMA_BACKBONE"])
-        with patch.dict("os.environ", env, clear=True), patch("api.keye_chat.required_path", side_effect=env.__getitem__), \
-                patch("api.keye_chat.verify_artifacts") as verify, patch("api.keye_chat.verified_runtime", legacy):
+        with patch.dict("os.environ", env, clear=True), patch.object(_CHAT, "required_path", side_effect=env.__getitem__), \
+                patch.object(_CHAT, "verify_artifacts") as verify, patch.object(_CHAT, "verified_runtime", legacy):
             with managed_runtime("full-q4") as (runtime, manager):
                 self.assertEqual(runtime.profile, "full-q4")
                 self.assertIsNone(manager)
@@ -224,15 +239,15 @@ class ProfileTests(unittest.TestCase):
     def test_dual_profile_config_verifies_other_and_rejects_mismatch(self):
         env = {"KEYE_GEMMA_FULL_Q4": "q4.gguf", "KEYE_GEMMA_FULL_Q5": "q5.gguf",
                "KEYE_GEMMA_BACKBONE": "q4.gguf", "KEYE_GEMMA_PLE": "ple.gguf"}
-        with patch.dict("os.environ", env), patch("api.keye_chat.required_path", side_effect=env.__getitem__), \
-                patch("api.keye_chat.verify_artifacts") as verify, patch("api.keye_chat.verified_runtime", self.factory):
+        with patch.dict("os.environ", env), patch.object(_CHAT, "required_path", side_effect=env.__getitem__), \
+                patch.object(_CHAT, "verify_artifacts") as verify, patch.object(_CHAT, "verified_runtime", self.factory):
             with self.assertRaises(ModelUnavailableError):
                 with managed_runtime("full-q5"):
                     pass
             verify.assert_not_called()
         factory = Factory()
-        with patch.dict("os.environ", env), patch("api.keye_chat.required_path", side_effect=env.__getitem__), \
-                patch("api.keye_chat.verify_artifacts") as verify, patch("api.keye_chat.verified_runtime", factory):
+        with patch.dict("os.environ", env), patch.object(_CHAT, "required_path", side_effect=env.__getitem__), \
+                patch.object(_CHAT, "verify_artifacts") as verify, patch.object(_CHAT, "verified_runtime", factory):
             with managed_runtime("full-q4") as (runtime, manager):
                 self.assertEqual(runtime.profile, "full-q4")
                 verify.assert_called_once_with("q5.gguf", "ple.gguf", "full-q5")

@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import subprocess
@@ -7,7 +8,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from api.start_keye import FULL_BACKBONES, ROOT, launch_environment, main, read_config
+ROOT = Path(__file__).resolve().parents[1]
+_SPEC = importlib.util.spec_from_file_location("keye_start_test_module", ROOT / "api/start_keye.py")
+_START = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_START)
+FULL_BACKBONES = _START.FULL_BACKBONES
+launch_environment = _START.launch_environment
+main = _START.main
+read_config = _START.read_config
 
 
 class KeyEStartTests(unittest.TestCase):
@@ -96,7 +104,15 @@ class KeyEStartTests(unittest.TestCase):
         root = self.home / "repo"
         root.mkdir()
         args = ["start", "--profile", "full-q5", "--install"]
-        with patch("api.start_keye.ROOT", root), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True),              patch.object(sys, "argv", args), patch("api.start_keye.shutil.which", return_value="npm"),              patch("api.start_keye.subprocess.run") as install, patch("api.start_keye.os.chdir") as chdir,              patch("api.start_keye.os.execve") as execute:
+        with (
+            patch.object(_START, "ROOT", root),
+            patch.dict(os.environ, {"HOME": str(self.home)}, clear=True),
+            patch.object(sys, "argv", args),
+            patch.object(_START.shutil, "which", return_value="npm"),
+            patch.object(_START.subprocess, "run") as install,
+            patch.object(_START.os, "chdir") as chdir,
+            patch.object(_START.os, "execve") as execute,
+        ):
             main()
         install.assert_called_once_with(["npm", "--prefix", "apps/web", "ci"], cwd=root, check=True)
         chdir.assert_called_once_with(root)
@@ -109,7 +125,14 @@ class KeyEStartTests(unittest.TestCase):
     def test_verify_mode_never_installs_or_starts_runtime(self):
         root = self.home / "repo"
         root.mkdir()
-        with patch("api.start_keye.ROOT", root), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True),              patch.object(sys, "argv", ["start", "--verify-only"]), patch("api.start_keye.subprocess.run") as install,              patch("api.start_keye.os.chdir"), patch("api.start_keye.os.execve") as execute:
+        with (
+            patch.object(_START, "ROOT", root),
+            patch.dict(os.environ, {"HOME": str(self.home)}, clear=True),
+            patch.object(sys, "argv", ["start", "--verify-only"]),
+            patch.object(_START.subprocess, "run") as install,
+            patch.object(_START.os, "chdir"),
+            patch.object(_START.os, "execve") as execute,
+        ):
             main()
         install.assert_not_called()
         self.assertEqual(execute.call_args.args[1][-3:], ["--profile", "full-q4", "--verify-only"])
