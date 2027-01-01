@@ -18,22 +18,22 @@ def render(root: Path) -> str:
     local = root / "reports/eval/step-05-reviewed-materialization.json"
     expansion = json.loads(local.read_text()) if local.is_file() else None
     lines = [
-        "I track [v3](datasets/keye-conversations-v3/README.md) as the current candidate and v2 as historical.",
+        "The versioned [v3](datasets/keye-conversations-v3/README.md) and v2 data snapshots are recorded historical inputs; they are not evidence of training the current Gemma continuation.",
         f"The recorded private snapshot contains {private['train']['records']:,} training, "
         f"{private['validation']['records']:,} validation and {private['holdout']['records']:,} small-holdout records.",
         f"The published CPU preflight snapshot contains {public['train']['records']:,} training, "
         f"{public['validation']['records']:,} validation and {public['holdout']['records']:,} small-holdout records.",
-        f"RC evaluation evidence: live scoring = {str(status['live_model_scoring']).lower()}, "
+        f"Historical RC evaluation evidence: live scoring = {str(status['live_model_scoring']).lower()}, "
         f"live judge = {str(status['live_judge']).lower()}, adapter trained = {str(status['adapter_trained']).lower()}, "
         f"promotion authorized = {str(status['promotion_authorized']).lower()}.",
     ]
     if expansion is not None:
         count = expansion["manifest"]["admitted_train_records"]
-        lines.append(f"Step 5 separate local expansion: {count:,} individually editorial-reviewed and leakage-checked examples; not integrated into or trained on the current V3 snapshot. See [materialization evidence](reports/eval/step-05-reviewed-materialization.json).")
+        lines.append(f"Step 5 separate local expansion: {count:,} individually editorial-reviewed and leakage-checked examples; not integrated into or trained on the recorded V3 snapshot. See [materialization evidence](reports/eval/step-05-reviewed-materialization.json).")
     elif extra is not None:
         lines.append(f"Step 5 expansion: {extra['admitted_train_records']:,} admitted training records; "
                      f"{extra['quarantine_records']:,} quarantined records. See [expansion evidence](reports/eval/step-05-expansion.json).")
-    lines.append("See [release evidence](reports/runtime/keye-v3-stabilization.md), "
+    lines.append("See [native runtime evidence](docs/runtime/native-tuning.md), "
                  "[baseline audit](reports/audit/step-01-baseline.md) and "
                  "[status regeneration](docs/runtime/readme-sync.md).")
     return "\n\n".join(lines)
