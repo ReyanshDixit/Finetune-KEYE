@@ -112,6 +112,6 @@ class RoleLookupTests(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in ("ASSISTANT_WEB_SEARCH", "WEB_SEARCH_PROVIDER")}
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         cwd = Path(__file__).resolve().parents[1]
-        self.assertEqual(subprocess.check_output([sys.executable, "-c", script], env=env, cwd=cwd, text=True).strip(), "1 wikipedia")
+        self.assertEqual(subprocess.check_output([sys.executable, "-c", script], env=env, cwd=cwd, text=True).strip(), "1 mwmbl")
         env.update(ASSISTANT_WEB_SEARCH="0", WEB_SEARCH_PROVIDER="fake")
         self.assertEqual(subprocess.check_output([sys.executable, "-c", script], env=env, cwd=cwd, text=True).strip(), "0 fake")

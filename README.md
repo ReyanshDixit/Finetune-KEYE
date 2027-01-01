@@ -30,7 +30,7 @@ On your Mac, run this from the cloned repository after supplying the exact priva
 ./run.sh start --install
 ```
 
-This installs the locked frontend dependencies **only if absent**, starts the verified full fine-tuned Q4 backbone (25,000-example continuation) with its exact PLE, and serves the existing KeyE chat UI at [http://127.0.0.1:4288/](http://127.0.0.1:4288/). Subsequent runs use `./run.sh start`; select Q5 with `./run.sh start --profile full-q5`. Keep the terminal running, and stop with Ctrl+C. Both services bind to loopback; there is no pilot, base-model or provider fallback. The README button jumps here, not to a remote chat: GitHub cannot execute a local shell command or serve the private weights.
+This installs the locked frontend dependencies **only if absent**, starts the verified full fine-tuned Q4 backbone (25,000-example continuation) with its exact PLE, and serves the existing KeyE chat UI at [http://127.0.0.1:4288/](http://127.0.0.1:4288/). Subsequent runs use `./run.sh start`; select Q5 with `./run.sh start --profile full-q5`. When both private artifact paths are configured, switch between **KeyE Q4** and **KeyE Q5** in the existing chat composer. Only the selected native process loads; sending is disabled until the exact new profile is ready, and in-flight generation prevents switching. Existing chat history stays in the interface. Keep the terminal running, and stop with Ctrl+C. Both services bind to loopback; there is no pilot, base-model or provider fallback. The README button jumps here, not to a remote chat: GitHub cannot execute a local shell command or serve the private weights.
 
 The launcher reads an optional private configuration at `~/.config/keye/launcher.json`. Use the example below with your own absolute paths (or set the existing `KEYE_GEMMA_*` environment variables, which take precedence; `KEYE_GEMMA_FULL_Q4` and `KEYE_GEMMA_FULL_Q5` supply per-profile paths). The file must be owner-only (`chmod 600`), outside Git, with only these supported path keys. Missing entries default to the matching filenames in `~/.local/share/keye-model/`; state defaults to `~/.local/state/keye-gemma/` (created owner-only). `--config /absolute/path/to/launcher.json` selects a different private file.
 
@@ -111,6 +111,8 @@ curl -fsS http://127.0.0.1:8191/healthz
 Keep both endpoints on loopback. The unauthenticated local prototype is not a public hosted service; private mobile access is not available through this native candidate launcher. Stop with Ctrl+C. Missing or invalid artifacts, incompatible binaries, or unsafe memory pressure must fail clearly, not trigger another model silently. If you do not possess the pinned files, the real chat cannot be started from the clone alone.
 
 ## Features
+
+Public web search defaults to the keyless Mwmbl public index for eligible public queries, with bounded Wikipedia reference fallback and optional operator-configured SearXNG. It does not crawl every website or transmit private conversation history. Anonymous provider limits, including per-IP quota and availability, apply; failures remain explicit and source claims are restricted to retrieved evidence. See [public search configuration](docs/runtime/fast-public-search.md).
 
 | Capability | Candidate scope |
 | --- | --- |
