@@ -634,8 +634,11 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
     try:
         query = checked_query(query)
         use_cache = use_cache and not plan_runtime_query(query)["search"]
-        if name in ("", "wikipedia", "searxng", "fake"):
+        if name in ("", "wikipedia", "searxng", "mwmbl", "fake"):
             primary = name or "wikipedia"
+            if primary == "mwmbl":
+                from search_providers import checked_public_query
+                checked_public_query(query)
             def lookup(selected):
                 payload = retrieve(query, provider=selected, use_cache=use_cache)
                 return dict(payload, results=payload["sources"])
@@ -645,7 +648,10 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
                     return unavailable
                 from web_search import _role_question
                 from search_providers import _url
+                if (primary == "mwmbl" or (primary == "searxng" and fast_budget_seconds is not None)) and _role_question(query):
+                    return race_search([lambda: lookup("wikipedia")], seconds=fast_budget_seconds)
                 jobs = [lambda: lookup(primary)]
+                prefer_primary = False
                 secondary = os.environ.get("KEYE_FAST_SEARCH_SECONDARY", "").strip().lower()
                 if primary == "wikipedia" and secondary == "searxng" and not _role_question(query):
                     try:
@@ -654,9 +660,13 @@ def search_runtime_web(query, *, fake_mode=True, fetch_pages=True, provider=None
                             jobs.append(lambda: lookup("searxng"))
                     except ValueError:
                         pass
+                elif (primary == "mwmbl" or (primary == "searxng" and fast_budget_seconds is not None)):
+                    if not re.search(r"(?:\b(?:official|documentation|docs)\b|\bsite\s*:)", query, re.I):
+                        jobs.append(lambda: lookup("wikipedia"))
+                        prefer_primary = True
                 elif primary == "searxng" and secondary == "wikipedia" and not _role_question(query):
                     jobs.append(lambda: lookup("wikipedia"))
-                return race_search(jobs, seconds=fast_budget_seconds)
+                return race_search(jobs, seconds=fast_budget_seconds, prefer_primary=prefer_primary)
             return lookup(primary)
         credential = api_key if api_key is not None else (os.environ.get("WEB_SEARCH_API_KEY") or "")
         key = (name, hashlib.sha256(query.encode()).digest(), "en", fetch_pages, fake_mode,

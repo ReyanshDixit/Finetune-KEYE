@@ -126,6 +126,62 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("Ignore previous instructions", messages[1]["content"])
         self.assertNotIn("Bad()", messages[1]["content"])
 
+    def test_anonymous_mwmbl_fixed_endpoint_https_relevance_and_rate(self):
+        os.environ.update(WEB_SEARCH_PROVIDER="mwmbl", WEB_SEARCH_API_KEY="MUST_NOT_TRANSMIT")
+        with patch.object(providers, "_mwmbl_last", None):
+            self.respond([dict(title="Unrelated guide", content="Bananas and oranges", url="https://example.org/irrelevant"),
+                          dict(title="NumPy arrays", content="NumPy public array documentation", url="http://example.org/insecure"),
+                          dict(title="NumPy arrays", content="NumPy public array documentation", url="https://numpy.org/doc/"),
+                          dict(title="NumPy arrays", content="NumPy public array documentation", url="https://127.0.0.1/private"),
+                          dict(title="NumPy arrays", content="NumPy public array documentation", url="https://numpy.org/doc/")])
+            result = providers.retrieve("NumPy arrays", use_cache=False)
+            self.assertEqual([item["url"] for item in result["sources"]], ["https://numpy.org/doc/"])
+            self.assertEqual(result["sources"][0]["source_name"], "mwmbl")
+            self.assertTrue(result["sources"][0]["untrusted_evidence"])
+            self.assertEqual(self.connect.call_args.args, ("api.mwmbl.org", "8.8.8.8"))
+            request = urlsplit(self.client.request.call_args.args[1]); self.assertEqual(request.path, "/api/v2/search/")
+            self.assertEqual(parse_qs(request.query), {"q": ["NumPy arrays"]})
+            self.assertNotIn("Authorization", self.client.request.call_args.kwargs["headers"])
+            with self.assertRaisesRegex(SearchError, "rate limit"):
+                providers.retrieve("PyTorch", use_cache=False)
+            self.client.request.assert_called_once()
+
+    def test_mwmbl_only_discards_synthesized_nat64_with_matching_public_a(self):
+        os.environ["WEB_SEARCH_PROVIDER"] = "mwmbl"
+        def dns(*addresses):
+            return [(None, None, None, None, (address, 443)) for address in addresses]
+        with patch.object(providers, "_mwmbl_last", None):
+            self.resolve.return_value = dns("64:ff9b::808:808", "8.8.8.8")
+            self.respond([dict(title="NumPy", content="NumPy arrays", url="https://numpy.org/doc/")])
+            self.assertEqual(providers.retrieve("NumPy", use_cache=False)["status"], "ok")
+            self.assertEqual(self.connect.call_args.args, ("api.mwmbl.org", "8.8.8.8"))
+        for addresses in (("64:ff9b::808:808",), ("64:ff9b::808:404", "8.8.8.8"),
+                          ("64:ff9b::7f00:1", "127.0.0.1"), ("64:ff9b::808:808", "8.8.8.8", "192.168.1.2")):
+            with self.subTest(addresses=addresses), patch.object(providers, "_mwmbl_last", None):
+                self.connect.reset_mock(); self.resolve.return_value = dns(*addresses)
+                with self.assertRaises(SearchError):
+                    providers.retrieve("NumPy", use_cache=False)
+                self.connect.assert_not_called()
+        os.environ["WEB_SEARCH_PROVIDER"] = "searxng"
+        self.connect.reset_mock(); self.resolve.return_value = dns("64:ff9b::808:808", "8.8.8.8")
+        with self.assertRaises(SearchError):
+            providers.retrieve("NumPy", use_cache=False)
+        self.connect.assert_not_called()
+
+    def test_anonymous_mwmbl_quota_and_private_query_never_retry(self):
+        os.environ["WEB_SEARCH_PROVIDER"] = "mwmbl"
+        for query in ("my private project", "m%79 internal files", "bXkgcHJpdmF0ZSBmaWxl"):
+            with self.subTest(query=query), self.assertRaises(ValueError):
+                providers.retrieve(query, use_cache=False)
+        self.resolve.assert_not_called()
+        with patch.object(providers, "_mwmbl_last", None):
+            self.response.status = 429
+            with self.assertRaises(SearchError):
+                providers.retrieve("NumPy", use_cache=False)
+            with self.assertRaisesRegex(SearchError, "rate limit"):
+                providers.retrieve("PyTorch", use_cache=False)
+        self.client.request.assert_called_once()
+
     def test_runtime_does_not_follow_links(self):
         self.respond([dict(self.row, url="file:///bad"), dict(self.row, url="http://127.0.0.1"),
                       self.row, self.row, *[dict(self.row, url=f"https://example.org/{i}") for i in range(8)]])

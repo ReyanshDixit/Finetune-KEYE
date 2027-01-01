@@ -64,6 +64,56 @@ class FastPublicSearchTests(unittest.TestCase):
         self.wait_workers()
         self.assertEqual(race_search([lambda: result()]), result())
 
+    def test_priority_race_prefers_live_broad_provider_over_quick_reference(self):
+        broad = result("https://numpy.org/doc/")
+        fallback = result("https://en.wikipedia.org/wiki/NumPy")
+        def slow_broad():
+            time.sleep(.03); budget_checkpoint(); return broad
+        with patch.object(search_budget, "SEARCH_SECONDS", .2):
+            self.assertEqual(race_search([slow_broad, lambda: fallback], prefer_primary=True), broad)
+            self.assertEqual(race_search([lambda: {"status": "no_results", "results": []}, lambda: fallback], prefer_primary=True), fallback)
+        self.wait_workers()
+        release = threading.Event()
+        def stuck():
+            release.wait(1); budget_checkpoint(); return broad
+        try:
+            with patch.object(search_budget, "SEARCH_SECONDS", .05):
+                self.assertEqual(race_search([stuck, lambda: fallback], prefer_primary=True), fallback)
+        finally:
+            release.set(); self.wait_workers()
+
+    def test_broad_provider_fallback_never_overrides_requested_official_or_role_source(self):
+        calls = []
+        def fixture(query, *, provider, use_cache):
+            calls.append(provider)
+            return {"status": "ok", "sources": [row("https://en.wikipedia.org/wiki/NumPy")] if provider == "wikipedia" else []}
+        with patch.dict(os.environ, {"WEB_SEARCH_PROVIDER": "mwmbl"}), patch("search_providers.retrieve", side_effect=fixture):
+            self.assertEqual(search_runtime_web("NumPy", fake_mode=False)["status"], "ok")
+            self.assertEqual(sorted(calls), ["mwmbl", "wikipedia"])
+            self.wait_workers(); calls.clear()
+            self.assertEqual(search_runtime_web("NumPy official documentation", fake_mode=False)["status"], "search_unavailable")
+            self.assertEqual(calls, ["mwmbl"])
+            self.wait_workers(); calls.clear()
+            self.assertEqual(search_runtime_web("Who is the CEO of Synthetic Company right now?", fake_mode=False)["status"], "ok")
+            self.assertEqual(calls, ["wikipedia"])
+            self.wait_workers(); calls.clear()
+            self.assertEqual(search_runtime_web("m%79 private file", fake_mode=False)["status"], "search_unavailable")
+            self.assertEqual(calls, [])
+
+    def test_anonymous_quota_fallback_does_not_retry_at_provider_rate_limit(self):
+        from web_search import SearchError
+        with patch.dict(os.environ, {"WEB_SEARCH_PROVIDER": "mwmbl"}), \
+                patch.object(search_providers, "_mwmbl_last", None), \
+                patch.object(search_providers, "_request_json", side_effect=SearchError("HTTP 429")) as transport, \
+                patch.object(search_providers, "wikipedia", return_value={"sources": [row("https://en.wikipedia.org/wiki/NumPy")]}) as wiki:
+            for query in ("NumPy", "PyTorch"):
+                output = search_runtime_web(query, fake_mode=False, use_cache=False, fast_budget_seconds=.3)
+                self.assertEqual(output["status"], "ok")
+                self.assertEqual(output["results"][0]["source_name"], "wikipedia")
+                self.wait_workers()
+            transport.assert_called_once()
+            self.assertEqual(wiki.call_count, 2)
+
     def test_native_budget_override_is_bounded_and_isolated(self):
         with patch.object(search_budget, "SEARCH_SECONDS", .01):
             def late_valid():

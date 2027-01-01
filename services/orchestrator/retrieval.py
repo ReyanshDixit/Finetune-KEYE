@@ -83,17 +83,18 @@ def _src_retrieval():
     return module
 
 
-def search_and_fetch(query, *, fake_mode=True, fetch_pages=True, fast_budget_seconds=None):
+def search_and_fetch(query, *, fake_mode=True, fetch_pages=True, fast_budget_seconds=None, provider=None):
     """Run provider-agnostic search through src.retrieval and packages.tools."""
     use_cache = False
-    provider = (os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
-    if os.environ.get("KEYE_FAST_SEARCH") == "1" and not fake_mode and provider in {"wikipedia", "searxng"}:
+    configured = (provider or os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
+    if os.environ.get("KEYE_FAST_SEARCH") == "1" and not fake_mode and configured in {"wikipedia", "searxng", "mwmbl"}:
         from search_budget import stable_educational_query
         # A caller's explicit public educational search can reuse fresh TTL evidence.
         # The provider independently vetoes caching of freshness and officeholder queries.
         use_cache = stable_educational_query(query)
     return _src_retrieval().search_runtime_web(query, fake_mode=fake_mode, fetch_pages=fetch_pages, use_cache=use_cache,
-                                               **({"fast_budget_seconds": fast_budget_seconds} if fast_budget_seconds is not None else {}))
+                                               **({"fast_budget_seconds": fast_budget_seconds} if fast_budget_seconds is not None else {}),
+                                               **({"provider": provider} if provider is not None else {}))
 
 
 def candidate_public_search_configured():
@@ -104,7 +105,7 @@ def candidate_public_search_configured():
     if os.environ.get("ASSISTANT_WEB_SEARCH") != "1":
         return False
     provider = (os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
-    if provider == "wikipedia":
+    if provider in {"wikipedia", "mwmbl"}:
         return True
     if provider != "searxng":
         return False
@@ -145,8 +146,11 @@ def candidate_public_search(query, *, raw_prompt, fetch_pages=False):
         from search_budget import NATIVE_SEARCH_SECONDS
         query = _native_public_query(query, raw_prompt)
         _screen_public_query(query)
+        configured = (os.environ.get("WEB_SEARCH_PROVIDER") or "wikipedia").strip().lower()
+        explicit_wikipedia = configured != "wikipedia" and bool(_EXPLICIT_WIKI_QUERY.fullmatch(raw_prompt.strip()))
         payload = search_and_fetch(query, fake_mode=False, fetch_pages=fetch_pages,
-                                   fast_budget_seconds=NATIVE_SEARCH_SECONDS)
+                                   fast_budget_seconds=NATIVE_SEARCH_SECONDS,
+                                   **({"provider": "wikipedia"} if explicit_wikipedia else {}))
     except (ValueError, RuntimeError, OSError):
         return unavailable
     if not isinstance(payload, dict):
@@ -158,7 +162,7 @@ def candidate_public_search(query, *, raw_prompt, fetch_pages=False):
     if payload.get("status") != "ok" or not isinstance(rows, list) or not 1 <= len(rows) <= 3:
         return unavailable
     for item in rows:
-        if (not valid_source(item) or item.get("source_name") not in {"wikipedia", "searxng"}
+        if (not valid_source(item) or item.get("source_name") not in {"wikipedia", "searxng", "mwmbl"}
                 or not isinstance(item.get("excerpt"), str) or not item["excerpt"].strip()
                 or not isinstance(item.get("title"), str) or not item["title"].strip()):
             return unavailable

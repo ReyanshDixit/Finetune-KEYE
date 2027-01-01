@@ -82,7 +82,7 @@ def valid_payload(payload):
     return True
 
 
-def race_search(jobs, *, seconds=None):
+def race_search(jobs, *, seconds=None, prefer_primary=False):
     """At most two jobs globally; no pending work queue or retries after cancellation."""
     if seconds is not None and (type(seconds) not in (int, float) or not 0 < seconds <= NATIVE_SEARCH_SECONDS):
         raise ValueError("Invalid bounded search deadline")
@@ -91,8 +91,10 @@ def race_search(jobs, *, seconds=None):
     results = Queue(maxsize=MAX_WORKERS)
     started = 0
     expired = False
+    primary_finished = False
+    fallback = None
 
-    def run(job):
+    def run(index, job):
         token = _budget.set((deadline, canceled))
         result = None
         timeout = False
@@ -109,14 +111,14 @@ def race_search(jobs, *, seconds=None):
         finally:
             _budget.reset(token)
             _slots.release()
-            results.put_nowait((result, timeout))
+            results.put_nowait((index, result, timeout))
 
     try:
-        for job in list(jobs)[:MAX_WORKERS]:
+        for index, job in enumerate(list(jobs)[:MAX_WORKERS]):
             if not _slots.acquire(blocking=False):
                 break
             try:
-                Thread(target=run, args=(job,), daemon=True, name="keye-bounded-public-search").start()
+                Thread(target=run, args=(index, job), daemon=True, name="keye-bounded-public-search").start()
             except RuntimeError:
                 _slots.release()
                 break
@@ -129,16 +131,29 @@ def race_search(jobs, *, seconds=None):
                 expired = True
                 break
             try:
-                result, timeout = results.get(timeout=remaining)
+                index, result, timeout = results.get(timeout=remaining)
             except Empty:
                 expired = True
                 break
             if monotonic() >= deadline:
                 expired = True
                 break
-            if result is not None:
-                return result
+            if not prefer_primary:
+                if result is not None:
+                    return result
+            elif index == 0:
+                primary_finished = True
+                if result is not None:
+                    return result
+                if fallback is not None:
+                    return fallback
+            elif result is not None:
+                fallback = result
+                if primary_finished:
+                    return fallback
             expired = expired or timeout
+        if prefer_primary and fallback is not None:
+            return fallback
         return {"status": "search_unavailable", "results": [], "search_reason": "deadline" if expired else "provider"}
     finally:
         canceled.set()

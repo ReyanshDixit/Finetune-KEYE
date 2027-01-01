@@ -45,6 +45,18 @@ class CandidatePublicSearchTests(unittest.TestCase):
                 search.assert_called_once_with(expected, fake_mode=False, fetch_pages=False,
                                                fast_budget_seconds=NATIVE_SEARCH_SECONDS)
 
+    def test_mwmbl_candidate_uses_broad_sources_and_preserves_explicit_wikipedia(self):
+        broad = {'status': 'ok', 'results': [dict(SOURCE, source_name='mwmbl', url='https://www.nasa.gov/artemis-news/')]}
+        with patch.dict(os.environ, {'ASSISTANT_WEB_SEARCH': '1', 'WEB_SEARCH_PROVIDER': 'mwmbl'}, clear=True), \
+                patch('orchestrator.retrieval.search_and_fetch', return_value=broad) as search:
+            self.assertTrue(candidate_public_search_configured())
+            self.assertEqual(candidate_public_search('NASA Artemis', raw_prompt='Search the web for NASA Artemis'), broad)
+            search.assert_called_once_with('NASA Artemis', fake_mode=False, fetch_pages=False, fast_budget_seconds=NATIVE_SEARCH_SECONDS)
+        with patch.dict(os.environ, {'ASSISTANT_WEB_SEARCH': '1', 'WEB_SEARCH_PROVIDER': 'mwmbl'}, clear=True), \
+                patch('orchestrator.retrieval.search_and_fetch', return_value={'status': 'ok', 'results': [SOURCE]}) as search:
+            self.assertEqual(candidate_public_search('Wikipedia for Python', raw_prompt='Search Wikipedia for Python')['status'], 'ok')
+            search.assert_called_once_with('Python', fake_mode=False, fetch_pages=False, fast_budget_seconds=NATIVE_SEARCH_SECONDS, provider='wikipedia')
+
     def test_inactive_unknown_and_fixture_providers_never_dispatch(self):
         for env in ({}, {'ASSISTANT_WEB_SEARCH': '0'}, *(
             {'ASSISTANT_WEB_SEARCH': '1', 'WEB_SEARCH_PROVIDER': provider}
