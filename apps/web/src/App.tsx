@@ -10,6 +10,7 @@ import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
 import { GreetingOnboarding, HomeGreeting, useGreetingName } from './Greeting';
 import { repositoryTreeRequested } from './codeLanguages';
+import { isNativeProfile, nativeProfileState, NATIVE_PROFILES, PROFILE_LABELS, type NativeProfile, type ProfileState } from './modelProfiles';
 
 type Tool = 'retrieval' | 'web_search' | 'web_fetch';
 const toolLabels: Record<Tool, string> = { retrieval: 'Reading sources', web_search: 'Searching the web', web_fetch: 'Reading source' };
@@ -81,6 +82,13 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const [drawer, setDrawer] = useState(false);
   const [web, setWeb] = useState<'auto' | 'off'>('auto');
   const [searchConfigured, setSearchConfigured] = useState(true);
+  const [profileState, setProfileState] = useState<ProfileState | null>(null);
+  const [profileChanging, setProfileChanging] = useState(false);
+  const [profileNotice, setProfileNotice] = useState('');
+  const [profileRefresh, setProfileRefresh] = useState(0);
+  const profileRequest = useRef<AbortController | null>(null);
+  const profilesSeen = useRef(false);
+  const profileBlocked = profileChanging || (profileState !== null && profileState.active === null);
   const [effort, setEffort] = useState<EffortChoice>('auto');
   const [effortLevels, setEffortLevels] = useState<ResponseEffort[]>([]);
   const updateEffortLevels = useCallback((value: unknown) => {
@@ -183,16 +191,29 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (transport !== runtimeTransport) { setOCREnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); return; }
+    if (transport !== runtimeTransport) { profilesSeen.current = false; setProfileState(null); setOCREnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); return; }
     const controller = new AbortController();
     let version = 0;
+    let poll: ReturnType<typeof setInterval> | undefined;
     const check = async () => {
+      if (profileRequest.current) return;
       const requestVersion = ++version;
       try {
         const response = await fetch('/healthz', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal });
         if (!response.ok) throw Error();
         const status = await response.json() as { status?: string; mode?: string; model_digest?: string; vision_enabled?: boolean; ocr_enabled?: boolean; vision_frames_enabled?: boolean; visual_chat_enabled?: boolean; document_chat_enabled?: boolean; effort_levels?: unknown; web_search_configured?: boolean };
-        if (controller.signal.aborted || requestVersion !== version) return;
+        if (controller.signal.aborted || requestVersion !== version || profileRequest.current) return;
+        const profiles = nativeProfileState(status);
+        if (profiles) {
+          profilesSeen.current = true;
+          setProfileState(profiles);
+          if (poll === undefined) poll = setInterval(check, 5000);
+        } else if (profilesSeen.current || Object.hasOwn(status, 'model_profiles') || Object.hasOwn(status, 'switch_state')) {
+          profilesSeen.current = true;
+          setProfileState({ active: null, digest: null, phase: 'blocked' });
+          if (poll === undefined) poll = setInterval(check, 5000);
+          throw Error();
+        } else if (status.status === 'ok') setProfileState(null);
         if (status.status !== 'ok') throw Error();
         setSearchConfigured(status.mode !== 'gemma-native' || status.web_search_configured === true);
         updateEffortLevels(status.mode === 'ollama' ? status.effort_levels : undefined);
@@ -205,12 +226,13 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         setConnection(status.mode === 'fake' ? 'Fixture runtime' : status.mode === 'gemma-native' ? 'Local · Gemma candidate' : status.mode === 'ollama' ?
           status.model_digest === 'c4b1e02e01361532fd9c22d3e99296adcb61536c6040206b57154d0c2a4c2244' ?
             'Local · KEYE export verified at launch' : 'Ollama · unverified model' : 'Runtime connected');
-      } catch { if (!controller.signal.aborted && requestVersion === version) { setConnection('Runtime unavailable'); setSearchConfigured(false); setVisionEnabled(false); setOCREnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); } }
+      } catch { if (!controller.signal.aborted && requestVersion === version && !profileRequest.current) { setProfileState(previous => previous && { ...previous, active: null, digest: null, phase: previous.phase === 'switching' || previous.phase === 'blocked' ? previous.phase : 'unavailable' }); setConnection('Runtime unavailable'); setSearchConfigured(false); setVisionEnabled(false); setOCREnabled(false); setFramesEnabled(false); updateVisualCapability(false); updateDocumentCapability(false); updateEffortLevels(undefined); } }
     };
     void check();
     window.addEventListener('focus', check);
-    return () => { controller.abort(); visualChatAvailable.current = false; documentChatAvailable.current = false; window.removeEventListener('focus', check); };
-  }, [transport, updateVisualCapability, updateDocumentCapability, updateEffortLevels]);
+    return () => { controller.abort(); clearInterval(poll); visualChatAvailable.current = false; documentChatAvailable.current = false; window.removeEventListener('focus', check); };
+  }, [transport, updateVisualCapability, updateDocumentCapability, updateEffortLevels, profileRefresh]);
+  useEffect(() => () => profileRequest.current?.abort(), []);
   useEffect(() => {
     if (!drawer) return;
     nav.current?.querySelector('button')?.focus();
@@ -340,8 +362,36 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     }
   }
 
+  async function switchModel(target: NativeProfile) {
+    if (!profileState || profileState.phase === 'blocked' || profileState.phase === 'switching'
+        || target === profileState.active || profileRequest.current || run.current || attachmentBusy) return;
+    const controller = new AbortController(); profileRequest.current = controller;
+    setProfileChanging(true); setProfileNotice('');
+    setProfileState(previous => previous && { ...previous, active: null, digest: null, phase: 'switching' });
+    const timeout = setTimeout(() => controller.abort(), 180_000);
+    try {
+      const response = await fetch('/v1/model-profile', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile: target }) });
+      const result = nativeProfileState(await response.json());
+      if (result) setProfileState(result);
+      if (!response.ok || !result || result.active !== target) {
+        setProfileNotice(response.status === 429 ? 'KeyE is busy. Try switching again after the current request finishes.'
+          : result?.phase === 'blocked' ? 'Model cleanup could not be confirmed. Restart KeyE before switching.'
+          : 'The selected model could not start. Check the local runtime and retry.');
+      }
+    } catch {
+      setProfileNotice('Model switch could not be confirmed. Checking the runtime before allowing another message.');
+      setProfileState(previous => previous && { ...previous, active: null, digest: null, phase: 'unavailable' });
+    } finally {
+      clearTimeout(timeout);
+      if (profileRequest.current === controller) {
+        profileRequest.current = null; setProfileChanging(false); setProfileRefresh(value => value + 1);
+      }
+    }
+  }
+
   async function start(prompt: string, kind: 'send' | 'retry' | 'edit', choice?: ChoiceSelection & { messageId: string }) {
-    if (!prompt.trim() || run.current || visualBusy || documentBusyRef.current) return;
+    if (!prompt.trim() || run.current || visualBusy || documentBusyRef.current || profileRequest.current || profileBlocked) return;
     if (choice && (kind !== 'send' || editing || pendingVisual || pendingVisualRef.current || pendingDocument || pendingDocumentRef.current
         || lastAssistant?.id !== choice.messageId || lastAssistant.status !== 'complete' || lastAssistant.choiceSelection)) return;
     const attached = kind === 'send' ? pendingVisualRef.current : null;
@@ -358,6 +408,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       setDocumentNotice('Local document attachment changed or became unavailable. No message was sent. Review your message and send again if intended.');
       return;
     }
+    const requestProfile = transport === runtimeTransport ? profileState?.active ?? undefined : undefined;
     const requestEffort = transport === runtimeTransport && effort !== 'auto' && effortLevels.includes(effort)
       && !pendingVisualRef.current && !pendingDocumentRef.current ? effort : undefined;
     clearAttachments();
@@ -389,14 +440,14 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
     const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
     try {
-      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' && searchConfigured ? undefined : false, omittedTurns => apply(m => ({ ...m, contextOmittedTurns: omittedTurns })), requestEffort)) {
+      for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' && searchConfigured ? undefined : false, omittedTurns => apply(m => ({ ...m, contextOmittedTurns: omittedTurns })), requestEffort, requestProfile)) {
         if (controller.signal.aborted || run.current !== controller) break;
         if (terminal) break;
         if (frame.event === 'message.start') {
           if (wireId !== undefined || frame.data.role !== 'assistant') throw new Error('Unexpected message start');
-          wireId = frame.data.message_id; apply(m => ({ ...m, model: frame.data.model, status: 'streaming' }));
+          wireId = frame.data.message_id; apply(m => ({ ...m, model: requestProfile ? PROFILE_LABELS[requestProfile] : frame.data.model, status: 'streaming' }));
         } else if (frame.event === 'error') {
-          batch.flush(); terminal = true; apply(m => ({ ...m, status: 'error', error: frame.data.message, retryable: frame.data.retryable, tools: [] })); break;
+          batch.flush(); terminal = true; apply(m => ({ ...m, status: 'error', error: frame.data.message, retryable: frame.data.retryable, tools: [] })); if (requestProfile) setProfileRefresh(value => value + 1); break;
         } else if (frame.event === 'tool.status') {
           if (wireId === undefined) throw new Error('Tool state before message start');
           const { name, state } = frame.data;
@@ -513,7 +564,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
       <section className="compose-area" aria-label="Message composer"><div className="composer-accessories">
         {(imageMode === 'ocr' ? ocrEnabled : visionEnabled) && imageToolOpen && <div className="visual-analysis-panel" ref={imageTool}><VisionPanel key={imageMode} mode={imageMode} onDismiss={() => { setImageToolOpen(false); toolsButton.current?.focus(); }} disabled={busy || framesBusy || documentBusy} onBusy={setVisionBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} /></div>}
         {framesEnabled && videoToolOpen && <div className="visual-analysis-panel" ref={videoTool}><VideoFramesPanel onDismiss={() => { setVideoToolOpen(false); toolsButton.current?.focus(); }} disabled={busy || visionBusy || documentBusy} onBusy={setFramesBusy} onAttachObservation={transport === runtimeTransport && visualChatEnabled && !pendingDocument && !documentBusy ? attachObservation : undefined} /></div>}
-        <div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || attachmentBusy || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')} title="Retry"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10a8 8 0 1 0-1.7 7M20 5v5h-5"/></svg><span className="sr-only">Retry</span></button><button disabled={busy} onClick={() => { clearAttachments(); setDraft(lastUser.text, true); input.current?.focus(); }} title="Edit last"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span className="sr-only">Edit last</span></button></>}</div></div>
+        <div className={lastUser ? "action-row" : "action-row empty-actions"}><span className="sr-only">{transport.label}</span><div>{lastUser && <><button disabled={busy || attachmentBusy || profileBlocked || lastAssistant?.retryable === false} onClick={() => void start(lastUser.text, 'retry')} title="Retry"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10a8 8 0 1 0-1.7 7M20 5v5h-5"/></svg><span className="sr-only">Retry</span></button><button disabled={busy} onClick={() => { clearAttachments(); setDraft(lastUser.text, true); input.current?.focus(); }} title="Edit last"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h8M16.5 3.5l4 4L10 18l-5 1 1-5Z"/></svg><span className="sr-only">Edit last</span></button></>}</div></div>
         {background && <div className="background-run"><span>Response running in {background.title}.</span><button type="button" ref={stopControl} onClick={stop}>Stop other response</button></div>}
         {visualNotice && <p className="vision-note" role="status">{visualNotice}</p>}
         {documentBusy && <p className="vision-note" role="status">Reading text file locally…</p>}
@@ -529,7 +580,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
             {framesEnabled && <button className="composer-tool-row" type="button" disabled={busy || attachmentBusy} onClick={() => { setVideoToolOpen(true); closeTools(false); if (videoToolOpen) videoTool.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><span>Describe video frames</span></button>}
             <button className="composer-tool-row web-mode" type="button" aria-label="Web search" aria-pressed={web === 'auto' && searchConfigured && !pendingVisual && !pendingDocument && !attachmentTurnLocal} disabled={!searchConfigured || busyHere || Boolean(pendingVisual || pendingDocument) || attachmentTurnLocal} title={searchConfigured ? 'On searches automatically when needed. Off keeps the message local.' : 'No configured public search provider.'} onClick={() => { setWeb(mode => mode === 'auto' ? 'off' : 'auto'); closeTools(); }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18"/></svg><span>Web search {!searchConfigured ? 'unavailable' : web === 'auto' && !pendingVisual && !pendingDocument && !attachmentTurnLocal ? 'on' : 'off'}</span><span className="web-switch" aria-hidden="true" /></button>
           </div>
-          <form className="composer-form" onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><button className="composer-plus" ref={toolsButton} type="button" aria-label="Composer tools" aria-expanded={toolsOpen} aria-controls="composer-tools" title={toolsOpen ? "Close composer tools" : "Open composer tools"} disabled={attachmentBusy} onClick={() => setToolsOpen(open => !open)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg></button><div className="composer-model"><span aria-label="Model Keye 0.1" title={connection}>Keye 0.1</span>{transport === runtimeTransport && effortLevels.length > 0 && <ResponseEffortSelector value={effort} levels={effortLevels} attachment={Boolean(pendingVisual || pendingDocument || attachmentTurnLocal)} disabled={busy || attachmentBusy} onChange={setEffort} />}</div><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || attachmentBusy || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form></div>
+          {(profileNotice || profileState?.phase === 'blocked') && <p className="notice" role="status">{profileNotice || 'The active model could not be verified. Check the local runtime.'}</p>}<form className="composer-form" onSubmit={submit}><label className="sr-only" htmlFor="composer">Message</label><textarea id="composer" ref={input} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={composerKey} rows={1} placeholder={editing ? 'Edit your last message…' : 'Ask anything…'} /><button className="composer-plus" ref={toolsButton} type="button" aria-label="Composer tools" aria-expanded={toolsOpen} aria-controls="composer-tools" title={toolsOpen ? "Close composer tools" : "Open composer tools"} disabled={attachmentBusy} onClick={() => setToolsOpen(open => !open)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg></button><div className="composer-model">{profileState ? <select aria-label="KeyE model" title={profileState.digest ? `${PROFILE_LABELS[profileState.active!]} · SHA-256 ${profileState.digest}` : 'Select a verified local KeyE model'} value={profileState.active ?? ''} disabled={busy || attachmentBusy || profileChanging || profileState.phase === 'switching' || profileState.phase === 'blocked'} onChange={event => { if (isNativeProfile(event.target.value)) void switchModel(event.target.value); }}><option value="" disabled>{profileChanging || profileState.phase === 'switching' ? 'Switching model…' : profileState.phase === 'blocked' ? 'Model unavailable' : 'Select model'}</option>{NATIVE_PROFILES.map(profile => <option key={profile} value={profile}>{PROFILE_LABELS[profile]}</option>)}</select> : <span aria-label="Model Keye 0.1" title={connection}>Keye 0.1</span>}{transport === runtimeTransport && effortLevels.length > 0 && <ResponseEffortSelector value={effort} levels={effortLevels} attachment={Boolean(pendingVisual || pendingDocument || attachmentTurnLocal)} disabled={busy || attachmentBusy} onChange={setEffort} />}</div><div className="composer-actions">{editing && <span className="sr-only">Editing last message</span>}{busyHere ? <button className="primary stop" ref={stopControl} type="button" aria-label="Stop" title="Stop" onClick={stop}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button> : <button className="primary" type="submit" aria-label="Send" title="Send" disabled={busy || attachmentBusy || profileBlocked || !draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>}</div></form></div>
 
       </section>
     </main></div>;

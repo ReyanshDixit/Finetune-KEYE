@@ -259,6 +259,8 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 .composer-plus[aria-expanded="true"] { background: var(--box); }
 .composer-plus:disabled { color: var(--muted); background: transparent; }
 .composer-model { grid-column: 2; grid-row: 2; justify-self: center; align-self: center; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.composer-model select { font: inherit; color: inherit; border: 0; border-radius: 28px; background: transparent; padding: 6px; cursor: pointer; max-width: 100%; }
+.composer-model select:disabled { cursor: default; opacity: .65; }
 .main:has(.empty) .composer-model { justify-self: end; }
 .composer-actions { grid-column: 3; grid-row: 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .composer-actions .primary {

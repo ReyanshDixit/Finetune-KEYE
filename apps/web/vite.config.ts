@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
-const proxy = (port: number) => ({ '^/(?:v1/chat/stream|v1/vision/analyze|v1/vision/frames|v1/vision/ocr|healthz)$': { target: `http://127.0.0.1:${port}`, changeOrigin: false } });
+const proxy = (port: number, profiles = false) => ({ ...(profiles ? { '^/v1/model-profile$': { target: `http://127.0.0.1:${port}`, changeOrigin: false } } : {}), '^/(?:v1/chat/stream|v1/vision/analyze|v1/vision/frames|v1/vision/ocr|healthz)$': { target: `http://127.0.0.1:${port}`, changeOrigin: false } });
 const mobileProxy = { '^/(?:v1/chat/stream|healthz)$': { target: 'http://127.0.0.1:8191', changeOrigin: false } };
 
 export function validMobileHost(host: string): boolean {
@@ -49,7 +49,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     return { plugins: [privateMobilePreview(host, port)], preview: { host: '127.0.0.1', allowedHosts: [host], proxy: mobileProxy, cors: false } };
   }
   return {
-    server: { host: '127.0.0.1', proxy: proxy(mode === 'fixture' ? 8092 : mode === 'keye' ? 8191 : 8091) },
+    server: { host: '127.0.0.1', proxy: proxy(mode === 'fixture' ? 8092 : mode === 'keye' ? 8191 : 8091, mode === 'keye') },
     preview: { host: '127.0.0.1', proxy: proxy(8091) },
   };
 });

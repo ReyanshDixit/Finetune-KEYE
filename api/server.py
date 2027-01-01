@@ -330,7 +330,7 @@ class RequestBucket:
 
 
 class RuntimeAPI:
-    def __init__(self, runtime=None, vision=None, ocr=None, refinement=None):
+    def __init__(self, runtime=None, vision=None, ocr=None, refinement=None, profiles=None):
         self.runtime = runtime or build_runtime()
         if getattr(self.runtime, "backend", None) == "gemma-native":
             if vision is not None or ocr is not None:
@@ -344,12 +344,17 @@ class RuntimeAPI:
         self.inference_admission = threading.Lock()
         self.vision_admission = self.inference_admission
         self.request_bucket = RequestBucket(REQUESTS_PER_SECOND, REQUEST_BURST)
+        self.profiles = profiles
+        self.profile_bucket = RequestBucket(0.2, 2)
 
-    def admit_inference(self):
+    def admit_inference(self, *, switch=False):
         if not self.inference_admission.acquire(blocking=False):
             return "model_busy"
         try:
-            if self.request_bucket.take():
+            if not switch and self.profiles is not None and self.profiles.snapshot()["switch_state"] != "ready":
+                self.inference_admission.release()
+                return "model_unavailable"
+            if self.request_bucket.take() and (not switch or self.profile_bucket.take()):
                 return None
         except BaseException:
             self.inference_admission.release()
@@ -358,16 +363,21 @@ class RuntimeAPI:
         return "rate_limited"
 
     def health(self):
-        mode = getattr(self.runtime, "backend", None) or (
-            "fake" if self.runtime.fake_mode else "live"
+        profile = self.profiles.snapshot() if self.profiles is not None else None
+        runtime = self.runtime
+        mode = getattr(runtime, "backend", None) or (
+            "fake" if runtime.fake_mode else "live"
         )
         health = {"status": "ok", "mode": mode}
-        provider = getattr(self.runtime, "primary_model", None)
+        provider = getattr(runtime, "primary_model", None)
         if mode in {"ollama", "gemma-native"} and getattr(provider, "expected_digest", None):
             health["model_digest"] = provider.expected_digest
         if mode == "gemma-native":
             try:
-                provider.probe()
+                if profile is not None and profile["switch_state"] != "ready":
+                    health["status"] = "unavailable"
+                else:
+                    provider.probe()
             except (ModelUnavailableError, OSError):
                 health["status"] = "unavailable"
             health["model"] = "Gemma 4 E2B (unpromoted)"
@@ -379,10 +389,42 @@ class RuntimeAPI:
         if self.ocr is not None:
             health["ocr_enabled"] = True
         health["vision_frames_enabled"] = bool(self.vision is not None and getattr(self.vision, "frames_enabled", False))
-        health["visual_chat_enabled"] = visual_chat_enabled(self.runtime)
-        health["document_chat_enabled"] = document_chat_enabled(self.runtime)
-        health["effort_levels"] = available_efforts(self.runtime)
+        health["visual_chat_enabled"] = visual_chat_enabled(runtime)
+        health["document_chat_enabled"] = document_chat_enabled(runtime)
+        health["effort_levels"] = available_efforts(runtime)
+        if profile is not None:
+            latest = self.profiles.snapshot()
+            if latest != profile or profile["switch_state"] != "ready" or health["status"] != "ok":
+                health["status"] = "unavailable"
+                health.pop("model_digest", None)
+                latest = {**latest, "model_profile": None}
+            elif health.get("model_digest") != next((item["digest"] for item in profile["model_profiles"]
+                                                     if item["profile"] == profile["model_profile"]), None):
+                health["status"] = "unavailable"
+                health.pop("model_digest", None)
+                latest = {**latest, "model_profile": None}
+            health.update(latest)
         return health
+
+    def switch_profile(self, profile):
+        if self.profiles is None:
+            return 404, {"error": "model_switch_disabled"}
+        if not isinstance(profile, str) or profile not in self.profiles.paths:
+            return 400, {"error": "invalid_profile"}
+        denied = self.admit_inference(switch=True)
+        if denied:
+            return 429, {"error": denied}
+        try:
+            try:
+                self.runtime = self.profiles.switch(profile)
+            except Exception:
+                return 503, {**self.health(), "error": "model_switch_failed"}
+            health = self.health()
+            if health.get("status") != "ok" or health.get("model_profile") != profile:
+                return 503, {**health, "error": "model_switch_failed"}
+            return 200, health
+        finally:
+            self.inference_admission.release()
 
     def adapters(self):
         if self.runtime.adapters is None:
@@ -604,14 +646,19 @@ def make_handler(api):
             self.end_headers()
             self.wfile.write(body)
 
-        def do_GET(self):
-            parsed = urlsplit(self.path)
-            path = parsed.path
-            query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
-            if path == "/healthz":
-                self._send_json(200, api.health())
+        def _model_metadata(self, path, query):
+            managed = api.profiles is not None
+            if managed and not api.inference_admission.acquire(blocking=False):
+                self._send_json(503, {"error": "model_busy"})
                 return
-            if path == "/v1/models":
+            try:
+                if managed and (api.profiles.snapshot()["switch_state"] != "ready"
+                                or api.health().get("status") != "ok"):
+                    self._send_json(503, {"error": "model_unavailable"})
+                    return
+                if path == "/v1/adapters":
+                    self._send_json(200, api.adapters())
+                    return
                 include_developer = expose_developer_metadata(query)
                 payload = list_public_models(catalog=getattr(api.runtime, "catalog", None), include_developer=include_developer)
                 encoded = json.dumps(payload)
@@ -619,9 +666,19 @@ def make_handler(api):
                     self._send_json(500, {"error": "model_metadata_blocked"})
                     return
                 self._send_json(200, payload)
+            finally:
+                if managed:
+                    api.inference_admission.release()
+
+        def do_GET(self):
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
+            if path == "/healthz":
+                self._send_json(200, api.health())
                 return
-            if path == "/v1/adapters":
-                self._send_json(200, api.adapters())
+            if path in {"/v1/models", "/v1/adapters"}:
+                self._model_metadata(path, query)
                 return
             if path == "/v1/metrics":
                 self._send_json(200, api.metrics())
@@ -691,8 +748,34 @@ def make_handler(api):
             finally:
                 api.inference_admission.release()
 
+        def _switch_profile(self):
+            self.close_connection = True
+            if api.profiles is None:
+                self._send_json(404, {"error": "model_switch_disabled"})
+                return
+            if (not local_request(self) or self.headers.get_all("Origin", []) != ["http://" + self.headers.get("Host", "")]
+                    or any(self.headers.get_all(name) for name in ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP"))):
+                self._send_json(403, {"error": "Local same-origin requests only"})
+                return
+            lengths = self.headers.get_all("Content-Length", [])
+            if (self.headers.get_all("Content-Type", []) != ["application/json"] or len(lengths) != 1
+                    or not lengths[0].isascii() or not lengths[0].isdecimal() or len(lengths[0]) > 3
+                    or not 1 <= int(lengths[0]) <= 128):
+                self._send_json(400, {"error": "expected bounded JSON profile"})
+                return
+            try:
+                payload = parse_json_body(self._read_chat_body(), {"profile"})
+            except RequestError:
+                self._send_json(400, {"error": "invalid_profile_request"})
+                return
+            status, response = api.switch_profile(payload.get("profile"))
+            self._send_json(status, response)
+
         def do_POST(self):
             vision_path = urlsplit(self.path).path
+            if vision_path == "/v1/model-profile":
+                self._switch_profile()
+                return
             if vision_path in {"/v1/vision/analyze", "/v1/vision/frames", "/v1/vision/ocr"}:
                 self._vision(frames=vision_path == "/v1/vision/frames", ocr=vision_path == "/v1/vision/ocr")
                 return
@@ -719,10 +802,16 @@ def make_handler(api):
             if denied:
                 api.runtime.note_request(error=True)
                 message = ("Local model is busy; try again later" if denied == "model_busy"
+                           else "Select a ready KeyE model before sending" if denied == "model_unavailable"
                            else "Local inference rate limit reached; try again later")
                 self._write_sse([error_event(denied, message, True)], private_attachment=private_attachment)
                 return
             try:
+                if (api.profiles is not None and payload.get("adapter") is not None
+                        and payload["adapter"] != api.runtime.default_adapter_id):
+                    self._write_sse([error_event("model_changed", "The active KeyE model changed. Select your model again.", True)],
+                                    private_attachment=private_attachment)
+                    return
                 consent = (api.refinement is not None and not private_attachment
                            and self.headers.get_all("X-KeyE-Refinement-Consent", []) == ["1"]
                            and self.headers.get_all("Origin", []) == ["http://" + self.headers.get("Host", "")]
@@ -778,7 +867,7 @@ def make_handler(api):
 
 
 def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=None, ocr=None,
-                refinement=None):
+                refinement=None, profiles=None):
     if cli and refinement is None and os.environ.get("KEYE_OPTIMIZE_REFINEMENT") == "1":
         directory = os.environ.get("KEYE_REFINEMENT_STATE_DIR", "")
         if not directory or not Path(directory).expanduser().is_absolute():
@@ -786,10 +875,12 @@ def make_server(host="127.0.0.1", port=0, runtime=None, *, cli=False, vision=Non
         from src.optimize_refinement import RefinementCoordinator
         refinement = RefinementCoordinator(directory, enabled=True)
     configured = runtime or build_runtime(cli=cli)
+    if profiles is not None and getattr(configured, "backend", None) != "gemma-native":
+        raise ValueError("Model switching requires the native Gemma runtime")
     if getattr(configured, "backend", None) == "gemma-native" and host != "127.0.0.1":
         raise ValueError("Native Gemma API must bind numeric loopback")
     api = RuntimeAPI(runtime=configured, vision=vision, ocr=ocr,
-                     refinement=refinement)
+                     refinement=refinement, profiles=profiles)
     server = BoundedServer((host, port), make_handler(api))
     server.api = api
     return server
