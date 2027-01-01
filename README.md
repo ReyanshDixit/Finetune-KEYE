@@ -112,7 +112,9 @@ Keep both endpoints on loopback. The unauthenticated local prototype is not a pu
 
 ## Features
 
-Public web search defaults to the keyless Mwmbl public index for eligible public queries, with bounded Wikipedia reference fallback and optional operator-configured SearXNG. It does not crawl every website or transmit private conversation history. Anonymous provider limits, including per-IP quota and availability, apply; failures remain explicit and source claims are restricted to retrieved evidence. See [public search configuration](docs/runtime/fast-public-search.md).
+The native launcher enables [local-first agentic retrieval](docs/runtime/agentic-retrieval.md) for eligible public questions. An optional [calibrated Wikimedia knowledge store](docs/rag/local-knowledge.md) uses local embeddings, FAISS, BM25/RRF and a cross-encoder without fine-tuning. A miss falls through to operator-configured SearXNG, then Mwmbl and Wikipedia within a shared deadline. The API accepts a strict `use_web` boolean; no private conversation history or attachments are sent to providers. Evidence is untrusted, and unsupported generated claims fail closed. Real-corpus calibration and live provider reliability remain unverified.
+
+[Native inference tuning](docs/runtime/native-tuning.md) provides optional compact, 32K chat and 64K agent profiles, a hardware-gated MTP helper, standalone Ollama Modelfile rendering and matched throughput benchmarks. The existing 2K native baseline remains the safe default; actual speed gains require a paired run on the exact private artifacts.
 
 | Capability | Candidate scope |
 | --- | --- |

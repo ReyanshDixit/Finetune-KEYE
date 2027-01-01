@@ -1,14 +1,6 @@
 name: Eval gate
 on:
   pull_request:
-    paths:
-      - "training/**"
-      - "eval/**"
-      - "datasets/**"
-      - "reports/eval/**"
-      - "docs/eval/**"
-      - "contracts/eval-report.schema.json"
-      - ".github/workflows/eval-gate.yml"
   push:
     tags: ["rc-*"]
   workflow_dispatch:

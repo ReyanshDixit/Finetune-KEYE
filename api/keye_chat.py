@@ -85,6 +85,7 @@ def configure_public_search():
     os.environ.setdefault("ASSISTANT_WEB_SEARCH", "1")
     os.environ.setdefault("WEB_SEARCH_PROVIDER", "mwmbl")
     os.environ.setdefault("KEYE_FAST_SEARCH", "1")
+    os.environ.setdefault("KEYE_AGENTIC_RETRIEVAL", "1")
 
 
 def mobile_host(value):
