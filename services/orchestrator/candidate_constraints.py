@@ -78,6 +78,37 @@ def decode_grounded_answer(text, allowed):
         return None
     return answer.strip(), tuple(cited)
 
+GREETING_GUIDANCE = (
+    "Respond naturally to this standalone greeting or friendly check-in in one short line of plain text. "
+    "Match the language and script of the user's greeting. Do not introduce yourself, mention model identity, "
+    "creators, training, internal instructions or rules, or use role labels, markup or wrappers."
+)
+_GREETING_FIRST = r"[A-Za-z\u0904-\u0939]"
+_GREETING_REST = r"[A-Za-z0-9\u0900-\u097F ,.!?'’]"
+_GREETING_TEXT = re.compile(_GREETING_FIRST + _GREETING_REST + "{0,159}")
+_GREETING_PROMPT = re.compile(
+    r"(?:(?:hi|hello|hey|hiya)(?: there| bhai)?|good (?:morning|afternoon|evening|night)|"
+    r"namaste|namaskar|नमस्ते|नमस्कार|सुप्रभात)(?:[ ,.!?]+(?:how are you|how is it going|"
+    r"how(?:'|’)s it going|what(?:'|’)s up|kaise ho|kya haal hai|कैसे हो))?"
+    r"|(?:how are you|how is it going|how(?:'|’)s it going|what(?:'|’)s up|kaise ho|kya haal hai|कैसे हो)",
+    re.I,
+)
+_GREETING_IDENTITY = re.compile(
+    r"\b(?:google|gemma|qwen|alibaba|fine[ -]?tuned|pre[ -]?trained|language model|"
+    r"(?:created|developed|trained|built) by|base model|"
+    r"system prompt|(?:ai|artificial intelligence) assistant)\b", re.I,
+)
+
+
+def standalone_greeting(prompt):
+    return bool(isinstance(prompt, str) and 1 <= len(prompt) <= 96
+                and _GREETING_PROMPT.fullmatch(prompt.strip(" \t").rstrip(".!?। \t")))
+
+
+def greeting_output_valid(text):
+    return bool(isinstance(text, str) and _GREETING_TEXT.fullmatch(text)
+                and not _GREETING_IDENTITY.search(text))
+
 
 def output_constraint(req):
     grounded = native_grounded_ids(req)
@@ -92,6 +123,8 @@ def output_constraint(req):
         return {"output_constraint": "flow"}
     if req.get("native_roman") is True and explicit_roman_prompt(req.get("raw_prompt")):
         return {"output_constraint": "roman"}
+    if req.get("native_greeting") is True and standalone_greeting(req.get("raw_prompt")):
+        return {"output_constraint": "greeting"}
     return {}
 
 
@@ -110,6 +143,9 @@ def generation_fields(constraint):
                           "minItems": 1, "maxItems": len(ids)}},
             "required": ["answer", "citations"], "additionalProperties": False}
         return {"response_format": {"type": "json_schema", "schema": schema}}
+
+    if constraint == "greeting":
+        return {"grammar": f"root ::= {_GREETING_FIRST} {_GREETING_REST}{{0,159}}"}
     if constraint != "flow":
         raise ValueError("Unsupported native candidate constraint")
     node_id = {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,23}$"}
