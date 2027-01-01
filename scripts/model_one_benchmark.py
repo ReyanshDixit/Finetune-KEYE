@@ -16,7 +16,6 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from orchestrator.injection_guard import inspect_user_text, neutralize_untrusted
 from orchestrator.models import list_public_models, resolve_model_id
-from orchestrator.ollama_backend import probe_ollama
 from orchestrator.runtime import Runtime
 from tools.planner import plan_query
 from tools.web_search import search_web
@@ -54,7 +53,7 @@ def accuracy_checks(runtime=None):
             "passed": public["models"][0]["id"] == "model-one"
             and public["models"][0]["display_name"] == "KEYE V1"
             and public["models"][0]["version"] == "0.1"
-            and "Qwen" not in encoded,
+            and "Offline fixture" not in encoded,
         }
     )
     checks.append(
@@ -235,20 +234,10 @@ def measure(backend):
 
 
 def live_status():
-    reachable, reason = probe_ollama(timeout_seconds=1.5)
-    if reachable:
-        return {
-            "live_backend_status": "reachable",
-            "live_metrics_status": "ok",
-            "live_metrics_reason": None,
-        }
-    host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
-    model = os.environ.get("OLLAMA_MODEL", "model-one")
-    detail = reason or "Ollama daemon not running or model not installed"
     return {
         "live_backend_status": "unavailable",
         "live_metrics_status": "blocked",
-        "live_metrics_reason": f"{detail} (host={host}, model={model})",
+        "live_metrics_reason": "Historical model transport retired; use the managed Gemma benchmark suite.",
     }
 
 
