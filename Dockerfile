@@ -5,3 +5,5 @@ RUN pip install --no-cache-dir transformers==5.27.1 peft==0.22.0 pip-audit
 RUN pip install --no-cache-dir --upgrade pip==26.2.0 setuptools==84.1.0
 RUN pip check
 WORKDIR /work
+
+CMD ["python", "-c", "raise SystemExit('Legacy container serving is retired; use the verified native Gemma host launcher.')"]

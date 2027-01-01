@@ -1,4 +1,7 @@
 """Fetch only allowlisted files from a pinned public HF snapshot and verify repository object hashes."""
+
+if __name__ == "__main__":
+    raise SystemExit('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 import hashlib
 import json
 import subprocess
@@ -22,32 +25,6 @@ def hashfile(path, algorithm, prefix=b""):
     return h.hexdigest()
 
 def fetch():
-    BASE.mkdir(parents=True, exist_ok=True)
-    tree = json.loads(subprocess.check_output(CURL + [f"https://huggingface.co/api/models/{BASE_ID}/tree/{REVISION}"]))
-    specs = {x["path"]: x for x in tree if x["path"] in FILES and x["type"] == "file"}
-    if set(specs) != set(FILES) or specs["model.safetensors"]["lfs"]["oid"] != WEIGHT_SHA256:
-        raise RuntimeError("Unexpected pinned repository metadata")
-    def get(name):
-        spec = specs[name]
-        target = BASE / name
-        def verify(path):
-            if not path.is_file() or path.stat().st_size != spec["size"]:
-                return False
-            if "lfs" in spec:
-                return hashfile(path, "sha256") == spec["lfs"]["oid"]
-            return hashfile(path, "sha1", f"blob {spec['size']}\0".encode()) == spec["oid"]
-        if not verify(target):
-            part = BASE / (name+".part")
-            subprocess.run(CURL + ["--output",str(part),f"https://huggingface.co/{BASE_ID}/resolve/{REVISION}/{name}"],check=True)
-            if not verify(part):
-                raise RuntimeError(f"Upstream content hash mismatch: {name}")
-            part.replace(target)
-        print(f"Verified {name} ({spec['size']} bytes)",flush=True)
-        return name, {"sha256":hashfile(target,"sha256"), "bytes":spec["size"]}
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        manifest=dict(executor.map(get,FILES))
-    report={"repo_id":BASE_ID,"revision":REVISION,"files":manifest,"weight_sha256_verified_from_repository":WEIGHT_SHA256}
-    (ROOT/"reports/base-model.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
-    print("All pinned file hashes verified.",flush=True)
+    raise RuntimeError('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 if __name__=="__main__":
     fetch()

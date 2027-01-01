@@ -1,4 +1,7 @@
 """CPU LoRA supervised fine-tuning with assistant-only labels and held-out loss."""
+
+if __name__ == "__main__":
+    raise SystemExit('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 import argparse
 import json
 import math

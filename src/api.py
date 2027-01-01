@@ -1,4 +1,7 @@
 """Bounded local chat API. No model or dependency imports until explicit startup."""
+
+if __name__ == "__main__":
+    raise SystemExit('Historical non-Gemma model command is retired. Use ./run.sh start for managed Gemma or ./run.sh candidate-train for the audited candidate trainer.')
 import argparse
 import hmac
 import json
