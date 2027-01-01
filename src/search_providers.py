@@ -3,6 +3,7 @@ import base64
 import binascii
 import copy
 import hashlib
+import html
 import http.client
 import ipaddress
 import json
@@ -15,12 +16,12 @@ import time
 import unicodedata
 from collections import deque
 from datetime import datetime, timezone
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.parse import unquote, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from privacy import contains_sensitive
 from search_budget import budget_deadline, budget_checkpoint, budget_active, valid_payload, eligible_public_text
 from retrieval import BLOCKED_HOSTS, _ENCODED_IPV4_HOST, _PinnedHTTPSConnection, _is_public_ip, html_to_text, validate_public_https_url
-from untrusted import sanitize_untrusted
+from untrusted import REMOVED, sanitize_untrusted
 from web_search import MAX_BYTES, MAX_SOURCES, USER_AGENT, SearchError, clean_text, validate_language, validate_query, _role_question
 from web_search import search as wikipedia
 
@@ -141,6 +142,131 @@ def _url(value):
     return parsed
 
 
+_TRACKING_KEYS = frozenset({"fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid"})
+_UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+_ESCAPE = re.compile(r"%([0-9a-fA-F]{2})")
+_WIKIDATA_PROPERTY = re.compile(r"P[1-9][0-9]{0,15}\Z")
+_RESULT_PROVIDERS = frozenset({"searxng", "mwmbl", "wikipedia", "wikidata", "fake"})
+
+
+def _normalize_percent(value):
+    def replace(match):
+        char = chr(int(match[1], 16))
+        return char if char in _UNRESERVED else "%" + match[1].upper()
+    return _ESCAPE.sub(replace, value)
+
+
+def canonical_result_url(url, *, require_https=True):
+    """A conservative dedupe identity; keep the actual source URL for citation."""
+    parsed = _url(url)
+    if require_https:
+        validate_public_https_url(url.split("#", 1)[0])
+    view = url
+    for _ in range(4):
+        if contains_sensitive(view) or sanitize_untrusted(view) != view or re.search(r'[\x00-\x1f\x7f]', view):
+            raise ValueError("Unsafe result URL")
+        decoded = unquote(view)
+        if decoded == view:
+            break
+        view = decoded
+    else:
+        raise ValueError("Too many URL encoding layers")
+    host = (parsed.hostname or "").rstrip(".").lower()
+    netloc = "[" + host + "]" if ":" in host else host
+    if parsed.port not in (None, 443 if parsed.scheme == "https" else 80):
+        netloc += ":" + str(parsed.port)
+    # Preserve unknown parameter values/order and reserved-character encoding.
+    # Only known tracking arguments are removed from the identity, never from
+    # the source URL that the application cites.
+    query = []
+    for part in parsed.query.split("&") if parsed.query else ():
+        name = unquote_plus(part.split("=", 1)[0]).casefold()
+        if name.startswith("utm_") or name in _TRACKING_KEYS:
+            continue
+        query.append(_normalize_percent(part))
+    fragment = _normalize_percent(parsed.fragment)
+    significant = (host == "www.wikidata.org" and _WIKIDATA_PROPERTY.fullmatch(fragment)
+                   or unquote(fragment).startswith(("/", "!")))
+    return urlunsplit((parsed.scheme, netloc, _normalize_percent(parsed.path or "/"),
+                       "&".join(query), fragment if significant else ""))
+
+
+def clean_result_text(value, *, maximum):
+    """Render only visible plain text and retain injection-removal markers."""
+    if not isinstance(value, str) or not value or len(value) > 32768:
+        return ""
+    # Decode bounded HTML entities before extraction, including encoded tags.
+    # Never evaluate scripts or interpret retrieved HTML in the browser.
+    for _ in range(2):
+        decoded = html.unescape(value)
+        if decoded == value:
+            break
+        value = decoded
+    title, body = html_to_text(value)
+    text = body or title
+    return clean_text(sanitize_untrusted(text), maximum)
+
+
+def normalize_result(row, *, provider, retrieved_at, require_https=True, strict=False, audit=None):
+    """Return one validated provider-neutral result, or None for invalid evidence."""
+    if not isinstance(row, dict) or provider not in _RESULT_PROVIDERS:
+        return None
+    url, raw_title, raw_excerpt = row.get("url"), row.get("title"), row.get("excerpt")
+    if not isinstance(retrieved_at, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", retrieved_at):
+        return None
+    try:
+        if datetime.fromisoformat(retrieved_at.replace("Z", "+00:00")) > datetime.now(timezone.utc):
+            return None
+        canonical = canonical_result_url(url, require_https=require_https)
+    except (TypeError, ValueError):
+        return None
+    from optimize_security import inspect_candidate_evidence
+    if strict and (row.get("injection_filtered") is True or not all(
+            inspect_candidate_evidence(value, audit=audit).allowed
+            for value in (url, raw_title, raw_excerpt, retrieved_at))):
+        return None
+    cleaned = (clean_result_text(raw_title, maximum=32768),
+               clean_result_text(raw_excerpt, maximum=32768))
+    # Detect injection before display truncation; preserve the rejection
+    # signal when a legacy consumer accepts the remaining harmless excerpt.
+    injection_filtered = row.get("injection_filtered") is True or any(REMOVED in value for value in cleaned)
+    if (strict and injection_filtered) or not all(
+            inspect_candidate_evidence(value, audit=audit).allowed for value in cleaned):
+        return None
+    title, excerpt = cleaned[0][:150].strip(), cleaned[1][:600].strip()
+    if not title or not excerpt:
+        return None
+    normalized = {"title": title, "url": url, "canonical_url": canonical,
+                  "excerpt": excerpt, "snippet": excerpt, "provider": provider,
+                  "source_name": provider, "retrieved_at": retrieved_at,
+                  "retrieval_time": retrieved_at, "source_type": "untrusted_evidence",
+                  "untrusted_evidence": True, "injection_filtered": injection_filtered}
+    if (provider == "wikipedia" and row.get("role_statement") is True
+            and re.fullmatch(r"https://www\.wikidata\.org/wiki/Q[1-9][0-9]{0,15}#P(?:169|1308)", url)):
+        normalized["role_statement"] = True
+    return normalized
+
+
+def normalize_provider_results(rows, *, provider, retrieved_at, query=None, require_https=True,
+                               strict=False, audit=None):
+    """Order-preserving canonical URL dedupe across normalized candidates."""
+    if not isinstance(rows, list):
+        raise SearchError("Malformed search results")
+    seen, result = set(), []
+    for row in rows[:30]:
+        item = normalize_result(row, provider=provider, retrieved_at=retrieved_at,
+                                require_https=require_https, strict=strict, audit=audit)
+        if item is None or item["canonical_url"] in seen:
+            continue
+        if query is not None and not relevant_result(query, item["title"], item["excerpt"], strict=strict):
+            continue
+        seen.add(item["canonical_url"])
+        result.append(dict(item, rank=len(result) + 1))
+        if len(result) == MAX_SOURCES:
+            break
+    return result
+
+
 class _PinnedHTTP(http.client.HTTPConnection):
     def __init__(self, host, address, **kwargs):
         super().__init__(host, **kwargs)
@@ -235,35 +361,19 @@ def _query_terms(text):
     return {token.casefold() for token in re.findall(r"[^\W_]{2,}", text, re.UNICODE)} - _LOOKUP_STOPWORDS
 
 
-def _public_rows(payload, *, query=None):
+def relevant_result(query, title, excerpt, *, strict=True):
+    terms = _query_terms(query)
+    if strict:
+        terms -= {"does", "do", "did", "many", "much", "have", "has", "had"}
+    return bool(terms and (not strict or terms & _query_terms(excerpt))
+                and len(terms & _query_terms(title + " " + excerpt)) * 2 >= len(terms))
+
+
+def _public_rows(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         raise SearchError("Malformed search results")
-    rows = []
-    seen = set()
-    for item in payload["results"][:30]:
-        if not isinstance(item, dict):
-            continue
-        url = item.get("url")
-        try:
-            _url(url)
-            if query is not None:
-                validate_public_https_url(url.split("#", 1)[0])
-            if url in seen or contains_sensitive(unquote(url)) or sanitize_untrusted(unquote(url)) != unquote(url):
-                continue
-        except ValueError:
-            continue
-        title, snippet = (sanitize_untrusted(html_to_text(clean_text(item.get(k), 3000))[1])[:cap]
-                          for k, cap in (("title", 150), ("content", 600)))
-        if title and snippet:
-            if query is not None:
-                terms = _query_terms(query)
-                if not terms or len(terms & _query_terms(title + " " + snippet)) * 2 < len(terms):
-                    continue
-            seen.add(url)
-            rows.append(dict(title=title, url=url, excerpt=snippet))
-            if len(rows) == MAX_SOURCES:
-                break
-    return rows
+    return [{"title": item.get("title"), "url": item.get("url"), "excerpt": item.get("content")}
+            for item in payload["results"][:30] if isinstance(item, dict)]
 
 
 def _mwmbl(query, _language):
@@ -278,10 +388,10 @@ def _mwmbl(query, _language):
         _mwmbl_last = now
     parsed = _url(MWMBL_ENDPOINT)
     payload = _request_json(parsed, parsed.path + "?" + urlencode({"q": query}))
-    return _public_rows(payload, query=query)
+    return _public_rows(payload)
 
 
-def _lookup(query, language, provider, *, use_cache=True):
+def _lookup(query, language, provider, *, use_cache=True, strict=False, audit=None):
     if os.environ.get("ASSISTANT_WEB_SEARCH") != "1":
         raise SearchError("Search disabled")
     query = checked_query(query)
@@ -293,8 +403,20 @@ def _lookup(query, language, provider, *, use_cache=True):
     base = os.environ.get("SEARXNG_BASE_URL", "") if name == "searxng" else ""
     if name not in {"wikipedia", "searxng", "mwmbl", "fake"}:
         raise SearchError("Unknown search provider")
-    if name == "mwmbl":
+    if name == "mwmbl" or strict:
         checked_public_query(query)
+    if strict:
+        if configured not in {"searxng", "mwmbl", "wikipedia"} or name == "fake":
+            raise SearchError("Offline or unknown provider configuration")
+        if name == "searxng":
+            try:
+                validate_public_https_url(base)
+                parsed = _url(base)
+                if parsed.query or parsed.fragment:
+                    raise ValueError("Unsafe SearXNG base")
+            except ValueError as exc:
+                raise SearchError("SearXNG requires an approved public HTTPS origin") from exc
+        use_cache = False
 
     def load():
         if name == "wikipedia":
@@ -307,8 +429,10 @@ def _lookup(query, language, provider, *, use_cache=True):
         else:
             rows = [dict(title="Offline fixture", url="https://example.org/fixture", excerpt="Synthetic search evidence.")]
         stamp = "2000-01-01T00:00:00Z" if name == "fake" else datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        return [dict(row, snippet=row["excerpt"], source_name=name, retrieval_time=stamp, retrieved_at=stamp,
-                     untrusted_evidence=True, source_type="untrusted_evidence") for row in rows]
+        return normalize_provider_results(
+            rows, provider=name, retrieved_at=stamp, query=query if strict or name == "mwmbl" else None,
+            require_https=strict or name != "searxng", strict=strict, audit=audit,
+        )
 
     from retrieval import plan_runtime_query
     use_cache = use_cache and not plan_runtime_query(query)["search"] and not (language == "en" and _role_question(query))
@@ -335,6 +459,21 @@ def retrieve(query, *, language="en", provider=None, use_cache=True):
     return dict(provider="Wikipedia" if name == "wikipedia" else name, language=language,
                 status="ok" if rows else "no_results", sources=rows, cached=hit, retrieval_only=True,
                 text=text if rows else "No source excerpts were returned.")
+
+
+def retrieve_provider(query, *, provider, language="en", audit=None):
+    """Unified strict provider interface for local-first agentic retrieval.
+
+    The existing per-provider and global quotas apply, and the caller supplies
+    the cooperative deadline. No external cache, fake provider, private
+    endpoint, or partially sanitized evidence is accepted in this path.
+    """
+    if provider not in {"searxng", "mwmbl", "wikipedia"}:
+        raise SearchError("Unknown public search provider")
+    from optimize_rag import _screen_public_query
+    _screen_public_query(query)
+    name, rows, _ = _lookup(query, language, provider, use_cache=False, strict=True, audit=audit)
+    return {"provider": name, "status": "ok" if rows else "no_results", "results": rows}
 
 
 def legacy_web(query, language):

@@ -7,20 +7,17 @@ import re
 from queue import Empty, Queue
 from threading import BoundedSemaphore, Event, Thread
 from time import monotonic
-from urllib.parse import unquote
 
 from .injection_guard import contains_fence_escape, guarded_turn, neutralize_untrusted
 from .retrieval import valid_source, _native_public_query
 
-from optimize_rag import _screen_public_query
 from optimize_search_intent import classify
-from privacy import contains_sensitive
 from retrieval import validate_public_https_url
 from search_budget import NATIVE_SEARCH_SECONDS, race_search
-from search_providers import _query_terms, _url, checked_public_query, retrieve
+from search_providers import _url, checked_public_query, normalize_result, relevant_result, retrieve_provider
 from tools.planner import plan_query, smalltalk_reply
 from tools.web_search import _clean_query
-from untrusted import REMOVED, sanitize_untrusted
+from untrusted import REMOVED
 
 MAX_SOURCES = 3
 MAX_EXCERPT = 350
@@ -78,49 +75,35 @@ def _bounded_excerpt(text):
     return " ".join(chosen)
 
 
-def _checked_rows(rows, audit=None, *, query=None):
-    """Return only sanitized evidence with genuine source metadata and exact prompt text."""
+def _checked_rows(rows, audit=None, *, query=None, provider=None):
+    """Retain only normalized, grounded candidates, deduplicating web pages."""
     if not isinstance(rows, list):
         return []
-    from optimize_security import inspect_candidate_evidence
     valid, seen = [], set()
     for row in rows[:12]:
         if not isinstance(row, dict) or not valid_source(row):
             continue
-        url, stamp = row["url"], row["retrieved_at"]
-        title, excerpt = row.get("title"), row.get("excerpt")
-        if not isinstance(title, str) or not isinstance(excerpt, str):
+        source = provider or row.get("source") or row.get("source_name")
+        if not isinstance(source, str):
             continue
-        if not (1 <= len(title) <= 1000 and 1 <= len(excerpt) <= 32768):
+        item = normalize_result(row, provider=source.casefold(), retrieved_at=row["retrieved_at"],
+                                require_https=True, strict=True, audit=audit)
+        if item is None:
             continue
-        try:
-            validate_public_https_url(url.split("#", 1)[0])
-            _url(url.split("#", 1)[0])
-            decoded_url = unquote(url)
-            if contains_sensitive(decoded_url) or sanitize_untrusted(decoded_url) != decoded_url:
-                continue
-        except ValueError:
-            continue
-        if not all(inspect_candidate_evidence(value, audit=audit).allowed
-                   for value in (title, excerpt, url, stamp)):
-            continue
-        title = neutralize_untrusted(sanitize_untrusted(title))
-        excerpt = _bounded_excerpt(neutralize_untrusted(sanitize_untrusted(excerpt)))
+        title = neutralize_untrusted(item["title"])
+        excerpt = _bounded_excerpt(neutralize_untrusted(item["excerpt"]))
         if (not title or not excerpt or REMOVED in title or REMOVED in excerpt
                 or contains_fence_escape(title) or contains_fence_escape(excerpt)):
             continue
-        if query is not None:
-            terms = _query_terms(query) - {"does", "do", "did", "many", "much", "have", "has", "had"}
-            if (not terms or not (terms & _query_terms(excerpt))
-                    or len(terms & _query_terms(title + " " + excerpt)) * 2 < len(terms)):
-                continue
-        key = (url, excerpt)
+        if query is not None and not relevant_result(query, title, excerpt):
+            continue
+        # Unlike search results, distinct chunks of one local document may
+        # contribute separate evidence; dedupe only identical local chunks.
+        key = item["canonical_url"] if provider else (item["canonical_url"], excerpt)
         if key in seen:
             continue
         seen.add(key)
-        valid.append({"url": url, "retrieved_at": stamp, "title": title[:72], "excerpt": excerpt,
-                      "source_name": row.get("source_name") if isinstance(row.get("source_name"), str) else "",
-                      "source_type": "untrusted_evidence", "untrusted_evidence": True})
+        valid.append(dict(item, title=title[:72], excerpt=excerpt, snippet=excerpt, rank=len(valid) + 1))
         if len(valid) == MAX_SOURCES:
             break
     return valid
@@ -180,9 +163,8 @@ def _provider_names():
     return PROVIDERS if searxng else PROVIDERS[1:]
 
 
-def _provider_lookup(query, provider):
-    payload = retrieve(query, provider=provider, use_cache=False)
-    return dict(payload, results=payload.get("sources", []))
+def _provider_lookup(query, provider, *, audit=None):
+    return retrieve_provider(query, provider=provider, audit=audit)
 
 
 def _web(query, raw_prompt, *, audit=None):
@@ -202,10 +184,11 @@ def _web(query, raw_prompt, *, audit=None):
         entered = Event()
         def run(selected=provider, admission=entered):
             admission.set()
-            payload = _provider_lookup(query, selected)
+            payload = (_provider_lookup(query, selected, audit=audit) if audit is not None
+                       else _provider_lookup(query, selected))
             if not isinstance(payload, dict) or payload.get("status") != "ok":
                 return None
-            rows = _checked_rows(payload.get("results"), audit, query=query)
+            rows = _checked_rows(payload.get("results"), audit, query=query, provider=selected)
             return dict(payload, results=rows)
         payload = race_search([run], seconds=min(NATIVE_SEARCH_SECONDS, remaining / (len(providers) - index)))
         attempted = attempted or entered.is_set()
@@ -221,6 +204,7 @@ def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
     result = {"results": [], "confidence": None, "route": "unavailable", "web_attempted": False}
     if guarded_turn(prompt, []) or contains_fence_escape(prompt):
         return result
+    from optimize_rag import _screen_public_query
     try:
         _screen_public_query(prompt)
         query = _native_public_query(plan["query"] or prompt, prompt)

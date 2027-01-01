@@ -53,6 +53,27 @@ The new field is strictly Boolean. Requests with local attachments cannot set it
 {"messages":[{"role":"user","content":"What are the latest Python releases?"}],"use_web":true}
 ```
 
+## Unified provider boundary
+
+The strict `search_providers.retrieve_provider(query, provider=...)` interface is shared by SearXNG, Mwmbl and Wikipedia. Each returns a provider name, `status` (`ok` or `no_results`) and `results`; unavailable providers raise a bounded transport error which the fallback controller handles. The existing `retrieve()`/legacy `sources` contract remains available for compatibility. The strict path does not reuse cached web results.
+
+A normalized result has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `title`, `excerpt` | Sanitized visible plain text, bounded to 150 and 600 characters before tighter model-context limits. |
+| `url` | Original validated citation URL, never manufactured by the model. |
+| `canonical_url` | Dedupe identity, not a replacement citation. |
+| `provider`, `source_name` | Server-selected provider identity, not a provider-supplied claim. |
+| `retrieved_at`, `retrieval_time` | Actual server retrieval timestamp in UTC; stored knowledge retains its ingestion timestamp. |
+| `rank` | One-based position after filtering and deduplication. |
+| `snippet` | Compatibility alias for the excerpt. |
+| `source_type`, `untrusted_evidence`, `injection_filtered` | Explicit evidence trust flags; the strict path rejects injection-filtered rows. |
+
+Canonical identities normalize DNS host casing, default ports and unreserved percent encodings, remove known tracking parameters and ordinary page fragments, and preserve unknown query parameters/order, significant SPA routes and Wikidata property anchors. They do not conflate different schemes, non-root trailing slashes or different query values. The first qualifying original URL is retained for citations. Web results from one page are deduplicated before the result cap, while distinct local chunks from the same document may remain separate evidence. Both raw and normalized strict evidence are checked for credential leakage, encoded boundary instructions and prompt injection. HTML and hidden executable content are removed without rendering or running it. Legacy partial-sanitization behavior remains compatible, but a discarded-instruction marker is preserved as metadata and cannot be laundered into strict evidence by truncation.
+
+`use_web` is permission, not an instruction to search every turn. Ordinary conversation and non-lookup coding tasks continue locally; the existing `retrieval:true` flag retains its explicit-request semantics.
+
 ## Decision and verification
 
 1. Classify the current prompt using the existing routing and privacy checks. Screen the original prompt before rewriting or truncation, including encoded and sensitive content.
@@ -68,6 +89,7 @@ The validator is deliberately extractive, not a semantic natural-language entail
 
 ```sh
 python -m unittest discover -s tests -p 'test_agentic_retrieval.py' -v
+python -m unittest discover -s tests -p 'test_search_normalization.py' -v
 ```
 
-Tests use a real hybrid retrieval fixture store with injected deterministic encoder/index/reranker and mocked provider and model transports. They cover the local-answer route, three-provider fallback, disabled web, private queries, fresh data, citation mismatch, claim grounding, native/streamed output, bounded cold load and capacity. No live network, GPU, or training run is required.
+Tests use a real hybrid retrieval fixture store with injected deterministic encoder/index/reranker and mocked provider and model transports. They cover the local-answer route, three-provider fallback, disabled web, private queries, fresh data, citation mismatch, claim grounding, native/streamed output, bounded cold load and capacity. The normalization tests additionally cover all strict provider adapters, original citation identity, canonical dedupe before caps, HTML/encoded injection filtering, private URL rejection, invalid timestamps, fallback after rejected evidence and fresh-interpreter imports. No live network, GPU, or training run is required.
