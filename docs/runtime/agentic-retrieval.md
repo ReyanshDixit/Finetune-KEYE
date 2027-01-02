@@ -2,7 +2,7 @@
 
 ## Configuration
 
-This optional runtime path does not change model weights or training data. It is enabled when a local knowledge snapshot is configured, `KEYE_AGENTIC_RETRIEVAL=1` is set, or the request explicitly includes `use_web`. Existing callers that omit these settings retain the previous search routing. The existing UI's retrieval switch continues to work.
+This optional runtime path does not change model weights or training data. It is enabled when a local knowledge snapshot is configured, `KEYE_AGENTIC_RETRIEVAL=1` is set, or the request explicitly includes `use_web`. The native KeyE launcher enables this policy and public search by default, so its normal chat stream can automatically look up public facts without a separate search request. Other callers that omit these settings retain the previous search routing.
 
 ```sh
 export KEYE_AGENTIC_RETRIEVAL=1
@@ -76,12 +76,14 @@ Canonical identities normalize DNS host casing, default ports and unreserved per
 
 ## Decision and verification
 
-1. Classify the current prompt using the existing routing and privacy checks. Screen the original prompt before rewriting or truncation, including encoded and sensitive content.
-2. Query the local calibrated hybrid store. The internal result exposes `confidence`, `threshold` and `status`; high-confidence results with valid timestamp, source URL and safe complete excerpt become evidence. Selection confidence is not an answer truth score. Uncalibrated or low-confidence data never authorizes factual output. Current officeholders and fresh facts require live evidence even if a static match scores well.
+1. Classify the current prompt using the existing routing and privacy checks. Standalone public factual questions, definitions, named-topic explanations with factual subject cues, and current facts can enter the automatic path. Ambiguous contextual follow-ups and ordinary generative tasks are not added to that path. A project explicitly declared private or internal in the bounded conversation history remains local, even on a subsequent explicit lookup request. Screen the original prompt before rewriting or truncation, including encoded and sensitive content.
+2. Query the local calibrated hybrid store. The internal result exposes `confidence`, `threshold` and `status`; high-confidence results with a valid timestamp, source URL, safe complete excerpt, and lexical relevance to the cleaned public query become evidence. An embedding match that fails these checks falls through to web search when allowed. Selection confidence is not an answer truth score or evidence that a query was present in the fine-tuning dataset. Uncalibrated or low-confidence data never authorizes factual output. Current officeholders and fresh facts require live evidence even if a static match scores well.
 3. On a miss, check `use_web` and the operator policy. Try configured self-hosted SearXNG, then Mwmbl, then Wikipedia, stopping after a relevant valid result. Explicit Wikipedia-only queries stay Wikipedia-only. An invalid or missing SearXNG URL skips that provider; fake or unknown provider configuration never dispatches real network calls.
 4. Enforce at most one local worker, a two-second local response deadline, the existing global two-search-worker limit and three-second aggregate web deadline. Divide the remaining deadline among remaining providers. A cold local load may continue warming in the one admitted daemon worker, but the requesting turn is not blocked indefinitely and another local worker is not spawned while it is busy. A provider may have roughly one second when all three are available; slow results may therefore be skipped. Cached responses are disabled for evidence in this path.
-5. Accept at most three bounded excerpts, apply the existing safe URL/credential checks, sanitize instruction-like content, and require lexical relevance for web snippets. This conservative relevance filter can reject legitimate semantic matches, especially long or multilingual requests. Retrieved material stays inside untrusted-context fences; private inputs and attachment content are not transmitted. Existing provider rate limiting and DNS pinning remain in place.
+5. Accept at most three bounded excerpts, apply the existing safe URL/credential checks, sanitize instruction-like content, and require lexical relevance for both local and web snippets. This conservative relevance filter can reject legitimate semantic matches, especially long or multilingual requests. Retrieved material stays inside untrusted-context fences; private inputs and attachment content are not transmitted. Existing provider rate limiting and DNS pinning remain in place.
 6. For the native runtime, use the existing JSON schema to generate an answer plus allowed source IDs. Before releasing any answer delta, require each complete factual sentence to match an actual retained excerpt sentence, with a single trailing citation list referencing all and only the cited evidence. Reject unsupported claims, swapped inline citations, unknown citation IDs, incomplete/oversized generations, and unsafe output. Append citations only from server-validated source metadata.
+
+For the native Gemma runtime, a narrow standalone `Define …` or `What does … mean/stand for?` request may be answered directly with a clearly labeled verbatim source extract, only if a whole retained sentence directly defines the exact subject or matches its acronym expansion. The same citation membership, claim, output-security and source URL checks apply; no model-generated claim is implied. Other requests continue through the existing model and fail-closed checks.
 
 The validator is deliberately extractive, not a semantic natural-language entailment model or independent fact-checker. Provider excerpts can still be inaccurate, misleading, or stale. The strict rule protects against invented claims but may refuse valid paraphrases, truncated snippets, or otherwise useful answers. No live provider response latency, factual accuracy, or semantic recall is certified by the offline tests. In particular this is not an unrestricted browsing agent: it uses bounded search excerpts, not arbitrary web page execution.
 
@@ -89,6 +91,7 @@ The validator is deliberately extractive, not a semantic natural-language entail
 
 ```sh
 python -m unittest discover -s tests -p 'test_agentic_retrieval.py' -v
+python -m unittest discover -s tests -p 'test_auto_web_search.py' -v
 python -m unittest discover -s tests -p 'test_search_normalization.py' -v
 ```
 

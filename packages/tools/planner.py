@@ -150,6 +150,12 @@ LOCAL_NAMED_PROJECT = re.compile(
     r"\b(?:fictional|hypothetical|synthetic)\s+(?:[\w-]+\s+){0,4}"
     r"(?:application|app|project|system|scenario)\s+(?:named|called)\s+"
     r"([\w-]{2,64})\b", re.I)
+PRIVATE_NAMED_PROJECT = re.compile(
+    r"\b(?:(?:internal|private|personal|confidential)\s+(?:[\w-]+\s+){0,4}|"
+    r"(?:my|our)\s+(?:[\w-]+\s+){0,4})"
+    r"(?:application|app|project|system|scenario)\s+(?:(?:codename|code name|name)\s+)?"
+    r"(?:is(?:\s+(?:named|called))?|named|called)\s+"
+    r"(?!(?:named|called|the|my|our|internal|private)\b)([\w-]{2,64})\b", re.I)
 EXPLICIT_EXTERNAL_LOOKUP = re.compile(
     r"\b(?:search\s+(?:the\s+)?(?:web|internet)|search\s+online|"
     r"look\s+up|verify\s+online|check\s+online|"
@@ -157,7 +163,7 @@ EXPLICIT_EXTERNAL_LOOKUP = re.compile(
     r"(?:sources?|citations?|references?))\b", re.I)
 
 
-def local_project_reference(prompt, history):
+def _named_project_reference(prompt, history, pattern):
     if not isinstance(prompt, str) or not isinstance(history, (list, tuple)):
         return False
     matches = 0
@@ -167,7 +173,7 @@ def local_project_reference(prompt, history):
         content = row.get("content")
         if not isinstance(content, str):
             continue
-        for match in LOCAL_NAMED_PROJECT.finditer(content[:32768]):
+        for match in pattern.finditer(content[:32768]):
             matches += 1
             if matches > 32:
                 return True
@@ -176,10 +182,19 @@ def local_project_reference(prompt, history):
     return False
 
 
+def private_project_reference(prompt, history):
+    return _named_project_reference(prompt, history, PRIVATE_NAMED_PROJECT)
+
+
+def local_project_reference(prompt, history):
+    return (private_project_reference(prompt, history)
+            or _named_project_reference(prompt, history, LOCAL_NAMED_PROJECT))
+
+
 def plan_query(user_text, retrieval=None, history=()):
     """Return a plan describing whether search is required."""
     text = user_text if isinstance(user_text, str) else ""
-    if smalltalk_reply(text) is not None:
+    if smalltalk_reply(text) is not None or private_project_reference(text, history):
         return {"search": False, "fetch": False, "forced": False, "reasons": [], "query": " ".join(text.split())[:200]}
     forced = _force_retrieval(retrieval)
     freshness = bool(FRESHNESS.search(text) or HINGLISH_PUBLIC_PRICE.fullmatch(text)

@@ -55,7 +55,7 @@ from .reasoning import (CITATION_UNVERIFIED, retrieved_urls_only, exact_calculat
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
 from .routing import ModelRouter
-from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE, EXPLICIT_EXTERNAL_LOOKUP
+from tools.planner import independent_task, is_search_followup, plan_query, private_project_reference, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE, EXPLICIT_EXTERNAL_LOOKUP
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -491,6 +491,8 @@ class Runtime:
         supplied = bool(snippets) or isinstance(flag, list) or (
             isinstance(flag, dict) and bool(flag.get("snippets"))
         )
+        if private_project_reference(prompt, request.get("messages")):
+            return local, sources, search_status, plan
         if agentic_retrieval.applicable(request, prompt) and not supplied:
             if self.backend not in {"ollama", "gemma-native"} or self.fake_mode:
                 return [], [], "search_unavailable", dict(plan, search=True)
@@ -934,6 +936,8 @@ class Runtime:
                 return None
             if smalltalk_reply(text) or is_search_followup(text):
                 continue
+            if private_project_reference(text, history):
+                return None
             if not public_lookup_candidate(text) or contains_sensitive(text) or guarded_turn(text, []) or contains_fence_escape(text):
                 return None
             try:
@@ -1088,6 +1092,9 @@ class Runtime:
         role_result = self._verified_role_result(req, context)
         if role_result:
             return role_result
+        definition = self._verified_definition_result(req, context)
+        if definition:
+            return definition
         if not self.breaker.allow():
             raise CircuitOpenError("circuit breaker is open")
 
@@ -1244,6 +1251,32 @@ class Runtime:
         self.ledger.record(usage, extra_metrics={"cache_hit": False, "fallback_used": False})
         return RuntimeResult(text, usage, "verified_role_lookup", False, context)
 
+    def _verified_definition_result(self, req, context):
+        plan = req.get("plan") or {}
+        sources = req.get("sources") or []
+        if (self.backend != "gemma-native" or self.candidate_security_audit is None
+                or not plan.get("agentic_retrieval") or req.get("search_status") != "ok"
+                or req.get("task") != "answer" or req.get("prefix") or self.last_injection_detected
+                or "freshness" in plan.get("reasons", ()) or "public_ownership" in plan.get("reasons", ())):
+            return None
+        extract = agentic_retrieval.definition_extract(req.get("raw_prompt"), sources)
+        if not extract:
+            return None
+        from optimize_security import inspect_candidate_output
+        finalized = self._finalize_model_one_text(extract, req)
+        if not finalized.startswith(extract + " ") or not self._citation_clause(req):
+            return None
+        text = "Source extract (verbatim): " + finalized
+        if not retrieved_urls_only(text, req["sources"]) or not self._candidate_citations_valid(extract, req):
+            return None
+        checked = inspect_candidate_output(text, prompt_text=self.system_prompt, audit=self.candidate_security_audit)
+        usage = dict(prompt_tokens=context.prompt_tokens, completion_tokens=count_tokens(checked.text if not checked.allowed else text),
+                     cached_tokens=0, retrieval_tokens=context.retrieval_tokens,
+                     compression_ratio=context.compression_ratio)
+        self.ledger.record(usage, extra_metrics={"cache_hit": False, "fallback_used": False})
+        return RuntimeResult(text if checked.allowed else checked.text, usage,
+                             "verified_definition_extract" if checked.allowed else "guard", False, context)
+
     def _search_required_unavailable(self, req):
         return not (req.get("plan") or {}).get("partial") and req.get("search_status") == "search_unavailable" and bool(
             (req.get("plan") or {}).get("search")
@@ -1394,7 +1427,7 @@ class Runtime:
                              and not request.get("visual_observation") and not request.get("snippets"))
             if agentic_retrieval.applicable(request, prompt):
                 retrieval_on, search_on = True, False
-            elif request.get("use_web") is False:
+            elif request.get("use_web") is False or private_project_reference(prompt, _history):
                 search_on = False
             retrieval_on = retrieval_on or search_on
         from .sse import start_event, tool_status_event
@@ -1466,6 +1499,12 @@ class Runtime:
             if role_result:
                 yield tool_status_event("citations", "completed")
                 yield from iter_contract_sse(message_id, role_result.text, role_result.usage)
+                return
+            definition = self._verified_definition_result(req, context)
+            if definition:
+                if definition.route == "verified_definition_extract":
+                    yield tool_status_event("citations", "completed")
+                yield from iter_contract_sse(message_id, definition.text, definition.usage)
                 return
             cached = self._cached_completion(req, context)
             if cached is not None:

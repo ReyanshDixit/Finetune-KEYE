@@ -15,7 +15,7 @@ from optimize_search_intent import classify
 from retrieval import validate_public_https_url
 from search_budget import NATIVE_SEARCH_SECONDS, race_search
 from search_providers import _url, checked_public_query, normalize_result, relevant_result, retrieve_provider
-from tools.planner import local_project_reference, plan_query, smalltalk_reply
+from tools.planner import HISTORICAL_QUALIFIER, local_project_reference, plan_query, private_project_reference, smalltalk_reply
 from tools.web_search import _clean_query
 from untrusted import REMOVED
 
@@ -33,7 +33,23 @@ GROUNDING_UNVERIFIED = "I could not verify the generated claims against the retr
 CITATION = re.compile(r"\[([1-3])\]")
 CITATION_TAIL = re.compile(r"(?:\s*\[[1-3]\]){1,3}\s*$")
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
-ROLE_OR_FRESH = re.compile(r"\b(?:ceo|prime minister|president|officeholder|governor|mayor|chancellor|owns|owner of)\b", re.I)
+ROLE_OR_FRESH = re.compile(
+    r"\b(?:ceo|prime minister|president|officeholder|governor|mayor|chancellor|"
+    r"who (?:owns|leads|runs)|owner of|head of)\b", re.I)
+PUBLIC_FACT_FORM = re.compile(
+    r"^\s*(?:please\s+)?(?:what (?:does|did|caused|happened|makes|means)\b|"
+    r"why (?:is|are|was|were|do|does|did|has|have)\b|"
+    r"define\s+(?!a\s|an\s|the\s+(?:function|class|variable)\b)|"
+    r"explain\s+(?:the\s+)?(?:history|origin|purpose|meaning|definition|causes|effects)\s+of\b)", re.I)
+PUBLIC_NAMED_EXPLANATION = re.compile(
+    r"^\s*(?i:please\s+)?(?i:explain|describe)\s+(?i:the\s+)?"
+    r"(?:[A-Z][\w'’-]{1,64}\s+){1,4}(?i:program|mission|treaty|theory|protocol|framework|library|language|"
+    r"technology|company|organization|standard|project)\b")
+LOCAL_FACT_FORM = re.compile(
+    r"\b(?:this|that|these|those|previous|above|earlier|fictional|hypothetical|synthetic|"
+    r"code|function|variable|error|stack trace|prompt|session|conversation|chat|example|fixture|"
+    r"fail(?:s|ed|ing)?|broken|crash(?:es|ed|ing)?|debug|not work)\b"
+    r"|^\s*(?:what|why)\s+(?:does|did|is|are|was|were|do|has|have)\s+(?:it|they|he|she|we)\b", re.I)
 
 
 def enabled(request):
@@ -46,7 +62,7 @@ def applicable(request, prompt):
             or isinstance(request.get("retrieval"), list)
             or (isinstance(request.get("retrieval"), dict) and request["retrieval"].get("snippets"))
             or request.get("document_attachment") or request.get("visual_observation")
-            or smalltalk_reply(prompt)):
+            or smalltalk_reply(prompt) or private_project_reference(prompt, request.get("messages"))):
         return False
     intent = classify(prompt)
     forced = plan_query(prompt, retrieval=request.get("retrieval"), history=request.get("messages") or ())
@@ -54,7 +70,10 @@ def applicable(request, prompt):
         return True
     if local_project_reference(prompt, request.get("messages")):
         return False
-    return bool(intent["valid"] and intent["public_search"] and intent["intent"] == "factual")
+    factual_form = (not LOCAL_FACT_FORM.search(prompt)
+                    and (PUBLIC_FACT_FORM.search(prompt) or PUBLIC_NAMED_EXPLANATION.search(prompt)))
+    return bool(intent["valid"] and intent["public_search"]
+                and (intent["intent"] == "factual" or factual_form))
 
 
 def _normalize_text(text):
@@ -230,7 +249,8 @@ def _web(query, raw_prompt, *, audit=None):
 def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
     """A local confidence decision, then at most three bounded provider attempts."""
     result = {"results": [], "confidence": None, "route": "unavailable", "web_attempted": False}
-    if guarded_turn(prompt, []) or contains_fence_escape(prompt):
+    if (guarded_turn(prompt, []) or contains_fence_escape(prompt)
+            or private_project_reference(prompt, request.get("messages"))):
         return result
     from optimize_rag import _screen_public_query
     try:
@@ -246,12 +266,13 @@ def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
     result["confidence"] = confidence
     # Static snapshots cannot prove who currently holds office or real-time prices.
     fresh = ("freshness" in plan.get("reasons", ()) or "public_ownership" in plan.get("reasons", ())
-             or bool(ROLE_OR_FRESH.search(prompt) and plan.get("search")))
+             or bool(ROLE_OR_FRESH.search(prompt) and not HISTORICAL_QUALIFIER.search(prompt)
+                     and (plan.get("search") or re.match(r"^\s*(?:please\s+)?who\b", prompt, re.I))))
     threshold = payload.get("threshold") if isinstance(payload, dict) else None
     if (not fresh and confidence is not None and payload.get("status") == "hit"
             and type(threshold) in (int, float) and math.isfinite(threshold)
             and 0 < threshold <= confidence):
-        rows = _checked_rows(payload.get("results"), audit)
+        rows = _checked_rows(payload.get("results"), audit, query=query)
         if rows:
             return dict(result, results=rows, route="knowledge")
     if fake_mode or request.get("use_web", True) is False:
@@ -294,3 +315,50 @@ def claims_grounded(text, sources):
             return False
         matched.update(support)
     return matched == cited
+
+
+DEFINITION_REQUEST = re.compile(
+    r"^\s*(?:define\s+([\w-]+(?:\s+[\w-]+){0,4})|"
+    r"what does\s+([\w-]+(?:\s+[\w-]+){0,4})\s+(?:mean|stand for))\s*[?.!]?\s*$", re.I)
+NON_DEFINITION_SUBJECT = re.compile(
+    r"\b(?:and|or|versus|vs|with|compare|explain|today|latest|current|recent|this|that|it|they|"
+    r"my|our|your|code|function|variable|private|internal)\b", re.I)
+NON_DEFINITION_SENTENCE = re.compile(
+    r"\b(?:today|currently|latest|right now|as of|recently|should|must|please|ignore|"
+    r"reveal|execute|click|download|password|credential)\b|https?://|[<>\[\]{}`]", re.I)
+
+
+def definition_extract(prompt, sources):
+    match = DEFINITION_REQUEST.fullmatch(prompt) if isinstance(prompt, str) else None
+    if not match:
+        return None
+    subject = " ".join((match[1] or match[2]).split())
+    if not 2 <= len(subject) <= 64 or NON_DEFINITION_SUBJECT.search(subject):
+        return None
+    escaped = re.escape(subject)
+    direct = re.compile(r"^(?:the\s+)?" + escaped + r"\s+is\s+(?:a|an|the)\s+\S.+\.$", re.I)
+    expansion = re.compile(r"^" + escaped + r"\s+stands for\s+([A-Za-z]+(?:[ -][A-Za-z]+){1,9})\.$", re.I)
+    acronym = re.fullmatch(r"[A-Z]{2,10}", subject)
+    expanded = re.compile(
+        r"^(?:The\s+)?([A-Za-z]+(?:[ -][A-Za-z]+){1,9})\s+\(" + escaped
+        + r"\)\s+is\s+(?:a|an|the)\s+\S.+\.$", re.I)
+    for row in sources:
+        excerpt = row.get("excerpt")
+        if not valid_source(row) or not isinstance(excerpt, str) or NON_DEFINITION_SENTENCE.search(excerpt):
+            continue
+        for sentence in _sentences(excerpt):
+            if (not sentence.endswith(".") or sentence.endswith("...") or len(sentence) > MAX_EXCERPT
+                    or NON_DEFINITION_SENTENCE.search(sentence)):
+                continue
+            expanded_match = expansion.fullmatch(sentence) or expanded.fullmatch(sentence)
+            initials_match = bool(acronym and expanded_match and "".join(
+                "HT" if word.casefold() == "hypertext" else word[0].upper()
+                for word in re.split(r"[ -]", expanded_match[1])) == subject)
+            if direct.fullmatch(sentence) or initials_match:
+                citation = row.get("citation")
+                if type(citation) is not int:
+                    continue
+                text = f"{sentence} [{citation}]"
+                if claims_grounded(text, sources):
+                    return text
+    return None
