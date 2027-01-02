@@ -39,6 +39,10 @@ MAX_LINE = 65536
 MAX_BODY = 32768
 
 
+def native_body_limit(context_window):
+    return context_window * 4 if context_window in {32768, 65536} else MAX_BODY
+
+
 @dataclass(frozen=True)
 class CandidateProfile:
     adapter_id: str
@@ -383,7 +387,7 @@ class NativeGemmaBackend:
 
     def _json(self, method, path, payload, deadline):
         body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        if body is not None and len(body) > MAX_BODY * 4:
+        if body is not None and len(body) > native_body_limit(self.context_window) * 4:
             raise fail("Candidate request exceeds wire budget")
         conn = self._connection(deadline)
         sock = conn.sock
@@ -439,7 +443,7 @@ class NativeGemmaBackend:
                            "seed": 42, "max_tokens": max_output_tokens,
                            "chat_template_kwargs": {"enable_thinking": False}, **fields},
                           ensure_ascii=False).encode("utf-8")
-        if len(body) > MAX_BODY:
+        if len(body) > native_body_limit(self.context_window):
             raise fail("Candidate request exceeds wire budget")
         if not self.admission.acquire(blocking=False):
             raise fail("Candidate is busy")

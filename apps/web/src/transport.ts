@@ -1,3 +1,4 @@
+import { selectConversationMemory } from './conversationMemory';
 import { Decoder, mockFrames, type Frame, type Scenario } from './stream';
 import { isNativeProfile, PROFILE_ADAPTERS, type NativeProfile } from './modelProfiles';
 
@@ -56,7 +57,7 @@ export function visualObservation(text: unknown): VisualObservation | null {
 }
 export interface ChatTransport {
   readonly label: string;
-  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void, effort?: ResponseEffort, profile?: NativeProfile): AsyncIterable<Frame>;
+  stream(messages: readonly ChatMessage[], signal: AbortSignal, retrieval?: ChatRetrieval, onContextTrim?: (omittedTurns: number) => void, effort?: ResponseEffort, profile?: NativeProfile, nativeContext?: number): AsyncIterable<Frame>;
 }
 export class TransportError extends Error {
   constructor(message: string, readonly retryable: boolean) { super(message); this.name = 'TransportError'; }
@@ -64,7 +65,7 @@ export class TransportError extends Error {
 
 export const CHAT_BODY_MAX_BYTES = 32 * 1024;
 
-export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval, effort?: ResponseEffort, profile?: NativeProfile): { body: string; omittedTurns: number } {
+export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: ChatRetrieval, effort?: ResponseEffort, profile?: NativeProfile, nativeContext?: number): { body: string; omittedTurns: number } {
   if (messages.length % 2 !== 1 || messages.some((message, index) =>
       message.role !== (index % 2 === 0 ? 'user' : 'assistant') || typeof message.content !== 'string' || !message.content.trim())) {
     throw new TransportError('Expected complete conversation turns followed by your current message.', false);
@@ -73,20 +74,31 @@ export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: 
     throw new TransportError('Response effort must be Low, Medium or High, and is available only for text messages without attachments.', false);
   }
   if (profile !== undefined && !isNativeProfile(profile)) throw new TransportError('Invalid local KeyE profile.', false);
+  const native = nativeContext === 2048 || nativeContext === 32768 || nativeContext === 65536 || profile !== undefined;
+  const bodyLimit = nativeContext === 32768 || nativeContext === 65536 ? nativeContext * 4 : CHAT_BODY_MAX_BYTES;
+  if (native && messages.at(-1)!.content.length > 32768) throw new TransportError('The current message exceeds the 32,768-character security limit. Split it into separate messages.', false);
   const adapter = profile === undefined ? undefined : PROFILE_ADAPTERS[profile];
   const encoder = new TextEncoder();
   const project = ({ role, content }: ChatMessage): ChatMessage => ({ role, content });
   const serialize = (start: number) => JSON.stringify({ retrieval, messages: messages.slice(start).map(project), effort, adapter });
   let start = messages.length - 1;
   let bytes = encoder.encode(serialize(start)).length;
-  if (bytes > CHAT_BODY_MAX_BYTES) {
-    throw new TransportError('Your current message and any attachment exceed the 32 KiB request limit. Shorten the message or remove the attachment before sending again.', false);
+  if (bytes > bodyLimit) {
+    throw new TransportError(`Your current message and any attachment exceed the ${bodyLimit / 1024} KiB request limit. Shorten the message or remove the attachment before sending again.`, false);
+  }
+  if (native && messages.length > 17) {
+    const indices = selectConversationMemory(messages, bodyLimit - bytes,
+      message => encoder.encode(JSON.stringify(project(message))).length);
+    const selected = indices.flatMap(index => [project(messages[index]!), project(messages[index + 1]!)]);
+    selected.push(project(messages.at(-1)!));
+    return { body: JSON.stringify({ retrieval, messages: selected, effort, adapter }), omittedTurns: (messages.length - selected.length) / 2 };
   }
   while (start >= 2) {
     const user = JSON.stringify(project(messages[start - 2]!));
     const assistant = JSON.stringify(project(messages[start - 1]!));
     const pairBytes = encoder.encode(user).length + encoder.encode(assistant).length + 2;
-    if (bytes + pairBytes > CHAT_BODY_MAX_BYTES) break;
+    if (bytes + pairBytes > bodyLimit) break;
+    if (native && (messages[start - 2]!.content.length > 32768 || messages[start - 1]!.content.length > 32768)) break;
     bytes += pairBytes;
     start -= 2;
   }
@@ -109,7 +121,7 @@ function requestsExtendedIdle(prompt: string): boolean {
 
 // Use a same-origin path; the development server proxies only this route to loopback.
 export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Runtime · local endpoint', idleMs?: number): ChatTransport {
-  return { label, async *stream(messages, signal, retrieval, onContextTrim, effort, profile) {
+  return { label, async *stream(messages, signal, retrieval, onContextTrim, effort, profile, nativeContext) {
     let retrievalPayload = retrieval;
     if (typeof retrieval === 'object') {
       if (retrieval && 'document_attachment' in retrieval) {
@@ -129,7 +141,7 @@ export function createRuntimeTransport(endpoint = '/v1/chat/stream', label = 'Ru
     }
     if (effort !== undefined && endpoint !== '/v1/chat/stream') throw new TransportError('Response effort is available only on the local chat endpoint.', false);
     if (profile !== undefined && endpoint !== '/v1/chat/stream') throw new TransportError('KeyE model selection requires the local chat endpoint.', false);
-    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload, effort, profile);
+    const { body, omittedTurns } = encodeChatRequest(messages, retrievalPayload, effort, profile, nativeContext);
     if (omittedTurns) onContextTrim?.(omittedTurns);
     const requestIdleMs = idleMs ?? (endpoint === '/v1/chat/stream' && typeof retrievalPayload !== 'object'
       && (effort ? effort !== 'low' : requestsExtendedIdle(messages.at(-1)!.content)) ? EXTENDED_IDLE_MS : DEFAULT_IDLE_MS);

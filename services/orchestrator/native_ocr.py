@@ -34,9 +34,9 @@ def _stop_process_group(process):
         process.wait(timeout=CLEANUP_TIMEOUT)
 
 
-def _recognize(image):
+def _recognize(image, helper=HELPER):
     try:
-        process = subprocess.Popen([str(SWIFT), str(HELPER)], stdin=subprocess.PIPE,
+        process = subprocess.Popen([str(SWIFT), str(helper)], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    start_new_session=True)
         try:

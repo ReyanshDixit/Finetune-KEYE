@@ -21,6 +21,7 @@ for extra in (ROOT / "packages", ROOT / "services", ROOT):
 from orchestrator.vision import (LocalVision, VisionError, MAX_BODY_BYTES as MAX_VISION_BODY_BYTES,
                                  MAX_FRAMES_BODY_BYTES, local_request)
 from orchestrator.native_ocr import LocalOCR
+from orchestrator.native_image_vision import LocalImageVision
 from orchestrator.adapters import AdapterRegistry
 from orchestrator.backend import BackendConfigError, resolve_backend
 from orchestrator.models import (
@@ -177,7 +178,7 @@ def validate_chat_request(payload):
             raise RequestError("invalid_request", str(exc)) from exc
         retrieval = False
     if isinstance(retrieval, dict) and "visual_observation" in retrieval:
-        if os.environ.get("KEYE_VISUAL_CHAT") != "1":
+        if os.environ.get("KEYE_VISUAL_CHAT") != "1" and os.environ.get("KEYE_NATIVE_IMAGE_VISION") != "1":
             raise RequestError("invalid_request", "visual chat is disabled")
         if set(retrieval) != {"visual_observation"}:
             raise RequestError("invalid_request", "visual attachment cannot be combined with other retrieval fields")
@@ -340,9 +341,11 @@ class RuntimeAPI:
     def __init__(self, runtime=None, vision=None, ocr=None, refinement=None, profiles=None):
         self.runtime = runtime or build_runtime()
         if getattr(self.runtime, "backend", None) == "gemma-native":
-            if vision is not None or ocr is not None:
-                raise ValueError("Native Gemma does not support visual attachments")
-            self.vision = self.ocr = None
+            if (vision is not None and type(vision) is not LocalImageVision) or ocr is not None:
+                raise ValueError("Native Gemma accepts only the scoped macOS image observer")
+            self.vision = vision if vision is not None else LocalImageVision.from_environment()
+            self.ocr = None
+            self.runtime.native_visual_enabled = self.vision is not None
         else:
             self.vision = vision if vision is not None else LocalVision.from_environment()
             self.ocr = ocr if ocr is not None else LocalOCR.from_environment()
@@ -389,10 +392,13 @@ class RuntimeAPI:
                 health["status"] = "unavailable"
             health["model"] = "Gemma 4 E2B (unpromoted)"
             health["release_ready"] = False
+            health["model_context_window"] = getattr(runtime, "model_context_window", 2048)
             from orchestrator.retrieval import candidate_public_search_configured
             health["web_search_configured"] = candidate_public_search_configured()
         if self.vision is not None:
             health["vision_enabled"] = True
+            if type(self.vision) is LocalImageVision:
+                health["vision_mode"] = "local-categories-and-ocr"
         if self.ocr is not None:
             health["ocr_enabled"] = True
         health["vision_frames_enabled"] = bool(self.vision is not None and getattr(self.vision, "frames_enabled", False))
@@ -424,6 +430,7 @@ class RuntimeAPI:
         try:
             try:
                 self.runtime = self.profiles.switch(profile)
+                self.runtime.native_visual_enabled = type(self.vision) is LocalImageVision
             except Exception:
                 return 503, {**self.health(), "error": "model_switch_failed"}
             health = self.health()
@@ -839,7 +846,11 @@ def make_handler(api):
                 self.close_connection = True
                 raise RequestError("invalid_request", "expected a single Content-Length without Transfer-Encoding")
             length = int(lengths[0])
-            if not 1 <= length <= MAX_BODY_BYTES:
+            limit = MAX_BODY_BYTES
+            if getattr(api.runtime, "backend", None) == "gemma-native" and local_request(self):
+                from orchestrator.gemma_backend import native_body_limit
+                limit = native_body_limit(getattr(api.runtime, "model_context_window", 2048))
+            if not 1 <= length <= limit:
                 self.close_connection = True
                 raise RequestError("invalid_request", "request body is too large or empty")
             previous_timeout = self.connection.gettimeout()
