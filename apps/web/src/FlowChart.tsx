@@ -115,7 +115,7 @@ export function FlowChart({ flow }: { flow: Flow }) {
           const { x, y } = plan.positions.get(node.id)!;
           const lines = wrap(node.label, 24);
           return <g key={node.id} className="keye-flowchart-node">
-            <rect x={x} y={y} width={nodeWidth} height={plan.boxHeight} rx={13} />
+            <rect x={x} y={y} width={nodeWidth} height={plan.boxHeight} rx={28} />
             <text x={x + nodeWidth / 2} y={y + plan.boxHeight / 2 - (lines.length - 1) * 8.5 + 5} textAnchor="middle">
               {lines.map((line, index) => <tspan key={index} x={x + nodeWidth / 2} dy={index ? 17 : 0}>{line}</tspan>)}
             </text>
