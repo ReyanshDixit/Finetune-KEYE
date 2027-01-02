@@ -27,5 +27,5 @@ export function HomeGreeting() {
       motion?.removeEventListener?.('change', configure);
     };
   }, []);
-  return <h2 className="home-greeting">{WELCOME_LINES[index]}</h2>;
+  return <h2 key={index} className="home-greeting">{WELCOME_LINES[index]}</h2>;
 }

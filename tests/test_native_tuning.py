@@ -53,6 +53,20 @@ class NativeTuningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             selected_mode({"KEYE_NATIVE_TUNING": "arbitrary"})
 
+    def test_local_long_context_is_opt_in_cpu_only_and_requires_headroom(self):
+        mode = NativeTuning.select("local-long", 6, ram_bytes=16 * GIB, free_percent=70)
+        self.assertEqual(mode.context, 4096)
+        self.assertEqual(mode.native_args(), ["--ctx-size", "4096", "--threads", "6", "--n-gpu-layers", "0"])
+        self.assertEqual(selected_mode({"KEYE_NATIVE_TUNING": "local-long"}), "local-long")
+        verify_context({"default_generation_settings": {"n_ctx": 4096}}, mode.context)
+        with self.assertRaises(ValueError):
+            verify_context({"default_generation_settings": {"n_ctx": 2048}}, mode.context)
+        for ram, free in ((8 * GIB, 100), (16 * GIB, 62), (16 * GIB, None), (None, 100)):
+            with self.assertRaises(ValueError):
+                NativeTuning.select("local-long", 6, ram_bytes=ram, free_percent=free)
+        with self.assertRaises(ValueError):
+            mode.native_args(draft=Path("/private/mtp.gguf"))
+
     def test_mtp_path_is_explicit_and_tuned_only(self):
         profile = NativeTuning.select("compact", 6)
         args = profile.native_args(HELP, draft=Path("/private/mtp.gguf"))
@@ -115,6 +129,59 @@ class NativeTuningTests(unittest.TestCase):
                 self.assertIn("--shard", args)
                 self.assertFalse((path / "native.key").exists())
                 model.close()
+
+    def test_local_long_launch_preflights_exact_context_and_rejects_low_headroom(self):
+        for free, advertised, should_launch in ((75, 4096, True), (75, 2048, False), (60, 4096, False)):
+            with self.subTest(free=free, advertised=advertised), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                process = Mock()
+                process.poll.return_value = None
+                backend = NativeGemmaBackend
+                responses = [{"status": "ok"}, {"data": [{"id": MODEL}]},
+                             {"default_generation_settings": {"n_ctx": advertised}}]
+                with patch("orchestrator.gemma_backend.memory_snapshot", return_value=(free, 0)), \
+                     patch("orchestrator.gemma_backend.verify_artifacts"), \
+                     patch("orchestrator.gemma_backend.validate_file"), \
+                     patch("orchestrator.gemma_backend.subprocess.run", return_value=Mock(stdout="commit 9bee005", stderr="")), \
+                     patch("orchestrator.gemma_backend.subprocess.check_output", side_effect=["6", str(16*GIB)]), \
+                     patch("orchestrator.gemma_backend.subprocess.Popen", return_value=process) as start, \
+                     patch.object(backend, "_json", side_effect=responses), \
+                     patch("orchestrator.gemma_backend.threading.Thread"):
+                    if should_launch:
+                        model = backend.start(state=path, server=Path("server"), backbone=Path("backbone"), ple=Path("ple"),
+                                              profile="full-q4", tuning_mode="local-long")
+                        args = start.call_args.args[0]
+                        self.assertEqual(model.context_window, 4096)
+                        self.assertEqual(args[args.index("--ctx-size") + 1], "4096")
+                        self.assertEqual(args[args.index("--n-gpu-layers") + 1], "0")
+                        model.close()
+                    else:
+                        with self.assertRaises(ModelUnavailableError):
+                            backend.start(state=path, server=Path("server"), backbone=Path("backbone"), ple=Path("ple"),
+                                          profile="full-q4", tuning_mode="local-long")
+                        if free < 63:
+                            start.assert_not_called()
+                        else:
+                            process.terminate.assert_called_once()
+                    self.assertFalse((path / "native.key").exists())
+
+    def test_final_prelaunch_headroom_recheck_catches_fluctuation(self):
+        for mode, ram, final_free, draft in (("local-long", 16*GIB, 60, False),
+                                             ("compact", 24*GIB, 55, True)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                with patch("orchestrator.gemma_backend.memory_snapshot", side_effect=[(75, 0), (75, 0), (final_free, 0)]), \
+                     patch("orchestrator.gemma_backend.verify_artifacts"), \
+                     patch("orchestrator.gemma_backend.validate_file"), \
+                     patch("orchestrator.gemma_backend.subprocess.run", return_value=Mock(stdout="commit 9bee005", stderr="")), \
+                     patch("orchestrator.gemma_backend.subprocess.check_output", side_effect=["6", str(ram), HELP]), \
+                     patch("orchestrator.gemma_backend.subprocess.Popen") as start:
+                    with self.assertRaisesRegex(ModelUnavailableError, "headroom"):
+                        NativeGemmaBackend.start(state=path, server=Path("server"), backbone=Path("backbone"),
+                                                 ple=Path("ple"), profile="full-q4", tuning_mode=mode,
+                                                 draft_path=path / "draft.gguf" if draft else None)
+                    start.assert_not_called()
+                self.assertFalse((path / "native.key").exists())
 
     def test_unverified_draft_is_rejected_before_launch(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -18,6 +18,7 @@ from types import MappingProxyType
 from pathlib import Path
 
 from context.builder import ContextBudgetExceeded
+from context.history import history_pair_to_drop
 
 from .ollama_backend import ModelUnavailableError
 from .candidate_constraints import generation_fields
@@ -37,6 +38,10 @@ OUTPUT = 512
 MAX_WIRE = 1048576
 MAX_LINE = 65536
 MAX_BODY = 32768
+
+
+def native_body_limit(context_window):
+    return context_window * 4 if context_window in {32768, 65536} else MAX_BODY
 
 
 @dataclass(frozen=True)
@@ -283,22 +288,26 @@ class NativeGemmaBackend:
                     draft_path = required_path("KEYE_GEMMA_MTP_DRAFT")
                 if draft_path is not None:
                     draft_path = Path(draft_path)
-                    if (profile not in {"full-q4", "full-q5"} or mode == "baseline"
+                    if (profile not in {"full-q4", "full-q5"} or mode in {"baseline", "local-long"}
                             or not draft_path.is_absolute() or draft_path.is_symlink()
                             or draft_path.resolve().is_relative_to(ROOT)):
                         raise ValueError("Draft requires an explicit tuned full-candidate profile and private local path")
                     validate_file(draft_path, DRAFT_SIZE, DRAFT_SHA256)
                 ram = None
                 snapshot = memory_snapshot()
-                if mode in {"chat", "agent"} or draft_path is not None:
+                if mode in {"local-long", "chat", "agent"} or draft_path is not None:
                     ram = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"],
                                                       text=True, timeout=3))
-                tuning = NativeTuning.select(mode, cores, ram_bytes=ram, free_percent=snapshot[0])
-                if draft_path is not None:
-                    minimum = (18 if mode == "agent" else 14) * GIB
-                    if ram < 24 * GIB or ram * snapshot[0] < minimum * 100:
-                        raise ValueError("Insufficient conservative headroom for the optional MTP drafter")
-                help_text = "" if mode == "baseline" else subprocess.check_output(
+                def select_with_headroom(free_percent):
+                    selected = NativeTuning.select(mode, cores, ram_bytes=ram, free_percent=free_percent)
+                    if draft_path is not None:
+                        minimum = (18 if mode == "agent" else 14) * GIB
+                        if ram < 24 * GIB or ram * free_percent < minimum * 100:
+                            raise ValueError("Insufficient conservative headroom for the optional MTP drafter")
+                    return selected
+
+                tuning = select_with_headroom(snapshot[0])
+                help_text = "" if mode in {"baseline", "local-long"} else subprocess.check_output(
                     [str(server), "--help"], text=True, stderr=subprocess.STDOUT, timeout=10, env=native_env())
                 tuning_args = tuning.native_args(help_text, draft=draft_path)
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
@@ -309,7 +318,12 @@ class NativeGemmaBackend:
                     "--parallel", "1", "--alias", MODEL,
                     "--reasoning", "off", "--reasoning-budget", "0", "--jinja",
                     "--no-webui", "--no-context-shift", "--log-disable", "--api-key-file", str(key_path)]
-            check_memory(memory_snapshot(), startup=True)
+            final_snapshot = memory_snapshot()
+            check_memory(final_snapshot, startup=True)
+            try:
+                select_with_headroom(final_snapshot[0])
+            except ValueError as exc:
+                raise fail("Native tuning preflight failed: " + str(exc)) from exc
             process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, env=native_env())
             instance = cls(process, port, key, profile, tuning=tuning)
@@ -383,7 +397,7 @@ class NativeGemmaBackend:
 
     def _json(self, method, path, payload, deadline):
         body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        if body is not None and len(body) > MAX_BODY * 4:
+        if body is not None and len(body) > native_body_limit(self.context_window) * 4:
             raise fail("Candidate request exceeds wire budget")
         conn = self._connection(deadline)
         sock = conn.sock
@@ -422,6 +436,25 @@ class NativeGemmaBackend:
             raise fail("Candidate is not ready")
         return {"models": [{"name": MODEL}]}
 
+    def _fit_native_context(self, rows, max_output_tokens, deadline):
+        dropped_pairs = 0
+        while True:
+            formatted = self._json("POST", "/apply-template", {
+                "messages": rows, "chat_template_kwargs": {"enable_thinking": False}}, deadline).get("prompt")
+            if not isinstance(formatted, str) or not formatted:
+                raise fail("Candidate template preflight failed")
+            tokens = self._json("POST", "/tokenize", {
+                "content": formatted, "add_special": True, "parse_special": True}, deadline).get("tokens")
+            if not isinstance(tokens, list) or not tokens or any(type(t) is not int for t in tokens):
+                raise fail("Candidate tokenizer preflight failed")
+            if len(tokens) + max_output_tokens + 16 <= self.context_window:
+                return rows, dropped_pairs
+            index = history_pair_to_drop(rows[1:-1], rows[-1]["content"])
+            if index is None or dropped_pairs >= 8:
+                raise ContextBudgetExceeded("request exceeds candidate native token window")
+            rows = rows[:index + 1] + rows[index + 3:]
+            dropped_pairs += 1
+
     def stream(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False, output_constraint=None):
         del prompt
         if (long_code or task != "answer" or type(max_output_tokens) is not int
@@ -439,7 +472,7 @@ class NativeGemmaBackend:
                            "seed": 42, "max_tokens": max_output_tokens,
                            "chat_template_kwargs": {"enable_thinking": False}, **fields},
                           ensure_ascii=False).encode("utf-8")
-        if len(body) > MAX_BODY:
+        if len(body) > native_body_limit(self.context_window):
             raise fail("Candidate request exceeds wire budget")
         if not self.admission.acquire(blocking=False):
             raise fail("Candidate is busy")
@@ -447,16 +480,9 @@ class NativeGemmaBackend:
         try:
             check_memory(memory_snapshot())
             deadline = time.monotonic() + self.timeout_seconds
-            formatted = self._json("POST", "/apply-template", {
-                "messages": rows, "chat_template_kwargs": {"enable_thinking": False}}, deadline).get("prompt")
-            if not isinstance(formatted, str) or not formatted:
-                raise fail("Candidate template preflight failed")
-            tokens = self._json("POST", "/tokenize", {
-                "content": formatted, "add_special": True, "parse_special": True}, deadline).get("tokens")
-            if not isinstance(tokens, list) or not tokens or any(type(t) is not int for t in tokens):
-                raise fail("Candidate tokenizer preflight failed")
-            if len(tokens) + max_output_tokens + 16 > self.context_window:
-                raise ContextBudgetExceeded("request exceeds candidate native token window")
+            rows, dropped_pairs = self._fit_native_context(rows, max_output_tokens, deadline)
+            if dropped_pairs:
+                body = json.dumps({**json.loads(body), "messages": rows}, ensure_ascii=False).encode("utf-8")
             conn = self._connection(deadline)
             timer = threading.Timer(max(0, deadline - time.monotonic()), self._abort, args=(conn.sock,))
             timer.daemon = True
@@ -471,6 +497,8 @@ class NativeGemmaBackend:
                 if self.closed.is_set():
                     raise fail("Candidate stopped")
                 if event["kind"] == "done":
+                    if dropped_pairs:
+                        event["context_trimmed_pairs"] = dropped_pairs
                     check_memory(memory_snapshot())
                     if output_constraint == "roman" and not re.fullmatch(r"[A-Za-z][ -~\n\t]*", event["text"]):
                         raise fail("Candidate output violated Latin-script constraint")

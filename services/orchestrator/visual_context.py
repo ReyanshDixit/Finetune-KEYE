@@ -26,7 +26,14 @@ def validate_observation(value):
 
 
 def enabled(runtime):
-    if os.environ.get("KEYE_VISUAL_CHAT") != "1" or not getattr(runtime, "model_one_mode", False):
+    if not getattr(runtime, "model_one_mode", False):
+        return False
+    if runtime.backend == "gemma-native":
+        return (os.environ.get("KEYE_NATIVE_IMAGE_VISION") == "1"
+                and getattr(runtime, "native_visual_enabled", False) is True
+                and getattr(runtime, "candidate_security_audit", None) is not None
+                and not getattr(runtime, "fake_mode", True))
+    if os.environ.get("KEYE_VISUAL_CHAT") != "1":
         return False
     return (runtime.backend == "ollama" and isinstance(runtime.primary_model, OllamaBackend)
             and visual_backend_supported(runtime.primary_model))

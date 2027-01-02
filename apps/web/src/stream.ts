@@ -94,10 +94,14 @@ export class Decoder {
   finish() { if (this.pending.trim()) this.fail(); }
 }
 
-export function frameBatch(emit: (text: string) => void, schedule = requestAnimationFrame, cancel = cancelAnimationFrame) {
-  let pending = ''; let handle: number | null = null;
+export function frameBatch(emit: (text: string) => void, schedule = requestAnimationFrame, cancel = cancelAnimationFrame, immediateFirst = false) {
+  let pending = ''; let handle: number | null = null; let started = false;
   const flush = () => { if (handle !== null) cancel(handle); handle = null; if (pending) { const text = pending; pending = ''; emit(text); } };
-  return { push(delta: string) { pending += delta; if (handle === null) handle = schedule(flush); }, flush, discard() { if (handle !== null) cancel(handle); handle = null; pending = ''; } };
+  return { push(delta: string) {
+    if (!delta) return;
+    if (!started && immediateFirst) { started = true; emit(delta); return; }
+    started = true; pending += delta; if (handle === null) handle = schedule(flush);
+  }, flush, discard() { if (handle !== null) cancel(handle); handle = null; pending = ''; } };
 }
 
 function delay(ms: number, signal: AbortSignal) {

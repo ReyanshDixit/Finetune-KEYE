@@ -109,3 +109,15 @@ it('keeps complete visible and saved history, excludes partial replies and shows
   expect(stored[0]?.text).toBe(former);
   expect(stored[3]?.text).toBe('unfinished result');
 });
+
+it('displays a separate server-side context pruning notice without changing the conversation', async () => {
+  const event = 'event: tool.status\ndata: {"name":"context_history_trimmed","state":"completed"}\n\n';
+  const checkpoint = success.indexOf('event: message.delta');
+  const response = success.slice(0, checkpoint) + event + success.slice(checkpoint);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(response, { headers: { 'Content-Type': 'text/event-stream' } })));
+  render(<App transport={createRuntimeTransport()} />);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Continue our discussion' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await screen.findByText(/local model's token budget excluded additional earlier history/);
+  expect(screen.getAllByRole('article', { name: 'You message' })).toHaveLength(1);
+});

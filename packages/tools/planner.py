@@ -146,10 +146,55 @@ LOCAL_STATE_UPDATE = re.compile(
 )
 
 
+LOCAL_NAMED_PROJECT = re.compile(
+    r"\b(?:fictional|hypothetical|synthetic)\s+(?:[\w-]+\s+){0,4}"
+    r"(?:application|app|project|system|scenario)\s+(?:named|called)\s+"
+    r"([\w-]{2,64})\b", re.I)
+PRIVATE_NAMED_PROJECT = re.compile(
+    r"\b(?:(?:internal|private|personal|confidential)\s+(?:[\w-]+\s+){0,4}|"
+    r"(?:my|our)\s+(?:[\w-]+\s+){0,4})"
+    r"(?:application|app|project|system|scenario)\s+(?:(?:codename|code name|name)\s+)?"
+    r"(?:is(?:\s+(?:named|called))?|named|called)\s+"
+    r"(?!(?:named|called|the|my|our|internal|private)\b)([\w-]{2,64})\b", re.I)
+EXPLICIT_EXTERNAL_LOOKUP = re.compile(
+    r"\b(?:search\s+(?:the\s+)?(?:web|internet)|search\s+online|"
+    r"look\s+up|verify\s+online|check\s+online|"
+    r"cite\s+sources?|(?:give|provide|include)\s+(?:me\s+)?(?:a\s+)?"
+    r"(?:sources?|citations?|references?))\b", re.I)
+
+
+def _named_project_reference(prompt, history, pattern):
+    if not isinstance(prompt, str) or not isinstance(history, (list, tuple)):
+        return False
+    matches = 0
+    for row in reversed(history[-16:]):
+        if not isinstance(row, dict) or row.get("role") != "user":
+            continue
+        content = row.get("content")
+        if not isinstance(content, str):
+            continue
+        for match in pattern.finditer(content[:32768]):
+            matches += 1
+            if matches > 32:
+                return True
+            if re.search(r"(?<![\w-])" + re.escape(match[1]) + r"(?![\w-])", prompt, re.I):
+                return True
+    return False
+
+
+def private_project_reference(prompt, history):
+    return _named_project_reference(prompt, history, PRIVATE_NAMED_PROJECT)
+
+
+def local_project_reference(prompt, history):
+    return (private_project_reference(prompt, history)
+            or _named_project_reference(prompt, history, LOCAL_NAMED_PROJECT))
+
+
 def plan_query(user_text, retrieval=None, history=()):
     """Return a plan describing whether search is required."""
     text = user_text if isinstance(user_text, str) else ""
-    if smalltalk_reply(text) is not None:
+    if smalltalk_reply(text) is not None or private_project_reference(text, history):
         return {"search": False, "fetch": False, "forced": False, "reasons": [], "query": " ".join(text.split())[:200]}
     forced = _force_retrieval(retrieval)
     freshness = bool(FRESHNESS.search(text) or HINGLISH_PUBLIC_PRICE.fullmatch(text)
@@ -157,6 +202,9 @@ def plan_query(user_text, retrieval=None, history=()):
     explicit = re.match(r"^(?:please )?(?:search (?:the web )?(?:for )?|look up |verify online |find sources for )(.+)", text, re.I)
     if explicit and LOCAL_ALGORITHM_SEARCH.search(text) and not EXPLICIT_WEB_CUE.search(text):
         explicit = None
+    if (not forced and not explicit and not EXPLICIT_EXTERNAL_LOOKUP.search(text)
+            and local_project_reference(text, history)):
+        return {"search": False, "fetch": False, "forced": False, "reasons": [], "query": " ".join(text.split())[:200]}
     ownership_text = explicit[1] if explicit else text
     if PUBLIC_OWNERSHIP.fullmatch(ownership_text) and FOLLOWUP_PRIVATE.search(ownership_text):
         return {"search": False, "fetch": False, "forced": False, "reasons": [], "query": " ".join(text.split())[:200]}

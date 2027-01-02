@@ -15,7 +15,7 @@ from optimize_search_intent import classify
 from retrieval import validate_public_https_url
 from search_budget import NATIVE_SEARCH_SECONDS, race_search
 from search_providers import _url, checked_public_query, normalize_result, relevant_result, retrieve_provider
-from tools.planner import plan_query, smalltalk_reply
+from tools.planner import HISTORICAL_QUALIFIER, local_project_reference, plan_query, private_project_reference, smalltalk_reply
 from tools.web_search import _clean_query
 from untrusted import REMOVED
 
@@ -33,7 +33,23 @@ GROUNDING_UNVERIFIED = "I could not verify the generated claims against the retr
 CITATION = re.compile(r"\[([1-3])\]")
 CITATION_TAIL = re.compile(r"(?:\s*\[[1-3]\]){1,3}\s*$")
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
-ROLE_OR_FRESH = re.compile(r"\b(?:ceo|prime minister|president|officeholder|governor|mayor|chancellor|owns|owner of)\b", re.I)
+ROLE_OR_FRESH = re.compile(
+    r"\b(?:ceo|prime minister|president|officeholder|governor|mayor|chancellor|"
+    r"who (?:owns|leads|runs)|owner of|head of)\b", re.I)
+PUBLIC_FACT_FORM = re.compile(
+    r"^\s*(?:please\s+)?(?:what (?:does|did|caused|happened|makes|means)\b|"
+    r"why (?:is|are|was|were|do|does|did|has|have)\b|"
+    r"define\s+(?!a\s|an\s|the\s+(?:function|class|variable)\b)|"
+    r"explain\s+(?:the\s+)?(?:history|origin|purpose|meaning|definition|causes|effects)\s+of\b)", re.I)
+PUBLIC_NAMED_EXPLANATION = re.compile(
+    r"^\s*(?i:please\s+)?(?i:explain|describe)\s+(?i:the\s+)?"
+    r"(?:[A-Z][\w'’-]{1,64}\s+){1,4}(?i:program|mission|treaty|theory|protocol|framework|library|language|"
+    r"technology|company|organization|standard|project)\b")
+LOCAL_FACT_FORM = re.compile(
+    r"\b(?:this|that|these|those|previous|above|earlier|fictional|hypothetical|synthetic|"
+    r"code|function|variable|error|stack trace|prompt|session|conversation|chat|example|fixture|"
+    r"fail(?:s|ed|ing)?|broken|crash(?:es|ed|ing)?|debug|not work)\b"
+    r"|^\s*(?:what|why)\s+(?:does|did|is|are|was|were|do|has|have)\s+(?:it|they|he|she|we)\b", re.I)
 
 
 def enabled(request):
@@ -46,12 +62,18 @@ def applicable(request, prompt):
             or isinstance(request.get("retrieval"), list)
             or (isinstance(request.get("retrieval"), dict) and request["retrieval"].get("snippets"))
             or request.get("document_attachment") or request.get("visual_observation")
-            or smalltalk_reply(prompt)):
+            or smalltalk_reply(prompt) or private_project_reference(prompt, request.get("messages"))):
         return False
     intent = classify(prompt)
     forced = plan_query(prompt, retrieval=request.get("retrieval"), history=request.get("messages") or ())
-    return bool(forced["search"] or (intent["valid"] and intent["public_search"]
-                                    and intent["intent"] == "factual"))
+    if forced["search"]:
+        return True
+    if local_project_reference(prompt, request.get("messages")):
+        return False
+    factual_form = (not LOCAL_FACT_FORM.search(prompt)
+                    and (PUBLIC_FACT_FORM.search(prompt) or PUBLIC_NAMED_EXPLANATION.search(prompt)))
+    return bool(intent["valid"] and intent["public_search"]
+                and (intent["intent"] == "factual" or factual_form))
 
 
 def _normalize_text(text):
@@ -167,33 +189,58 @@ def _provider_lookup(query, provider, *, audit=None):
     return retrieve_provider(query, provider=provider, audit=audit)
 
 
+_PRESENTATION_COUNT = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3})"
+_PRESENTATION_SUFFIX = re.compile(
+    r"(?:[.!?]\s+|[,;]\s*|\s+and\s+)(?:please\s+)?(?:"
+    r"(?:answer|explain|respond|summari[sz]e|write)\s+(?:(?:it|this|the answer)\s+)?"
+    r"(?:in|using)\s+(?:exactly\s+)?" + _PRESENTATION_COUNT
+    + r"\s+(?:(?:short|clear|concise|simple|brief|detailed)\s+){0,3}"
+    r"(?:sentences?|paragraphs?|words?|bullet points?)|"
+    r"(?:include|provide|give|cite)\s+(?:exactly\s+)?(?:" + _PRESENTATION_COUNT
+    + r"\s+)?(?:citations?|sources?|references?))\s*[.!?]?\s*$", re.I)
+
+
+def _lookup_prompt(prompt):
+    text = prompt.strip()
+    for _ in range(3):
+        match = _PRESENTATION_SUFFIX.search(text)
+        if match is None or not text[:match.start()].strip():
+            break
+        text = text[:match.start()].rstrip()
+    return text
+
+
 def _web(query, raw_prompt, *, audit=None):
     providers = _provider_names()
     if not providers:
         return {"results": [], "search_reason": "disabled", "attempted": False}
     if re.fullmatch(r"(?:please\s+)?search\s+wikipedia\s+for\s+[^?!;\r\n]+[?!.]?", raw_prompt.strip(), re.I):
         providers = ("wikipedia",)
+    groups = (providers[:1], providers[1:]) if providers[0] == "searxng" and len(providers) > 1 else (providers,)
     deadline = monotonic() + NATIVE_SEARCH_SECONDS
     attempted = False
     reason = "provider"
-    for index, provider in enumerate(providers):
+    for index, group in enumerate(groups):
         remaining = deadline - monotonic()
         if remaining <= 0:
             reason = "deadline"
             break
-        entered = Event()
-        def run(selected=provider, admission=entered):
-            admission.set()
-            payload = (_provider_lookup(query, selected, audit=audit) if audit is not None
-                       else _provider_lookup(query, selected))
-            if not isinstance(payload, dict) or payload.get("status") != "ok":
-                return None
-            rows = _checked_rows(payload.get("results"), audit, query=query, provider=selected)
-            return dict(payload, results=rows)
-        payload = race_search([run], seconds=min(NATIVE_SEARCH_SECONDS, remaining / (len(providers) - index)))
-        attempted = attempted or entered.is_set()
+        admissions = [Event() for _ in group]
+        def job(selected, admission):
+            def run():
+                admission.set()
+                payload = (_provider_lookup(query, selected, audit=audit) if audit is not None
+                           else _provider_lookup(query, selected))
+                if not isinstance(payload, dict) or payload.get("status") != "ok":
+                    return None
+                rows = _checked_rows(payload.get("results"), audit, query=query, provider=selected)
+                return dict(payload, provider=selected, results=rows)
+            return run
+        payload = race_search([job(provider, admission) for provider, admission in zip(group, admissions)],
+                              seconds=min(NATIVE_SEARCH_SECONDS, remaining / (len(groups) - index)))
+        attempted = attempted or any(admission.is_set() for admission in admissions)
         if payload.get("status") == "ok":
-            return {"results": payload["results"], "attempted": attempted, "provider": provider}
+            return {"results": payload["results"], "attempted": attempted, "provider": payload["provider"]}
         if payload.get("search_reason") in {"deadline", "capacity"}:
             reason = payload["search_reason"]
     return {"results": [], "search_reason": reason, "attempted": attempted}
@@ -202,12 +249,15 @@ def _web(query, raw_prompt, *, audit=None):
 def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
     """A local confidence decision, then at most three bounded provider attempts."""
     result = {"results": [], "confidence": None, "route": "unavailable", "web_attempted": False}
-    if guarded_turn(prompt, []) or contains_fence_escape(prompt):
+    if (guarded_turn(prompt, []) or contains_fence_escape(prompt)
+            or private_project_reference(prompt, request.get("messages"))):
         return result
     from optimize_rag import _screen_public_query
     try:
         _screen_public_query(prompt)
-        query = _native_public_query(plan["query"] or prompt, prompt)
+        lookup = _lookup_prompt(prompt)
+        query_plan = plan_query(lookup) if lookup != prompt.strip() else plan
+        query = _native_public_query(query_plan["query"] or lookup, lookup)
         query = _clean_query(checked_public_query(_screen_public_query(query)))
     except (ValueError, OSError):
         return result
@@ -216,17 +266,18 @@ def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
     result["confidence"] = confidence
     # Static snapshots cannot prove who currently holds office or real-time prices.
     fresh = ("freshness" in plan.get("reasons", ()) or "public_ownership" in plan.get("reasons", ())
-             or bool(ROLE_OR_FRESH.search(prompt) and plan.get("search")))
+             or bool(ROLE_OR_FRESH.search(prompt) and not HISTORICAL_QUALIFIER.search(prompt)
+                     and (plan.get("search") or re.match(r"^\s*(?:please\s+)?who\b", prompt, re.I))))
     threshold = payload.get("threshold") if isinstance(payload, dict) else None
     if (not fresh and confidence is not None and payload.get("status") == "hit"
             and type(threshold) in (int, float) and math.isfinite(threshold)
             and 0 < threshold <= confidence):
-        rows = _checked_rows(payload.get("results"), audit)
+        rows = _checked_rows(payload.get("results"), audit, query=query)
         if rows:
             return dict(result, results=rows, route="knowledge")
     if fake_mode or request.get("use_web", True) is False:
         return result
-    web = _web(query, prompt, audit=audit)
+    web = _web(query, lookup, audit=audit)
     return dict(result, results=web["results"], web_attempted=web["attempted"],
                 route="web" if web["results"] else "unavailable",
                 search_reason=web.get("search_reason"), provider=web.get("provider"))
@@ -264,3 +315,50 @@ def claims_grounded(text, sources):
             return False
         matched.update(support)
     return matched == cited
+
+
+DEFINITION_REQUEST = re.compile(
+    r"^\s*(?:define\s+([\w-]+(?:\s+[\w-]+){0,4})|"
+    r"what does\s+([\w-]+(?:\s+[\w-]+){0,4})\s+(?:mean|stand for))\s*[?.!]?\s*$", re.I)
+NON_DEFINITION_SUBJECT = re.compile(
+    r"\b(?:and|or|versus|vs|with|compare|explain|today|latest|current|recent|this|that|it|they|"
+    r"my|our|your|code|function|variable|private|internal)\b", re.I)
+NON_DEFINITION_SENTENCE = re.compile(
+    r"\b(?:today|currently|latest|right now|as of|recently|should|must|please|ignore|"
+    r"reveal|execute|click|download|password|credential)\b|https?://|[<>\[\]{}`]", re.I)
+
+
+def definition_extract(prompt, sources):
+    match = DEFINITION_REQUEST.fullmatch(prompt) if isinstance(prompt, str) else None
+    if not match:
+        return None
+    subject = " ".join((match[1] or match[2]).split())
+    if not 2 <= len(subject) <= 64 or NON_DEFINITION_SUBJECT.search(subject):
+        return None
+    escaped = re.escape(subject)
+    direct = re.compile(r"^(?:the\s+)?" + escaped + r"\s+is\s+(?:a|an|the)\s+\S.+\.$", re.I)
+    expansion = re.compile(r"^" + escaped + r"\s+stands for\s+([A-Za-z]+(?:[ -][A-Za-z]+){1,9})\.$", re.I)
+    acronym = re.fullmatch(r"[A-Z]{2,10}", subject)
+    expanded = re.compile(
+        r"^(?:The\s+)?([A-Za-z]+(?:[ -][A-Za-z]+){1,9})\s+\(" + escaped
+        + r"\)\s+is\s+(?:a|an|the)\s+\S.+\.$", re.I)
+    for row in sources:
+        excerpt = row.get("excerpt")
+        if not valid_source(row) or not isinstance(excerpt, str) or NON_DEFINITION_SENTENCE.search(excerpt):
+            continue
+        for sentence in _sentences(excerpt):
+            if (not sentence.endswith(".") or sentence.endswith("...") or len(sentence) > MAX_EXCERPT
+                    or NON_DEFINITION_SENTENCE.search(sentence)):
+                continue
+            expanded_match = expansion.fullmatch(sentence) or expanded.fullmatch(sentence)
+            initials_match = bool(acronym and expanded_match and "".join(
+                "HT" if word.casefold() == "hypertext" else word[0].upper()
+                for word in re.split(r"[ -]", expanded_match[1])) == subject)
+            if direct.fullmatch(sentence) or initials_match:
+                citation = row.get("citation")
+                if type(citation) is not int:
+                    continue
+                text = f"{sentence} [{citation}]"
+                if claims_grounded(text, sources):
+                    return text
+    return None

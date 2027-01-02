@@ -121,6 +121,13 @@ def output_constraint(req):
             or req.get("visual_observation") or req.get("document_attachment")
             or (req.get("plan") or {}).get("search")):
         return {}
+    if req.get("native_choice") is True and interactive_json_kind(req) == "choice":
+        count = req.get("choice_count")
+        if count is None:
+            return {"output_constraint": "choice"}
+        if type(count) is int and 2 <= count <= 5:
+            return {"output_constraint": f"choice:{count}"}
+        return {}
     if req.get("native_flow") is True and interactive_json_kind(req) == "flow":
         return {"output_constraint": "flow"}
     if req.get("native_roman") is True and explicit_roman_prompt(req.get("raw_prompt")):
@@ -144,6 +151,15 @@ def generation_fields(constraint):
             "citations": {"type": "array", "items": {"type": "integer", "enum": ids},
                           "minItems": 1, "maxItems": len(ids)}},
             "required": ["answer", "citations"], "additionalProperties": False}
+        return {"response_format": {"type": "json_schema", "schema": schema}}
+
+    if isinstance(constraint, str) and re.fullmatch(r"choice(?::[2-5])?", constraint):
+        count = int(constraint[-1]) if ":" in constraint else None
+        schema = {"type": "object", "properties": {
+            "question": {"type": "string", "minLength": 1, "maxLength": 240},
+            "options": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 120},
+                        "minItems": count or 2, "maxItems": count or 5}},
+            "required": ["question", "options"], "additionalProperties": False}
         return {"response_format": {"type": "json_schema", "schema": schema}}
 
     if constraint == "greeting":

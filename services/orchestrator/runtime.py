@@ -14,7 +14,7 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
-from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
+from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count, native_flow_prose_limitation
 from .candidate_constraints import (explicit_roman_prompt, output_constraint, ROMAN_GUIDANCE,
                                      GROUNDED_GUIDANCE, native_grounded_ids, decode_grounded_answer,
                                      standalone_greeting, greeting_output_valid, GREETING_GUIDANCE)
@@ -28,6 +28,7 @@ from .ledger import TokenLedger
 from .local_citations import LocalCitationTail, cited_history, unsupported_retrieval_claim
 from .injection_guard import (
     REFUSAL,
+    REMOVED_INSTRUCTION,
     contains_fence_escape,
     guarded_turn,
     delimit_evidence,
@@ -49,11 +50,12 @@ from .document_context import request_document, snippet as document_snippet, SOU
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import candidate_public_search, local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import PUBLIC_KEYE_NAME, gemma_identity_reply, resolve_turn
-from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only, exact_calculation
+from .reasoning import (CITATION_UNVERIFIED, retrieved_urls_only, exact_calculation, split_discount_explanation,
+                        display_calculation_explanation)
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
 from .routing import ModelRouter
-from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE
+from tools.planner import independent_task, is_search_followup, plan_query, private_project_reference, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE, EXPLICIT_EXTERNAL_LOOKUP
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -321,6 +323,7 @@ class Runtime:
         format_hint = None
         native_roman = False
         native_flow = False
+        native_choice = False
         native_greeting = False
         choice_selection = None
         if self.model_one_mode:
@@ -374,6 +377,15 @@ class Runtime:
             native_greeting = bool(native_plain and not format_hint and standalone_greeting(prompt))
             model_format_hint = format_hint
             native_flow = bool(native_plain and format_hint == FLOW_GUIDANCE)
+            native_choice = bool(native_plain and format_hint == POLL_GUIDANCE)
+            if native_choice:
+                model_format_hint = format_hint.replace(
+                    "produce one complete Markdown fence labeled keye-choice, containing only JSON",
+                    "produce only a bare JSON object, without Markdown fences,"
+                ).replace(" Close the fence.", " The application wraps this object in the requested interactive fence.")
+                count = requested_choice_count(prompt)
+                if count is not None:
+                    model_format_hint += f" Include exactly {count} options."
             if native_flow:
                 model_format_hint = format_hint.replace(
                     "produce one complete Markdown fence labeled keye-flow containing only JSON",
@@ -389,8 +401,10 @@ class Runtime:
                        + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
+            **({"calculation_explanation": True} if request.get("_calculation_explanation") else {}),
             **({"native_roman": True} if native_roman else {}),
             **({"native_flow": True} if native_flow else {}),
+            **({"native_choice": True} if native_choice else {}),
             **({"native_greeting": True} if native_greeting else {}),
             "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
                                    "flow" if format_hint == FLOW_GUIDANCE else
@@ -425,6 +439,24 @@ class Runtime:
             "safety_margin": request.get("safety_margin", self.safety_margin),
         }
 
+    def _validated_local_choice(self, request):
+        if (not self.model_one_mode or not (self.tuned or self.candidate_security_audit is not None)
+                or request.get("retrieval") not in (None, False)
+                or any(request.get(key) for key in ("snippets", "visual_observation", "document_attachment",
+                                                     "summary", "query", "_prefix"))
+                or request.get("task", "answer") != "answer"):
+            return None
+        prompt, history = self._history_and_prompt(request)
+        if (inspect_user_text(prompt) or contains_fence_escape(prompt) or is_search_followup(prompt)
+                or plan_query(prompt, history=history)["search"]
+                or EXPLICIT_EXTERNAL_LOOKUP.search(prompt)
+                or re.match(r"^\s*(?:please\s+)?(?:search\s+|find\s+sources\s+for\s+)", prompt, re.I)):
+            return None
+        history, flagged = sanitize_history_messages(history)
+        if flagged:
+            return None
+        return choice_selection_context(prompt, history, candidate=self.candidate_security_audit is not None)
+
     def _collect_snippets(self, request, prompt):
         document = request_document(self, request)
         if document is not None:
@@ -441,6 +473,8 @@ class Runtime:
         sources = []
         search_status = None
         plan = {"search": False, "fetch": False, "forced": False, "reasons": [], "query": prompt}
+        if self._validated_local_choice(request) is not None:
+            return [], sources, search_status, plan
         snippets = list(request.get("snippets") or ())
         flag = request.get("retrieval")
         local = snippets
@@ -457,6 +491,8 @@ class Runtime:
         supplied = bool(snippets) or isinstance(flag, list) or (
             isinstance(flag, dict) and bool(flag.get("snippets"))
         )
+        if private_project_reference(prompt, request.get("messages")):
+            return local, sources, search_status, plan
         if agentic_retrieval.applicable(request, prompt) and not supplied:
             if self.backend not in {"ollama", "gemma-native"} or self.fake_mode:
                 return [], [], "search_unavailable", dict(plan, search=True)
@@ -900,6 +936,8 @@ class Runtime:
                 return None
             if smalltalk_reply(text) or is_search_followup(text):
                 continue
+            if private_project_reference(text, history):
+                return None
             if not public_lookup_candidate(text) or contains_sensitive(text) or guarded_turn(text, []) or contains_fence_escape(text):
                 return None
             try:
@@ -919,10 +957,23 @@ class Runtime:
         resolve_model_id(request.get("model") or "primary", self.catalog)
         prompt, history = self._history_and_prompt(request)
         if self.candidate_security_audit is not None:
-            from optimize_security import inspect_candidate_input, inspect_candidate_evidence
+            from optimize_security import inspect_candidate_input, inspect_candidate_evidence, inspect_candidate_output
             security = inspect_candidate_input(prompt, history, self.candidate_security_audit)
             if security.allowed:
-                supplied = [row.get("content") for row in history]
+                for index, row in enumerate(history):
+                    content = row["content"]
+                    security = inspect_candidate_evidence(content, self.candidate_security_audit)
+                    if (not security.allowed and security.pattern == "role_override"
+                            and row["role"] == "assistant"):
+                        security = inspect_candidate_output(content, prompt_text=self.system_prompt,
+                                                            audit=self.candidate_security_audit)
+                        if security.allowed:
+                            history[index] = {"role": "assistant", "content": REMOVED_INSTRUCTION}
+                    if not security.allowed:
+                        break
+            if security.allowed:
+                request = dict(request, prompt=prompt, messages=history)
+                supplied = []
                 for field in ("summary", "query", "_prefix"):
                     if request.get(field):
                         supplied.append(request[field])
@@ -978,6 +1029,13 @@ class Runtime:
             calculated = exact_calculation(task)
             if calculated is not None:
                 route, prefix, task = "calculation", calculated, ""
+        if (self.backend == "gemma-native" and route == "primary" and allow_bounded
+                and request.get("task", "answer") == "answer" and not request.get("summary") and not request.get("query")):
+            compound = split_discount_explanation(task)
+            if compound is not None:
+                verified, explanation = compound
+                return dict(request, prompt=explanation, messages=history, retrieval=False,
+                            use_web=False, _prefix=verified, _calculation_explanation=True), None
         # The standalone creator attribution may be phrased by the pinned local
         # model, but the complete answer must pass the exact factual validator.
         if (route == "identity" and not task and self.tuned and self.backend == "ollama"
@@ -1034,6 +1092,9 @@ class Runtime:
         role_result = self._verified_role_result(req, context)
         if role_result:
             return role_result
+        definition = self._verified_definition_result(req, context)
+        if definition:
+            return definition
         if not self.breaker.allow():
             raise CircuitOpenError("circuit breaker is open")
 
@@ -1099,6 +1160,8 @@ class Runtime:
             if text is None:
                 usage["completion_tokens"] = count_tokens(CITATION_UNVERIFIED)
                 return RuntimeResult(CITATION_UNVERIFIED, usage, "guard", False, context)
+        if req.get("calculation_explanation"):
+            text = display_calculation_explanation(text)
         if self.model_one_mode:
             text = LeadingPresentation(presentation_prefixes(req)).feed(text, done=True)
             if (req.get("plan", {}).get("candidate_rag") or req.get("plan", {}).get("agentic_retrieval")) and generated.get("finish_reason") != "stop":
@@ -1113,6 +1176,8 @@ class Runtime:
                     raise ModelUnavailableError(CANDIDATE_FORMAT_ERROR, retryable=True)
                 text = normalize_interactive_json(text, kind, req.get("choice_selection"), req.get("choice_count"),
                                                   candidate=self.candidate_security_audit is not None, raw_prompt=req.get("raw_prompt"))
+                if req.get("native_flow") and native_flow_prose_limitation(req.get("raw_prompt")):
+                    text += "\n\nThe interactive flowchart format does not include separate explanatory paragraphs."
             usage["completion_tokens"] = count_tokens(text)
         if self.candidate_security_audit is not None:
             from optimize_security import inspect_candidate_output
@@ -1185,6 +1250,32 @@ class Runtime:
                      compression_ratio=context.compression_ratio)
         self.ledger.record(usage, extra_metrics={"cache_hit": False, "fallback_used": False})
         return RuntimeResult(text, usage, "verified_role_lookup", False, context)
+
+    def _verified_definition_result(self, req, context):
+        plan = req.get("plan") or {}
+        sources = req.get("sources") or []
+        if (self.backend != "gemma-native" or self.candidate_security_audit is None
+                or not plan.get("agentic_retrieval") or req.get("search_status") != "ok"
+                or req.get("task") != "answer" or req.get("prefix") or self.last_injection_detected
+                or "freshness" in plan.get("reasons", ()) or "public_ownership" in plan.get("reasons", ())):
+            return None
+        extract = agentic_retrieval.definition_extract(req.get("raw_prompt"), sources)
+        if not extract:
+            return None
+        from optimize_security import inspect_candidate_output
+        finalized = self._finalize_model_one_text(extract, req)
+        if not finalized.startswith(extract + " ") or not self._citation_clause(req):
+            return None
+        text = "Source extract (verbatim): " + finalized
+        if not retrieved_urls_only(text, req["sources"]) or not self._candidate_citations_valid(extract, req):
+            return None
+        checked = inspect_candidate_output(text, prompt_text=self.system_prompt, audit=self.candidate_security_audit)
+        usage = dict(prompt_tokens=context.prompt_tokens, completion_tokens=count_tokens(checked.text if not checked.allowed else text),
+                     cached_tokens=0, retrieval_tokens=context.retrieval_tokens,
+                     compression_ratio=context.compression_ratio)
+        self.ledger.record(usage, extra_metrics={"cache_hit": False, "fallback_used": False})
+        return RuntimeResult(text if checked.allowed else checked.text, usage,
+                             "verified_definition_extract" if checked.allowed else "guard", False, context)
 
     def _search_required_unavailable(self, req):
         return not (req.get("plan") or {}).get("partial") and req.get("search_status") == "search_unavailable" and bool(
@@ -1319,10 +1410,10 @@ class Runtime:
             return
         search_on = False
         if self.model_one_mode and isinstance(request, dict):
-            record = resolve_model_id(model, self.catalog)
-            model = record["id"]
+            model = resolve_model_id(model, self.catalog)["id"]
+        if self.model_one_mode and isinstance(request, dict) and self._validated_local_choice(request) is None:
             prompt, _history = self._history_and_prompt(request)
-            plan = plan_query(prompt, retrieval=request.get("retrieval"))
+            plan = plan_query(prompt, retrieval=request.get("retrieval"), history=_history)
             search_on = bool(plan.get("search")) and request.get("retrieval") is not False
             if (self.candidate_rag is not None and not self.fake_mode and not self.tuned
                     and os.environ.get("KEYE_OPTIMIZE_RAG") == "1"
@@ -1336,7 +1427,7 @@ class Runtime:
                              and not request.get("visual_observation") and not request.get("snippets"))
             if agentic_retrieval.applicable(request, prompt):
                 retrieval_on, search_on = True, False
-            elif request.get("use_web") is False:
+            elif request.get("use_web") is False or private_project_reference(prompt, _history):
                 search_on = False
             retrieval_on = retrieval_on or search_on
         from .sse import start_event, tool_status_event
@@ -1376,6 +1467,11 @@ class Runtime:
         try:
             messages = None
             req, prefix, context = self.assemble(request)
+            history_trimmed = self.backend == "gemma-native" and (
+                context.dropped_turns > 0 or context.compressed_turns > 0 or
+                len(req["messages"]) + 1 > len([item for item in context.messages if item["role"] != "system"]))
+            if history_trimmed:
+                yield tool_status_event("context_history_trimmed", "completed")
             if req["plan"].get("agentic_web_attempted"):
                 for state in ("started", "completed"):
                     self.last_tool_events.append({"name": "web_search", "state": state})
@@ -1403,6 +1499,12 @@ class Runtime:
             if role_result:
                 yield tool_status_event("citations", "completed")
                 yield from iter_contract_sse(message_id, role_result.text, role_result.usage)
+                return
+            definition = self._verified_definition_result(req, context)
+            if definition:
+                if definition.route == "verified_definition_extract":
+                    yield tool_status_event("citations", "completed")
+                yield from iter_contract_sse(message_id, definition.text, definition.usage)
                 return
             cached = self._cached_completion(req, context)
             if cached is not None:
@@ -1468,6 +1570,9 @@ class Runtime:
                                 finish_reason = event.get("finish_reason") if candidate_turn else event.get("finish_reason", "stop")
                                 prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                                 completion_tokens = event.get("completion_tokens") or 0
+                                if self.backend == "gemma-native" and event.get("context_trimmed_pairs", 0) and not history_trimmed:
+                                    history_trimmed = True
+                                    yield tool_status_event("context_history_trimmed", "completed")
                                 delta = citation_tail.feed(presentation.feed("", done=True), done=True)
                                 if delta:
                                     pieces.append(delta)
@@ -1570,6 +1675,8 @@ class Runtime:
                     text = finalized
             elif security_turn:
                 from optimize_security import inspect_candidate_output
+                if req.get("calculation_explanation"):
+                    text = req["prefix"] + display_calculation_explanation(text.removeprefix(req["prefix"]))
                 finalized = self._finalize_model_one_text(text, req)
                 if json_object_requested(req):
                     finalized = unwrap_json_object(finalized)
@@ -1580,6 +1687,8 @@ class Runtime:
                         return
                     finalized = normalize_interactive_json(finalized, kind, req.get("choice_selection"), req.get("choice_count"),
                                                            candidate=True, raw_prompt=req.get("raw_prompt"))
+                    if req.get("native_flow") and native_flow_prose_limitation(req.get("raw_prompt")):
+                        finalized += "\n\nThe interactive flowchart format does not include separate explanatory paragraphs."
                 checked = inspect_candidate_output(finalized, prompt_text=self.system_prompt, audit=self.candidate_security_audit)
                 text = checked.text
                 yield delta_event(message_id, text)
