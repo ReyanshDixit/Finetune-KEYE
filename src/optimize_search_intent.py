@@ -15,12 +15,35 @@ _FACT = re.compile(
     r"kaun|kab|kitna|kitni|kahan|kya hai|kya hain)\b|\d", re.I)
 _PROCEDURAL = re.compile(
     r"^\s*(?:please\s+)?(?:how (?:to|do|can)\b|implement\b|write\b|build\b|"
-    r"design\b|debug\b|fix\b|calculate\b|compute\b|solve\b|show (?:me )?how\b)", re.I)
+    r"design\b|debug\b|fix\b|calculate\b|compute\b|solve\b|show (?:me )?how\b|"
+    r"continue\b|create\b|draft\b|generate\b|explain\b|compare\b|describe\b|"
+    r"analy[sz]e\b|summari[sz]e\b|recall\b)", re.I)
 _DEEP = re.compile(r"\b(?:explain|compare|analy[sz]e|design|evaluate|investigate|pros and cons)\b", re.I)
 _NAMED = re.compile(r"\b(?:[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}|[A-Z]{2,}(?:-[A-Z0-9]+)?)\b")
 _MULTI = re.compile(r"(?<=[?])\s+|;\s+|\s+and\s+(?=(?:who|what|when|where|which|why|how|compare|explain|analyze|design)\b)", re.I)
 _SOCIAL = re.compile(r"^(?:thanks|thank you|okay|ok|bye|goodbye|yes|no)[.!?\s]*$", re.I)
-_DATA_FACT = re.compile(r"\b(?:current|latest|today|released?|20\d{2}|price|version|specifications?|verify online)\b", re.I)
+_TASK_PREFIX = re.compile(
+    r"^\s*(?:in (?:a |an )?(?:detailed|brief|short|concise|substantial) (?:response|answer|paragraph),\s*|"
+    r"without (?:making up|inventing) [^,\n]{1,100},\s*)", re.I)
+_LOCAL_ARITHMETIC = re.compile(
+    r"\b(?:calculate|compute|solve|multiply|divide|subtract|add|show (?:each|the) calculation|"
+    r"apply\s+(?:a\s+)?\d+(?:\.\d+)?\s*(?:%|percent|per cent))\b", re.I)
+_NUMBER = re.compile(r"(?<!\w)\d+(?:[.,]\d+)?\b")
+_LOCAL_RECALL = re.compile(
+    r"\b(?:in (?:this|our) (?:chat|conversation|session)|from (?:our|the) earlier|"
+    r"i (?:gave|told|provided) (?:you |at )?|previous (?:answer|architecture|message)|"
+    r"earlier project constraints)\b", re.I)
+_PUBLIC_DETAILS = re.compile(
+    r"\b(?:release dates?|specifications? of|technical specs? of|versions? of|benchmark results?)\b", re.I)
+_EMBEDDED_PUBLIC_FACT = re.compile(
+    r"^\s*(?:please\s+)?(?:explain|describe|tell me|summari[sz]e)\s+"
+    r"(?:who\s+(?:invented|created|founded|developed|discovered|owns|leads|first released)\b|"
+    r"when\s+(?:was|were)\b[^.!?;]{1,100}\b(?:invented|created|founded|developed|discovered|released)\b)",
+    re.I)
+_LOCAL_CONCEPT = re.compile(
+    r"\b(?:fictional|hypothetical|synthetic)\s+(?:[\w-]+\s+){0,3}"
+    r"(?:application|app|project|system|scenario|example|fixture|test)\b", re.I)
+_ARITH_EXPRESSION = re.compile(r"^\s*[-+0-9. ()*/%×÷]+[?=]?\s*$")
 
 
 def classify(query, *, token_count=None):
@@ -30,10 +53,15 @@ def classify(query, *, token_count=None):
     if smalltalk_reply(text) or _SOCIAL.fullmatch(text):
         return {"intent": "conversational", "deep": False, "public_search": False, "valid": True}
     existing = plan_query(text)
-    procedural = bool(_PROCEDURAL.search(text))
-    if existing["search"] or (procedural and _DATA_FACT.search(text)):
+    task = _TASK_PREFIX.sub("", text, count=1)
+    local_task = bool(_PROCEDURAL.search(task) or _LOCAL_RECALL.search(text)
+                      or _LOCAL_CONCEPT.search(text) or _ARITH_EXPRESSION.fullmatch(text)
+                      or (_LOCAL_ARITHMETIC.search(text) and len(_NUMBER.findall(text)) >= 2))
+    if existing["search"] or (local_task and (_PUBLIC_DETAILS.search(text) or _EMBEDDED_PUBLIC_FACT.search(task))
+                              and not _LOCAL_CONCEPT.search(text)
+                              and not _LOCAL_RECALL.search(text)):
         intent = "factual"
-    elif procedural:
+    elif local_task:
         intent = "procedural"
     elif _FACT.search(text) or _NAMED.search(text) or _DEEP.search(text):
         intent = "factual"

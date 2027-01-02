@@ -15,7 +15,7 @@ from optimize_search_intent import classify
 from retrieval import validate_public_https_url
 from search_budget import NATIVE_SEARCH_SECONDS, race_search
 from search_providers import _url, checked_public_query, normalize_result, relevant_result, retrieve_provider
-from tools.planner import plan_query, smalltalk_reply
+from tools.planner import local_project_reference, plan_query, smalltalk_reply
 from tools.web_search import _clean_query
 from untrusted import REMOVED
 
@@ -50,8 +50,11 @@ def applicable(request, prompt):
         return False
     intent = classify(prompt)
     forced = plan_query(prompt, retrieval=request.get("retrieval"), history=request.get("messages") or ())
-    return bool(forced["search"] or (intent["valid"] and intent["public_search"]
-                                    and intent["intent"] == "factual"))
+    if forced["search"]:
+        return True
+    if local_project_reference(prompt, request.get("messages")):
+        return False
+    return bool(intent["valid"] and intent["public_search"] and intent["intent"] == "factual")
 
 
 def _normalize_text(text):

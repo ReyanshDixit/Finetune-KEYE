@@ -20,7 +20,7 @@ function activeTool(tools: readonly Tool[] = []) {
   return tool && toolLabels[tool];
 }
 export type Status = 'loading' | 'streaming' | 'complete' | 'error' | 'aborted' | 'partial';
-export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[]; allowSources?: boolean; choiceSelection?: ChoiceSelection; contextOmittedTurns?: number };
+export type Message = { id: string; role: 'user' | 'assistant'; text: string; status: Status; model?: string; usage?: Usage; error?: string; retryable?: boolean; tools?: Tool[]; allowSources?: boolean; choiceSelection?: ChoiceSelection; contextOmittedTurns?: number; contextBudgetTrimmed?: boolean };
 export type Conversation = { id: string; title: string; messages: Message[]; draft: string; editing: boolean; fullHistory: boolean };
 const uid = () => crypto.randomUUID();
 const blank = (): Conversation => ({ id: uid(), title: 'New conversation', messages: [], draft: '', editing: false, fullHistory: false });
@@ -49,6 +49,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
   const waiting = assistant && streaming && !m.text;
   return <article data-model={m.model} className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
     {assistant && <div className={m.status === 'complete' || (streaming && !waiting) ? 'message-meta sr-only' : 'message-meta'}>{waiting && <span className="loading-dots" aria-hidden="true"><i /><i /><i /></span>}<span className={`status ${m.status}`}>{statusLabels[m.status]}</span></div>}
+    {m.contextBudgetTrimmed ? <p className="notice" role="status">The local model's token budget excluded additional earlier history; your chat history is unchanged.</p> : null}
     {m.contextOmittedTurns ? <p className="notice" role="status">{m.contextOmittedTurns} earlier {m.contextOmittedTurns === 1 ? 'turn was' : 'turns were'} omitted from this request; your chat history is unchanged.</p> : null}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
@@ -455,6 +456,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
         } else if (frame.event === 'tool.status') {
           if (wireId === undefined) throw new Error('Tool state before message start');
           const { name, state } = frame.data;
+          if (name === 'context_history_trimmed' && state === 'completed') apply(m => ({ ...m, contextBudgetTrimmed: true }));
           if (name === 'citations' && state === 'completed') apply(m => ({ ...m, allowSources: true }));
           if (Object.hasOwn(toolLabels, name) && (state === 'started' || state === 'completed')) {
             const tool = name as Tool;

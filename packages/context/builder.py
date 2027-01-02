@@ -6,6 +6,7 @@ import logging
 
 from .budget import hard_budget
 from .compress import compress_retrieval, compress_text, compression_ratio
+from .history import history_pair_to_drop
 from .tokens import count_tokens, join_sentences, sentence_aligned, split_sentences
 
 LOGGER = logging.getLogger("packages.context")
@@ -87,7 +88,7 @@ class ContextResult:
 class ContextBuilder:
     """Assemble cached system prompt, summary, last N turns, and retrieval."""
 
-    def __init__(self, last_n_turns=6, retrieval_token_cap=64, top_k=4, logger=None):
+    def __init__(self, last_n_turns=6, retrieval_token_cap=64, top_k=4, logger=None, *, relevant_history=False):
         if type(last_n_turns) is not int or last_n_turns < 0:
             raise ValueError("last_n_turns must be a non-negative integer")
         if type(retrieval_token_cap) is not int or retrieval_token_cap < 0:
@@ -98,6 +99,7 @@ class ContextBuilder:
         self.retrieval_token_cap = retrieval_token_cap
         self.top_k = top_k
         self.logger = logger or LOGGER
+        self.relevant_history = relevant_history
 
     def build(
         self,
@@ -184,6 +186,13 @@ class ContextBuilder:
                     decisions, warnings, "drop_snippet", "retrieval", before, current_tokens(), budget
                 )
                 continue
+            if self.relevant_history:
+                pair_index = history_pair_to_drop(state["turns"][:-state["pinned_tail"]], current_user)
+                if pair_index is not None:
+                    del state["turns"][pair_index:pair_index + 2]
+                    dropped_turns += 2
+                    self._record(decisions, warnings, "drop_pair", "turns", before, current_tokens(), budget)
+                    continue
             if self._compress_oldest_turn(state):
                 compressed_turns += 1
                 self._record(

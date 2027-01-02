@@ -18,7 +18,7 @@ SPEC.loader.exec_module(server)
 RequestError, RuntimeAPI, build_runtime = server.RequestError, server.RuntimeAPI, server.build_runtime
 parse_json_body, validate_chat_request = server.parse_json_body, server.validate_chat_request
 from knowledge_store import KnowledgeStore, chunks_from_document
-from orchestrator.agentic_retrieval import claims_grounded, GROUNDING_UNVERIFIED, retrieve_evidence, _bounded_knowledge, _local_slot
+from orchestrator.agentic_retrieval import claims_grounded, GROUNDING_UNVERIFIED, retrieve_evidence, _bounded_knowledge, _local_slot, applicable
 from orchestrator.ollama_backend import OllamaBackend, _VISUAL_DIGEST, _VISUAL_TAG
 from tools.planner import plan_query
 
@@ -116,6 +116,61 @@ class AgenticRetrievalTests(unittest.TestCase):
         req, _, _ = self.runtime.assemble({"prompt": "What is Python?", "use_web": False})
         self.assertEqual(req["plan"]["knowledge_confidence"], 1.)
         self.assertEqual(req["plan"]["retrieval_route"], "knowledge")
+
+    def test_local_project_tasks_use_model_without_requiring_web(self):
+        project = "I am designing a fictional library application named CedarAtlas. Remember these exact project details."
+        prompts = (
+            "Continue the CedarAtlas project. Explain in four detailed paragraphs how authentication, per-user permissions, rate limiting and observability should work. Describe a concrete failure scenario involving Redis and how to recover without duplicate operations. Keep the earlier project constraints unchanged.",
+            "For CedarAtlas, a membership costs Rs 2400 before a 15 percent discount. Apply 18 percent tax after the discount; show each calculation and final amount. Then explain in three detailed paragraphs how you would validate this calculation in the backend and test rounding, invalid discount values and repeated requests.",
+            "Write a complete Python function that paginates a list of synthetic book IDs, handles page bounds and invalid sizes, and returns a dictionary with items and total count. Include three executable assert tests and explain the complexity and limitations in two paragraphs. Do not change the previous architecture.",
+            "Explain RAG to a beginner in four substantial paragraphs using CedarAtlas as the example.",
+            "In a detailed response, compare Q4 and Q5 GGUF quantization, explain the trade-offs in memory, quality, and decoding speed, and distinguish quantization from fine-tuning.",
+            "Create a readable flowchart for CedarAtlas.",
+            "Create a poll with exactly four options for the next CedarAtlas feature.",
+            "Explain how to design a secure multi-agent workflow for developing CedarAtlas with a shared checkpoint.",
+            "Without making up missing information, recall the exact five CedarAtlas facts I gave at the beginning of this conversation.",
+            "What is CedarAtlas?",
+        )
+        history = [{"role": "user", "content": project}, {"role": "assistant", "content": "Project facts noted."}]
+        self.output = "A local response."
+        self.knowledge.reset_mock()
+        with patch("orchestrator.agentic_retrieval._provider_lookup") as provider:
+            for prompt in prompts:
+                with self.subTest(prompt=prompt):
+                    request = {"messages": [*history, {"role": "user", "content": prompt}]}
+                    self.assertFalse(applicable(request, prompt))
+                    frames = "".join(self.api.iter_chat_stream(request))
+                    self.assertIn("A local response.", frames)
+                    self.assertNotIn("Web search is unavailable", frames)
+                    self.assertNotIn('"name":"web_search"', frames)
+        provider.assert_not_called()
+        self.knowledge.assert_not_called()
+        self.assertEqual(len(self.calls), len(prompts))
+
+    def test_contextual_lookup_does_not_disable_public_or_explicit_search(self):
+        history = [{"role": "user", "content": "I am designing a fictional application called CedarAtlas."}]
+        self.assertFalse(applicable({"messages": history}, "What is CedarAtlas?"))
+        self.assertTrue(applicable({"messages": history}, "What is Mars?"))
+        self.assertTrue(applicable({"messages": history}, "What is the latest Python version?"))
+        self.assertFalse(applicable({"messages": history}, "What is the latest CedarAtlas version?"))
+        self.assertFalse(plan_query("What is the latest CedarAtlas version?", history=history)["search"])
+        self.assertTrue(plan_query("Search the web for the latest CedarAtlas version", history=history)["search"])
+        self.assertTrue(plan_query("What is the latest CedarAtlas version?", history=history, retrieval=True)["search"])
+        self.assertTrue(applicable({"messages": history}, "Explain who invented Python."))
+        self.assertTrue(applicable({"messages": history}, "Describe who created Linux."))
+
+        self.assertTrue(applicable({"messages": history}, "Search the web for CedarAtlas"))
+        self.assertTrue(applicable({"messages": history, "retrieval": True}, "Explain a cache hit."))
+        self.assertFalse(applicable({"messages": history, "retrieval": False}, "What is Mars?"))
+        self.assertFalse(applicable({"messages": history}, "2+2"))
+        self.assertTrue(applicable({"messages": history}, "What were tax rates in 2018 and 2019?"))
+        self.assertTrue(applicable({"messages": history}, "What is synthetic data?"))
+        self.assertTrue(applicable({"messages": [{"role": "assistant", "content": history[0]["content"]}]}, "What is CedarAtlas?"))
+        flooded = [{"role": "user", "content": " ".join(
+            "fictional app named Local" + str(i) + "." for i in range(33))}]
+        self.assertFalse(applicable({"messages": flooded}, "What is Mars?"))
+        self.assertTrue(applicable({"messages": flooded}, "Search the web for Mars"))
+
 
     def test_search_fallback_order_grounded_stream(self):
         self.output = MARS_TEXT + " [1]"

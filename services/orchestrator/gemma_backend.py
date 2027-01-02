@@ -18,6 +18,7 @@ from types import MappingProxyType
 from pathlib import Path
 
 from context.builder import ContextBudgetExceeded
+from context.history import history_pair_to_drop
 
 from .ollama_backend import ModelUnavailableError
 from .candidate_constraints import generation_fields
@@ -426,6 +427,25 @@ class NativeGemmaBackend:
             raise fail("Candidate is not ready")
         return {"models": [{"name": MODEL}]}
 
+    def _fit_native_context(self, rows, max_output_tokens, deadline):
+        dropped_pairs = 0
+        while True:
+            formatted = self._json("POST", "/apply-template", {
+                "messages": rows, "chat_template_kwargs": {"enable_thinking": False}}, deadline).get("prompt")
+            if not isinstance(formatted, str) or not formatted:
+                raise fail("Candidate template preflight failed")
+            tokens = self._json("POST", "/tokenize", {
+                "content": formatted, "add_special": True, "parse_special": True}, deadline).get("tokens")
+            if not isinstance(tokens, list) or not tokens or any(type(t) is not int for t in tokens):
+                raise fail("Candidate tokenizer preflight failed")
+            if len(tokens) + max_output_tokens + 16 <= self.context_window:
+                return rows, dropped_pairs
+            index = history_pair_to_drop(rows[1:-1], rows[-1]["content"])
+            if index is None or dropped_pairs >= 8:
+                raise ContextBudgetExceeded("request exceeds candidate native token window")
+            rows = rows[:index + 1] + rows[index + 3:]
+            dropped_pairs += 1
+
     def stream(self, prompt, max_output_tokens, task="answer", messages=None, *, long_code=False, output_constraint=None):
         del prompt
         if (long_code or task != "answer" or type(max_output_tokens) is not int
@@ -451,16 +471,9 @@ class NativeGemmaBackend:
         try:
             check_memory(memory_snapshot())
             deadline = time.monotonic() + self.timeout_seconds
-            formatted = self._json("POST", "/apply-template", {
-                "messages": rows, "chat_template_kwargs": {"enable_thinking": False}}, deadline).get("prompt")
-            if not isinstance(formatted, str) or not formatted:
-                raise fail("Candidate template preflight failed")
-            tokens = self._json("POST", "/tokenize", {
-                "content": formatted, "add_special": True, "parse_special": True}, deadline).get("tokens")
-            if not isinstance(tokens, list) or not tokens or any(type(t) is not int for t in tokens):
-                raise fail("Candidate tokenizer preflight failed")
-            if len(tokens) + max_output_tokens + 16 > self.context_window:
-                raise ContextBudgetExceeded("request exceeds candidate native token window")
+            rows, dropped_pairs = self._fit_native_context(rows, max_output_tokens, deadline)
+            if dropped_pairs:
+                body = json.dumps({**json.loads(body), "messages": rows}, ensure_ascii=False).encode("utf-8")
             conn = self._connection(deadline)
             timer = threading.Timer(max(0, deadline - time.monotonic()), self._abort, args=(conn.sock,))
             timer.daemon = True
@@ -475,6 +488,8 @@ class NativeGemmaBackend:
                 if self.closed.is_set():
                     raise fail("Candidate stopped")
                 if event["kind"] == "done":
+                    if dropped_pairs:
+                        event["context_trimmed_pairs"] = dropped_pairs
                     check_memory(memory_snapshot())
                     if output_constraint == "roman" and not re.fullmatch(r"[A-Za-z][ -~\n\t]*", event["text"]):
                         raise fail("Candidate output violated Latin-script constraint")

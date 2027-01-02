@@ -29,6 +29,10 @@ function parseMessage(value: unknown): Message | undefined {
     if (message.role !== 'assistant' || typeof value.contextOmittedTurns !== 'number' || !Number.isSafeInteger(value.contextOmittedTurns) || value.contextOmittedTurns < 1) return;
     message.contextOmittedTurns = value.contextOmittedTurns;
   }
+  if (value.contextBudgetTrimmed !== undefined) {
+    if (message.role !== 'assistant' || typeof value.contextBudgetTrimmed !== 'boolean') return;
+    message.contextBudgetTrimmed = value.contextBudgetTrimmed;
+  }
   if (value.model !== undefined) { if (typeof value.model !== 'string') return; message.model = value.model; }
   if (value.error !== undefined) { if (typeof value.error !== 'string') return; message.error = value.error; }
   if (value.retryable !== undefined) { if (typeof value.retryable !== 'boolean') return; message.retryable = value.retryable; }

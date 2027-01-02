@@ -28,6 +28,7 @@ from .ledger import TokenLedger
 from .local_citations import LocalCitationTail, cited_history, unsupported_retrieval_claim
 from .injection_guard import (
     REFUSAL,
+    REMOVED_INSTRUCTION,
     contains_fence_escape,
     guarded_turn,
     delimit_evidence,
@@ -919,10 +920,23 @@ class Runtime:
         resolve_model_id(request.get("model") or "primary", self.catalog)
         prompt, history = self._history_and_prompt(request)
         if self.candidate_security_audit is not None:
-            from optimize_security import inspect_candidate_input, inspect_candidate_evidence
+            from optimize_security import inspect_candidate_input, inspect_candidate_evidence, inspect_candidate_output
             security = inspect_candidate_input(prompt, history, self.candidate_security_audit)
             if security.allowed:
-                supplied = [row.get("content") for row in history]
+                for index, row in enumerate(history):
+                    content = row["content"]
+                    security = inspect_candidate_evidence(content, self.candidate_security_audit)
+                    if (not security.allowed and security.pattern == "role_override"
+                            and row["role"] == "assistant"):
+                        security = inspect_candidate_output(content, prompt_text=self.system_prompt,
+                                                            audit=self.candidate_security_audit)
+                        if security.allowed:
+                            history[index] = {"role": "assistant", "content": REMOVED_INSTRUCTION}
+                    if not security.allowed:
+                        break
+            if security.allowed:
+                request = dict(request, prompt=prompt, messages=history)
+                supplied = []
                 for field in ("summary", "query", "_prefix"):
                     if request.get(field):
                         supplied.append(request[field])
@@ -1322,7 +1336,7 @@ class Runtime:
             record = resolve_model_id(model, self.catalog)
             model = record["id"]
             prompt, _history = self._history_and_prompt(request)
-            plan = plan_query(prompt, retrieval=request.get("retrieval"))
+            plan = plan_query(prompt, retrieval=request.get("retrieval"), history=_history)
             search_on = bool(plan.get("search")) and request.get("retrieval") is not False
             if (self.candidate_rag is not None and not self.fake_mode and not self.tuned
                     and os.environ.get("KEYE_OPTIMIZE_RAG") == "1"
@@ -1376,6 +1390,11 @@ class Runtime:
         try:
             messages = None
             req, prefix, context = self.assemble(request)
+            history_trimmed = self.backend == "gemma-native" and (
+                context.dropped_turns > 0 or context.compressed_turns > 0 or
+                len(req["messages"]) + 1 > len([item for item in context.messages if item["role"] != "system"]))
+            if history_trimmed:
+                yield tool_status_event("context_history_trimmed", "completed")
             if req["plan"].get("agentic_web_attempted"):
                 for state in ("started", "completed"):
                     self.last_tool_events.append({"name": "web_search", "state": state})
@@ -1468,6 +1487,9 @@ class Runtime:
                                 finish_reason = event.get("finish_reason") if candidate_turn else event.get("finish_reason", "stop")
                                 prompt_tokens = event.get("prompt_tokens") or prompt_tokens
                                 completion_tokens = event.get("completion_tokens") or 0
+                                if self.backend == "gemma-native" and event.get("context_trimmed_pairs", 0) and not history_trimmed:
+                                    history_trimmed = True
+                                    yield tool_status_event("context_history_trimmed", "completed")
                                 delta = citation_tail.feed(presentation.feed("", done=True), done=True)
                                 if delta:
                                     pieces.append(delta)

@@ -241,7 +241,7 @@ def build_runtime(adapters=None, *, cli=False, **kwargs):
     kwargs.setdefault("model_one_mode", True)
     backend = kwargs.pop("backend", None) or resolve_backend(cli=cli)
     kwargs.setdefault("builder", ContextBuilder(last_n_turns=24 if backend == "gemma-native" else 6,
-                                                 retrieval_token_cap=256, top_k=4))
+                                                 retrieval_token_cap=256, top_k=4, relevant_history=backend == "gemma-native"))
     fake_mode = kwargs.pop("fake_mode", backend == "fake")
     if backend == "gemma-native":
         if adapters is not None:

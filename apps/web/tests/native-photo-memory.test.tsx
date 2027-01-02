@@ -52,3 +52,26 @@ it('native plus invokes the file chooser synchronously, then opens a selected ph
   expect(screen.getByRole('button', { name: 'Analyze image' })).toBeTruthy();
   expect(fetcher.mock.calls.every(args => String(args[0]) === '/healthz')).toBe(true);
 });
+
+it('preserves the initial project facts in a long explicit recall request, despite repeated project references', () => {
+  const first = user('CedarAtlas uses PostgreSQL and Redis. Launch city Pune, deadline 18 March, reference CA-4719.');
+  const history: ChatMessage[] = [first, assistant('Acknowledged.')];
+  for (let i = 0; i < 8; i++) history.push(user('CedarAtlas details and project architecture. ' + 'notes '.repeat(400)), assistant('Related technical discussion. ' + 'text '.repeat(400)));
+  const current = user('Recall the exact CedarAtlas project facts from the beginning of this conversation and the internal reference.');
+  history.push(current);
+  const { body, omittedTurns } = encodeChatRequest(history, false, undefined, 'full-q4', 2048);
+  const selected = JSON.parse(body).messages as ChatMessage[];
+  expect(selected[0]).toEqual(first);
+  expect(selected.at(-1)).toEqual(current);
+  expect(selected.length).toBeLessThanOrEqual(17);
+  expect(omittedTurns).toBeGreaterThan(0);
+  expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(32768);
+});
+
+it('keeps an older matching pair under wire pressure within the first eight complete turns', () => {
+  const first = user('Project Ledger uses Quartz storage.');
+  const history = [first, assistant('Acknowledged.'), user('x'.repeat(31000)), assistant('z'.repeat(4000)), user('What storage did Ledger use?')];
+  const { body, omittedTurns } = encodeChatRequest(history, false, undefined, 'full-q4', 2048);
+  expect(JSON.parse(body).messages).toEqual([first, history[1], history.at(-1)]);
+  expect(omittedTurns).toBe(1);
+});

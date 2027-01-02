@@ -86,7 +86,7 @@ export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: 
   if (bytes > bodyLimit) {
     throw new TransportError(`Your current message and any attachment exceed the ${bodyLimit / 1024} KiB request limit. Shorten the message or remove the attachment before sending again.`, false);
   }
-  if (native && messages.length > 17) {
+  if (native && (messages.length > 17 || encoder.encode(serialize(0)).length > bodyLimit || messages.slice(0, -1).some(m => m.content.length > 32768))) {
     const indices = selectConversationMemory(messages, bodyLimit - bytes,
       message => encoder.encode(JSON.stringify(project(message))).length);
     const selected = indices.flatMap(index => [project(messages[index]!), project(messages[index + 1]!)]);
