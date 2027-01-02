@@ -23,7 +23,7 @@ _FLOW = re.compile(
     _REQUEST
     + r"(?:draw|render|create|make|generate|present|show(?:\s+me)?|give(?:\s+me)?)\s+"
     + _DETERMINER
-    + r"(?:(?:simple|short|small|basic|interactive|visual|clear)\s+){0,4}flow\s*chart\b",
+    + r"(?:(?:simple|short|small|basic|interactive|visual|clear|readable)\s+){0,4}flow\s*chart\b",
     re.I,
 )
 _HINGLISH_POLL = re.compile(
@@ -176,6 +176,7 @@ POLL_GUIDANCE = (
     '"options" (2 to 5 unique plain strings, at most 120 characters each). '
     "Write a new, direct question addressed to the user, not a copy of their instruction. "
     "Use any options explicitly supplied; otherwise generate relevant choices. "
+    "When the user asks for a rationale for each option, include its concise rationale within that option label. "
     "Match the requested language and script. No markup, links or answer reveal. Close the fence."
 )
 POLL_SELECTION_GUIDANCE = (
@@ -194,6 +195,15 @@ FLOW_GUIDANCE = (
     "branches; never chain mutually exclusive outcomes. Match the requested language and script "
     "in labels. Close the fence."
 )
+
+
+_FLOW_PROSE_REQUEST = re.compile(
+    r"\b(?:explain|describe|discuss|summari[sz]e)\b[^.!?\n]{0,180}\bparagraphs?\b|"
+    r"\b(?:separate|additional)\s+(?:written\s+)?explanation\b", re.I)
+
+
+def native_flow_prose_limitation(prompt):
+    return bool(isinstance(prompt, str) and _FLOW_PROSE_REQUEST.search(prompt))
 
 
 def response_format_guidance(prompt):

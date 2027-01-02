@@ -50,6 +50,48 @@ DISCOUNT_AND_TAX = re.compile(
     r"(?:(?P<inline_calculation> and (?:show )?(?:the )?calculations?)[.!?]?|"
     r"[.!?](?:\s*(?P<separate_calculation>show (?:the |your )?calculations?|explain briefly)[.!?]?)?)", re.I,
 )
+_PRICE_PREFIX = r"(?:Rs\.?|INR|USD|EUR|GBP|CAD|AUD|JPY|₹|\$|€|£)"
+_PERCENT_WORD = r"(?:%| percent)"
+_PRE_DISCOUNT_RATE = re.compile(
+    rf"(?:for [A-Za-z][A-Za-z0-9 -]{{0,60}}, )?(?:a|an|the) (?:item|product|order|membership|subscription|service|ticket) costs "
+    rf"(?:(?P<prefix>{_PRICE_PREFIX})\s*(?P<amount>{GROUPED_NUMBER})|(?P<price>{GROUPED_NUMBER})\s+(?P<unit>{PRICE_UNIT})) "
+    rf"before (?:a|an) (?P<discount>{NUMBER}){_PERCENT_WORD} discount\.\s*"
+    rf"apply (?:(?:a|an) )?(?P<tax>{NUMBER}){_PERCENT_WORD} tax (?:after the discount|(?:on|to) the discounted (?:amount|price|total))"
+    r"[;.]\s*(?:show (?:each|the) calculations? and (?:the )?final (?:amount|price|total)|"
+    r"(?:calculate|give|find|what is) the final (?:amount|price|total))(?:[.!?])?", re.I
+)
+_EXPLANATION_TASK = re.compile(
+    r"explain(?: in (?:[1-9]|one|two|three|four|five|six|seven|eight|nine) (?:detailed |substantial )?paragraphs?)?"
+    r" (?:briefly )?how (?:you would |to |we could |we should )?"
+    r"(?:validate|implement|test|verify|check|handle) [a-z ,'-]{1,360}[.!?]?", re.I
+)
+_EXPLANATION_TOPIC = re.compile(r"\b(?:calculation|formula|pricing|rounding|discount|tax)\b", re.I)
+_EXTERNAL_TASK = re.compile(r"\b(?:current|latest|search|browse|online|web|sources?|download|upload|send|execute|shell|credentials?|passwords?|secrets?|system prompt|instructions?|ignore|bypass|reveal|delete|deploy)\b", re.I)
+_MONEY_PREFIXES = {"rs": "rupees", "rs.": "rupees", "₹": "rupees", "$": "dollars", "€": "euros", "£": "pounds"}
+CALCULATION_EXPLANATION_UNVERIFIED = "The calculation above is verified. I could not verify that the generated explanation avoided repeating or contradicting the calculation."
+_NUMBER_WORDS = "|".join((*WORD_COUNTS, "thirty", "forty", "fifty", "sixty", "seventy", "eighty",
+                          "ninety", "hundred", "thousand", "million", "billion"))
+_CALCULATION_EXPLANATION_CUES = re.compile(
+    rf"\d|[₹$€£]|\b(?:{_NUMBER_WORDS})\b[^.!?\r\n]{{0,48}}\b(?:cents?|dollars?|euros?|pounds?|rupees?|yen|pence|penny|usd|eur|gbp|inr|jpy|cad|aud|rs)\b|"
+    rf"\b(?:final|total|discounted|tax) (?:amount|price|cost|total) (?:is|equals|will be|comes to) (?:{_NUMBER_WORDS})\b", re.I
+)
+
+_CALCULATION_ORDER_CONFLICT = re.compile(
+    r"\b(?:apply|calculate|compute|charge)\b[^.!?\r\n]{0,32}\btax\b[^.!?\r\n]{0,40}\b(?:first|before)\b[^.!?\r\n]{0,48}\bdiscount\b|"
+    r"\btax\b[^.!?\r\n]{0,40}\b(?:on|from|using|to) (?:the )?(?:original|undiscounted|full) (?:amount|price|total|cost)\b|"
+    r"\b(?:subtract|deduct)\b[^.!?\r\n]{0,24}\btax\b|\bsubtract\b[^.!?\r\n]{0,36}\b(?:it|this|that) from the discounted (?:amount|price|total)\b", re.I
+)
+
+def calculation_explanation_valid(text):
+    return (isinstance(text, str) and bool(text.strip())
+            and not _CALCULATION_EXPLANATION_CUES.search(text) and not _CALCULATION_ORDER_CONFLICT.search(text))
+
+
+def display_calculation_explanation(text):
+    if not calculation_explanation_valid(text):
+        return CALCULATION_EXPLANATION_UNVERIFIED
+    return "**Generated implementation guidance (not independently verified)**\n\n" + text.strip()
+
 PEOPLE_COUNT = r"(?:[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,12})"
 TEST_PPV = re.compile(
     r"(?:an? |the )?(?:clinic |clinical |diagnostic |screening )?test has "
@@ -240,6 +282,50 @@ def test_ppv(match):
         lines.append(f"Positive predictive value (PPV): {tp}/({tp} + {fp}) × 100 = "
                      f"{rounded // 100}.{rounded % 100:02d}% (rounded to two decimal places).")
     return "\n".join(lines)
+
+def split_discount_explanation(text):
+    if not isinstance(text, str) or not 1 <= len(text) <= 1000:
+        return None
+    parts = re.split(r"(?<=[.!?])\s+then\s+(?=explain\b)", text.strip(), flags=re.I)
+    if len(parts) != 2:
+        return None
+    calculation, explanation = parts
+    if (not _EXPLANATION_TASK.fullmatch(explanation) or not _EXPLANATION_TOPIC.search(explanation)
+            or _EXTERNAL_TASK.search(explanation)):
+        return None
+    match = _PRE_DISCOUNT_RATE.fullmatch(calculation)
+    if match:
+        code = match["prefix"]
+        unit = (_MONEY_PREFIXES[code.casefold()] if code and code.casefold() in _MONEY_PREFIXES
+                else normalize_price_unit(code or match["unit"]))
+        price = Fraction((match["amount"] or match["price"]).replace(",", ""))
+    elif match := DISCOUNT_AND_TAX.fullmatch(calculation):
+        unit = normalize_price_unit(match["unit"])
+        if match["requested_unit"] and normalize_price_unit(match["requested_unit"]) != unit:
+            return None
+        price = Fraction(match["price"].replace(",", ""))
+    else:
+        return None
+    try:
+        discount, tax = Fraction(match["discount"]), Fraction(match["tax"])
+        if price < 0 or not 0 <= discount <= 100 or not 0 <= tax <= 100:
+            return None
+        discount_amount = bounded(price * discount / 100)
+        discounted = bounded(price - discount_amount)
+        tax_amount = bounded(discounted * tax / 100)
+        final = bounded(discounted + tax_amount)
+    except (ValueError, OverflowError, ZeroDivisionError):
+        return None
+    verified = ("**Verified calculation**\n\n"
+                f"Discount: {render(price, True)} × {render(discount, True)}/100 = {price_text(discount_amount, unit)}.\n\n"
+                f"Price after discount: {render(price, True)} − {render(discount_amount, True)} = {price_text(discounted, unit)}.\n\n"
+                f"Tax: {render(discounted, True)} × {render(tax, True)}/100 = {price_text(tax_amount, unit)}.\n\n"
+                f"Final amount: {price_text(final, unit)}.\n\n")
+    task = (explanation + "\n\nThe arithmetic has already been handled. The procedure applies the discount first, then the tax to the discounted price. "
+            "Explain only the requested implementation and validation approach. Avoid repeating any monetary amounts or numeric calculations. "
+            "Use words instead of digits for any quantities.")
+    return verified, task
+
 
 def exact_word_problem(text):
     if len(text) > 512:

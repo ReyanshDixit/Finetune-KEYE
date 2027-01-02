@@ -263,12 +263,16 @@ class SecurityRuntimeTests(unittest.TestCase):
 
     def test_native_raw_poll_normalized_and_echo_rejected_without_releasing_card(self):
         from orchestrator.ollama_backend import ModelUnavailableError
-        prompt = "Create an interactive poll asking which language to study next with four options."
+        prompt = "Create an interactive poll asking which language to study next with exactly four options. Include one short rationale for each."
         raw = json.dumps({"question": "Which language?", "options": ["Python", "Java", "Rust", "Go"]})
         req = {"prompt": prompt, "retrieval": False}
         runtime = self.native_fixture(raw)
         self.assertTrue(runtime.complete(req).text.startswith("```keye-choice"))
+        self.assertEqual(runtime.primary_model.last_kwargs["output_constraint"], "choice:4")
+        self.assertIn("bare JSON object", runtime.primary_model.last_kwargs["messages"][-1]["content"])
+        self.assertIn("Include exactly 4 options", runtime.primary_model.last_kwargs["messages"][-1]["content"])
         self.assertIn("keye-choice", "".join(runtime.stream_sse(req, "r", "m")))
+        self.assertEqual(runtime.primary_model.last_kwargs["output_constraint"], "choice:4")
         invalid = json.dumps({"question": prompt, "options": ["Python", "Java", "Rust", "Go"]})
         runtime = self.native_fixture(invalid)
         with self.assertRaises(ModelUnavailableError):
@@ -277,6 +281,20 @@ class SecurityRuntimeTests(unittest.TestCase):
         self.assertIn("candidate_format", events)
         self.assertNotIn("keye-choice", events)
         self.assertNotIn("Create an interactive poll asking", events)
+
+    def test_native_readable_flowchart_keeps_validation_and_discloses_prose_limit(self):
+        prompt = "Create a readable flowchart for checking requests. Describe the failure paths in two paragraphs. Use a flowchart rather than an unrelated code sample."
+        graph = {"nodes": [{"id": "A", "label": "Receive request"}, {"id": "B", "label": "Reject invalid request"}],
+                 "edges": [{"from": "A", "to": "B", "label": "Invalid"}]}
+        runtime = self.native_fixture(json.dumps(graph))
+        req = {"prompt": prompt, "retrieval": False}
+        answer = runtime.complete(req).text
+        self.assertTrue(answer.startswith("```keye-flow"))
+        self.assertIn("does not include separate explanatory paragraphs", answer)
+        self.assertEqual(runtime.primary_model.last_kwargs["output_constraint"], "flow")
+        events = "".join(runtime.stream_sse(req, "r", "m"))
+        self.assertIn("keye-flow", events)
+        self.assertIn("does not include separate explanatory paragraphs", events)
 
     def test_native_public_search_requires_cited_evidence_and_emits_verified_source(self):
         source = {"source_name": "mwmbl", "title": "Python", "excerpt": "Python is a programming language.",

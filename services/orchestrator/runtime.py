@@ -14,7 +14,7 @@ from context.tokens import count_tokens
 
 from .adapters import AdapterRegistry, AdapterSecurityError
 from .answer_presentation import LeadingPresentation, presentation_prefixes, json_object_requested, unwrap_json_object
-from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count
+from .interactive_formats import response_format_guidance, candidate_format_guidance, POLL_GUIDANCE, FLOW_GUIDANCE, POLL_SELECTION_GUIDANCE, requested_choice_count, native_flow_prose_limitation
 from .candidate_constraints import (explicit_roman_prompt, output_constraint, ROMAN_GUIDANCE,
                                      GROUNDED_GUIDANCE, native_grounded_ids, decode_grounded_answer,
                                      standalone_greeting, greeting_output_valid, GREETING_GUIDANCE)
@@ -50,7 +50,8 @@ from .document_context import request_document, snippet as document_snippet, SOU
 from .models import ModelSelectionError, load_catalog, resolve_model_id
 from .retrieval import candidate_public_search, local_references, retrieve_snippets, search_and_fetch, valid_source, web_results_to_snippets
 from .turns import PUBLIC_KEYE_NAME, gemma_identity_reply, resolve_turn
-from .reasoning import CITATION_UNVERIFIED, retrieved_urls_only, exact_calculation
+from .reasoning import (CITATION_UNVERIFIED, retrieved_urls_only, exact_calculation, split_discount_explanation,
+                        display_calculation_explanation)
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
 from .routing import ModelRouter
@@ -322,6 +323,7 @@ class Runtime:
         format_hint = None
         native_roman = False
         native_flow = False
+        native_choice = False
         native_greeting = False
         choice_selection = None
         if self.model_one_mode:
@@ -375,6 +377,15 @@ class Runtime:
             native_greeting = bool(native_plain and not format_hint and standalone_greeting(prompt))
             model_format_hint = format_hint
             native_flow = bool(native_plain and format_hint == FLOW_GUIDANCE)
+            native_choice = bool(native_plain and format_hint == POLL_GUIDANCE)
+            if native_choice:
+                model_format_hint = format_hint.replace(
+                    "produce one complete Markdown fence labeled keye-choice, containing only JSON",
+                    "produce only a bare JSON object, without Markdown fences,"
+                ).replace(" Close the fence.", " The application wraps this object in the requested interactive fence.")
+                count = requested_choice_count(prompt)
+                if count is not None:
+                    model_format_hint += f" Include exactly {count} options."
             if native_flow:
                 model_format_hint = format_hint.replace(
                     "produce one complete Markdown fence labeled keye-flow containing only JSON",
@@ -390,8 +401,10 @@ class Runtime:
                        + request.get("_prefix", "")),
             "prompt": user_prompt,
             "raw_prompt": prompt,
+            **({"calculation_explanation": True} if request.get("_calculation_explanation") else {}),
             **({"native_roman": True} if native_roman else {}),
             **({"native_flow": True} if native_flow else {}),
+            **({"native_choice": True} if native_choice else {}),
             **({"native_greeting": True} if native_greeting else {}),
             "interactive_format": ("choice" if format_hint == POLL_GUIDANCE else
                                    "flow" if format_hint == FLOW_GUIDANCE else
@@ -992,6 +1005,13 @@ class Runtime:
             calculated = exact_calculation(task)
             if calculated is not None:
                 route, prefix, task = "calculation", calculated, ""
+        if (self.backend == "gemma-native" and route == "primary" and allow_bounded
+                and request.get("task", "answer") == "answer" and not request.get("summary") and not request.get("query")):
+            compound = split_discount_explanation(task)
+            if compound is not None:
+                verified, explanation = compound
+                return dict(request, prompt=explanation, messages=history, retrieval=False,
+                            use_web=False, _prefix=verified, _calculation_explanation=True), None
         # The standalone creator attribution may be phrased by the pinned local
         # model, but the complete answer must pass the exact factual validator.
         if (route == "identity" and not task and self.tuned and self.backend == "ollama"
@@ -1113,6 +1133,8 @@ class Runtime:
             if text is None:
                 usage["completion_tokens"] = count_tokens(CITATION_UNVERIFIED)
                 return RuntimeResult(CITATION_UNVERIFIED, usage, "guard", False, context)
+        if req.get("calculation_explanation"):
+            text = display_calculation_explanation(text)
         if self.model_one_mode:
             text = LeadingPresentation(presentation_prefixes(req)).feed(text, done=True)
             if (req.get("plan", {}).get("candidate_rag") or req.get("plan", {}).get("agentic_retrieval")) and generated.get("finish_reason") != "stop":
@@ -1127,6 +1149,8 @@ class Runtime:
                     raise ModelUnavailableError(CANDIDATE_FORMAT_ERROR, retryable=True)
                 text = normalize_interactive_json(text, kind, req.get("choice_selection"), req.get("choice_count"),
                                                   candidate=self.candidate_security_audit is not None, raw_prompt=req.get("raw_prompt"))
+                if req.get("native_flow") and native_flow_prose_limitation(req.get("raw_prompt")):
+                    text += "\n\nThe interactive flowchart format does not include separate explanatory paragraphs."
             usage["completion_tokens"] = count_tokens(text)
         if self.candidate_security_audit is not None:
             from optimize_security import inspect_candidate_output
@@ -1592,6 +1616,8 @@ class Runtime:
                     text = finalized
             elif security_turn:
                 from optimize_security import inspect_candidate_output
+                if req.get("calculation_explanation"):
+                    text = req["prefix"] + display_calculation_explanation(text.removeprefix(req["prefix"]))
                 finalized = self._finalize_model_one_text(text, req)
                 if json_object_requested(req):
                     finalized = unwrap_json_object(finalized)
@@ -1602,6 +1628,8 @@ class Runtime:
                         return
                     finalized = normalize_interactive_json(finalized, kind, req.get("choice_selection"), req.get("choice_count"),
                                                            candidate=True, raw_prompt=req.get("raw_prompt"))
+                    if req.get("native_flow") and native_flow_prose_limitation(req.get("raw_prompt")):
+                        finalized += "\n\nThe interactive flowchart format does not include separate explanatory paragraphs."
                 checked = inspect_candidate_output(finalized, prompt_text=self.system_prompt, audit=self.candidate_security_audit)
                 text = checked.text
                 yield delta_event(message_id, text)

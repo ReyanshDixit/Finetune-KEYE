@@ -26,7 +26,8 @@ class CandidateConstraintTests(unittest.TestCase):
             self.assertEqual(output_constraint({"task": "answer", "raw_prompt": prompt, "native_roman": True}), {})
 
     def test_flow_schema_narrowly_applied(self):
-        for prompt in ("Create a flowchart for signing up.", "Draw a flowchart for checking a shipment."):
+        for prompt in ("Create a flowchart for signing up.", "Draw a flowchart for checking a shipment.",
+                       "Create a readable flowchart for checking a shipment. Describe failures in two paragraphs."):
             self.assertEqual(candidate_format_guidance(prompt), FLOW_GUIDANCE)
             req = {"task": "answer", "raw_prompt": prompt, "interactive_format": "flow", "native_flow": True}
             self.assertEqual(output_constraint(req), {"output_constraint": "flow"})
@@ -38,6 +39,28 @@ class CandidateConstraintTests(unittest.TestCase):
         for prompt in ("Explain what a flowchart does.", "Draw a flowchart as Mermaid.",
                        "Create a poll with four options.", "Draw a flowchart. Return only raw JSON."):
             self.assertNotEqual(candidate_format_guidance(prompt), FLOW_GUIDANCE)
+
+    def test_choice_schema_fixed_count_and_format_guards(self):
+        req = {"task": "answer", "raw_prompt": "Create a poll with exactly four options.",
+               "interactive_format": "choice", "native_choice": True, "choice_count": 4}
+        self.assertEqual(output_constraint(req), {"output_constraint": "choice:4"})
+        schema = generation_fields("choice:4")["response_format"]["schema"]
+        self.assertEqual(set(schema["required"]), {"question", "options"})
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(schema["properties"]["options"]["minItems"], 4)
+        self.assertEqual(schema["properties"]["options"]["maxItems"], 4)
+        self.assertEqual(schema["properties"]["options"]["items"]["maxLength"], 120)
+        default = generation_fields("choice")["response_format"]["schema"]["properties"]["options"]
+        self.assertEqual((default["minItems"], default["maxItems"]), (2, 5))
+        for blocker in ({"choice_count": 6}, {"choice_count": True}, {"native_choice": False},
+                        {"prefix": "x"}, {"snippets": ["x"]}, {"sources": ["x"]},
+                        {"plan": {"search": True}}, {"visual_observation": True},
+                        {"document_attachment": True}, {"task": "summarize"},
+                        {"raw_prompt": "Return only a JSON object."}):
+            self.assertEqual(output_constraint({**req, **blocker}), {})
+        for constraint in ("choice:1", "choice:6", "choice:04", "choice:4,5"):
+            with self.assertRaises(ValueError):
+                generation_fields(constraint)
 
     def test_grounded_schema_binds_retained_ids_and_rejects_fabricated_markup(self):
         req = {"task": "answer", "raw_prompt": "Search the web for NASA Artemis", "plan": {"native_public_search": True},
