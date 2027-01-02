@@ -104,7 +104,7 @@ def main():
     parser.add_argument("--config", type=Path, help="Absolute local owner-only JSON configuration")
     parser.add_argument("--verify-only", action="store_true", help="Check private artifact digests without starting a server")
     parser.add_argument("--install", action="store_true", help="Install locked frontend dependencies if missing")
-    parser.add_argument("--tuning", choices=("baseline", "compact", "chat", "agent"),
+    parser.add_argument("--tuning", choices=("baseline", "compact", "local-long", "chat", "agent"),
                         help="Opt in to hardware-gated native inference tuning")
     args = parser.parse_args()
     if args.verify_only and args.install:

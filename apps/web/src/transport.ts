@@ -74,7 +74,7 @@ export function encodeChatRequest(messages: readonly ChatMessage[], retrieval?: 
     throw new TransportError('Response effort must be Low, Medium or High, and is available only for text messages without attachments.', false);
   }
   if (profile !== undefined && !isNativeProfile(profile)) throw new TransportError('Invalid local KeyE profile.', false);
-  const native = nativeContext === 2048 || nativeContext === 32768 || nativeContext === 65536 || profile !== undefined;
+  const native = nativeContext === 2048 || nativeContext === 4096 || nativeContext === 32768 || nativeContext === 65536 || profile !== undefined;
   const bodyLimit = nativeContext === 32768 || nativeContext === 65536 ? nativeContext * 4 : CHAT_BODY_MAX_BYTES;
   if (native && messages.at(-1)!.content.length > 32768) throw new TransportError('The current message exceeds the 32,768-character security limit. Split it into separate messages.', false);
   const adapter = profile === undefined ? undefined : PROFILE_ADAPTERS[profile];

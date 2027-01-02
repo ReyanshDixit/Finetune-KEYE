@@ -288,22 +288,26 @@ class NativeGemmaBackend:
                     draft_path = required_path("KEYE_GEMMA_MTP_DRAFT")
                 if draft_path is not None:
                     draft_path = Path(draft_path)
-                    if (profile not in {"full-q4", "full-q5"} or mode == "baseline"
+                    if (profile not in {"full-q4", "full-q5"} or mode in {"baseline", "local-long"}
                             or not draft_path.is_absolute() or draft_path.is_symlink()
                             or draft_path.resolve().is_relative_to(ROOT)):
                         raise ValueError("Draft requires an explicit tuned full-candidate profile and private local path")
                     validate_file(draft_path, DRAFT_SIZE, DRAFT_SHA256)
                 ram = None
                 snapshot = memory_snapshot()
-                if mode in {"chat", "agent"} or draft_path is not None:
+                if mode in {"local-long", "chat", "agent"} or draft_path is not None:
                     ram = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"],
                                                       text=True, timeout=3))
-                tuning = NativeTuning.select(mode, cores, ram_bytes=ram, free_percent=snapshot[0])
-                if draft_path is not None:
-                    minimum = (18 if mode == "agent" else 14) * GIB
-                    if ram < 24 * GIB or ram * snapshot[0] < minimum * 100:
-                        raise ValueError("Insufficient conservative headroom for the optional MTP drafter")
-                help_text = "" if mode == "baseline" else subprocess.check_output(
+                def select_with_headroom(free_percent):
+                    selected = NativeTuning.select(mode, cores, ram_bytes=ram, free_percent=free_percent)
+                    if draft_path is not None:
+                        minimum = (18 if mode == "agent" else 14) * GIB
+                        if ram < 24 * GIB or ram * free_percent < minimum * 100:
+                            raise ValueError("Insufficient conservative headroom for the optional MTP drafter")
+                    return selected
+
+                tuning = select_with_headroom(snapshot[0])
+                help_text = "" if mode in {"baseline", "local-long"} else subprocess.check_output(
                     [str(server), "--help"], text=True, stderr=subprocess.STDOUT, timeout=10, env=native_env())
                 tuning_args = tuning.native_args(help_text, draft=draft_path)
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
@@ -314,7 +318,12 @@ class NativeGemmaBackend:
                     "--parallel", "1", "--alias", MODEL,
                     "--reasoning", "off", "--reasoning-budget", "0", "--jinja",
                     "--no-webui", "--no-context-shift", "--log-disable", "--api-key-file", str(key_path)]
-            check_memory(memory_snapshot(), startup=True)
+            final_snapshot = memory_snapshot()
+            check_memory(final_snapshot, startup=True)
+            try:
+                select_with_headroom(final_snapshot[0])
+            except ValueError as exc:
+                raise fail("Native tuning preflight failed: " + str(exc)) from exc
             process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, env=native_env())
             instance = cls(process, port, key, profile, tuning=tuning)

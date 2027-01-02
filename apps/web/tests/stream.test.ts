@@ -41,6 +41,17 @@ describe('merged stream contract', () => {
     expect(schedule).toHaveBeenCalledTimes(1); expect(emit).not.toHaveBeenCalled(); callback!(0); expect(emit).toHaveBeenCalledWith('abc');
     batch.push('d'); batch.flush(); expect(emit).toHaveBeenCalledWith('d'); batch.push('gone'); batch.discard(); expect(emit).toHaveBeenCalledTimes(2);
   });
+  it('renders the first real delta immediately, then batches subsequent text without changing order', () => {
+    let callback: FrameRequestCallback | undefined; const emit = vi.fn(); const cancel = vi.fn();
+    const schedule = vi.fn((cb: FrameRequestCallback) => { callback = cb; return 7; });
+    const batch = frameBatch(emit, schedule, cancel, true);
+    batch.push(''); expect(emit).not.toHaveBeenCalled();
+    batch.push('first'); expect(emit).toHaveBeenCalledExactlyOnceWith('first'); expect(schedule).not.toHaveBeenCalled();
+    batch.push(' second'); batch.push(' third'); expect(schedule).toHaveBeenCalledTimes(1);
+    callback!(0); expect(emit).toHaveBeenLastCalledWith(' second third');
+    batch.push(' final'); batch.flush(); expect(emit.mock.calls.flat().join('')).toBe('first second third final');
+    batch.push(' discarded'); batch.discard(); expect(emit.mock.calls.flat().join('')).toBe('first second third final');
+  });
   it('replays a partial fixture and aborts promptly without a terminal frame', async () => {
     const c = new AbortController(); const frames = []; for await (const f of mockFrames('partial', c.signal, 0)) frames.push(f.event);
     expect(frames).toEqual(['message.start', 'message.delta']); const iterator = mockFrames('success', c.signal, 500); const next = iterator.next(); c.abort(); await expect(next).rejects.toMatchObject({ name: 'AbortError' });

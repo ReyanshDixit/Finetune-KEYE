@@ -177,6 +177,7 @@ POLL_GUIDANCE = (
     "Write a new, direct question addressed to the user, not a copy of their instruction. "
     "Use any options explicitly supplied; otherwise generate relevant choices. "
     "When the user asks for a rationale for each option, include its concise rationale within that option label. "
+    "Keep labels natural. Length limits are instructions, not text to print: do not append word or character counts. "
     "Match the requested language and script. No markup, links or answer reveal. Close the fence."
 )
 POLL_SELECTION_GUIDANCE = (

@@ -75,3 +75,12 @@ it('keeps an older matching pair under wire pressure within the first eight comp
   expect(JSON.parse(body).messages).toEqual([first, history[1], history.at(-1)]);
   expect(omittedTurns).toBe(1);
 });
+
+it('recognizes a verified 4096-token native runtime without widening the wire or message security limit', () => {
+  const history = Array.from({ length: 9 }, (_, i) => [user(`Question ${i}`), assistant(`Answer ${i}`)]).flat();
+  history.push(user('Current question'));
+  const request = encodeChatRequest(history, false, undefined, undefined, 4096);
+  expect(JSON.parse(request.body).messages.length).toBeLessThanOrEqual(17);
+  expect(request.omittedTurns).toBeGreaterThan(0);
+  expect(() => encodeChatRequest([user('x'.repeat(32769))], false, undefined, undefined, 4096)).toThrow(/security limit/);
+});

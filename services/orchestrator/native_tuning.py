@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 
-CONTEXTS = {"baseline": 2048, "compact": 2048, "chat": 32768, "agent": 65536}
+CONTEXTS = {"baseline": 2048, "compact": 2048, "local-long": 4096, "chat": 32768, "agent": 65536}
 GIB = 1024 ** 3
 DRAFT_SIZE = 170194016
 DRAFT_SHA256 = "48a801d2ea0ff2c1cd6617f26c06a9bd7c876e90168a6d4494cdbbcd7e5963fb"
@@ -25,21 +25,24 @@ class NativeTuning:
         if type(physical_cores) is not int or not 1 <= physical_cores <= 32:
             raise ValueError("Unsupported native physical core count")
         context = CONTEXTS[mode]
-        if mode in {"chat", "agent"}:
-            minimum_ram = (24 if mode == "chat" else 32) * GIB
-            minimum_headroom = (12 if mode == "chat" else 16) * GIB
+        if mode in {"local-long", "chat", "agent"}:
+            minimum_ram, minimum_headroom = {
+                "local-long": (16 * GIB, 10 * GIB),
+                "chat": (24 * GIB, 12 * GIB),
+                "agent": (32 * GIB, 16 * GIB),
+            }[mode]
             if (type(ram_bytes) is not int or ram_bytes < minimum_ram
                     or type(free_percent) is not int or not 0 <= free_percent <= 100
                     or ram_bytes * free_percent < minimum_headroom * 100):
                 raise ValueError("Requested context lacks conservative memory headroom; choose compact or baseline")
-        return cls(mode, context, physical_cores if mode == "baseline" else max(1, physical_cores // 2),
+        return cls(mode, context, physical_cores if mode in {"baseline", "local-long"} else max(1, physical_cores // 2),
                    mode in {"chat", "agent"})
 
     def native_args(self, help_text="", *, draft=None):
         args = ["--ctx-size", str(self.context), "--threads", str(self.threads)]
-        if self.mode == "baseline":
+        if self.mode in {"baseline", "local-long"}:
             if draft is not None:
-                raise ValueError("Draft models require an explicit tuned profile")
+                raise ValueError("Draft models require an explicit compact, chat or agent tuned profile")
             return args + ["--n-gpu-layers", "0"]
         required = ["--flash-attn", "--cache-type-k", "--cache-type-v"]
         if self.auto_gpu:
@@ -75,7 +78,7 @@ def selected_mode(environ=None):
     environ = os.environ if environ is None else environ
     mode = environ.get("KEYE_NATIVE_TUNING", "baseline")
     if mode not in CONTEXTS:
-        raise ValueError("KEYE_NATIVE_TUNING must be baseline, compact, chat or agent")
+        raise ValueError("KEYE_NATIVE_TUNING must be baseline, compact, local-long, chat or agent")
     return mode
 
 

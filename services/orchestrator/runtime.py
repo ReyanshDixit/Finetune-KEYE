@@ -55,7 +55,7 @@ from .reasoning import (CITATION_UNVERIFIED, retrieved_urls_only, exact_calculat
 from privacy import contains_sensitive, redact
 from tools.web_search import _clean_query
 from .routing import ModelRouter
-from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE
+from tools.planner import independent_task, is_search_followup, plan_query, public_lookup_candidate, smalltalk_reply, PUBLIC_OWNERSHIP_GUIDANCE, EXPLICIT_EXTERNAL_LOOKUP
 from .safety import (
     CircuitBreaker,
     CircuitOpenError,
@@ -439,6 +439,24 @@ class Runtime:
             "safety_margin": request.get("safety_margin", self.safety_margin),
         }
 
+    def _validated_local_choice(self, request):
+        if (not self.model_one_mode or not (self.tuned or self.candidate_security_audit is not None)
+                or request.get("retrieval") not in (None, False)
+                or any(request.get(key) for key in ("snippets", "visual_observation", "document_attachment",
+                                                     "summary", "query", "_prefix"))
+                or request.get("task", "answer") != "answer"):
+            return None
+        prompt, history = self._history_and_prompt(request)
+        if (inspect_user_text(prompt) or contains_fence_escape(prompt) or is_search_followup(prompt)
+                or plan_query(prompt, history=history)["search"]
+                or EXPLICIT_EXTERNAL_LOOKUP.search(prompt)
+                or re.match(r"^\s*(?:please\s+)?(?:search\s+|find\s+sources\s+for\s+)", prompt, re.I)):
+            return None
+        history, flagged = sanitize_history_messages(history)
+        if flagged:
+            return None
+        return choice_selection_context(prompt, history, candidate=self.candidate_security_audit is not None)
+
     def _collect_snippets(self, request, prompt):
         document = request_document(self, request)
         if document is not None:
@@ -455,6 +473,8 @@ class Runtime:
         sources = []
         search_status = None
         plan = {"search": False, "fetch": False, "forced": False, "reasons": [], "query": prompt}
+        if self._validated_local_choice(request) is not None:
+            return [], sources, search_status, plan
         snippets = list(request.get("snippets") or ())
         flag = request.get("retrieval")
         local = snippets
@@ -1357,8 +1377,8 @@ class Runtime:
             return
         search_on = False
         if self.model_one_mode and isinstance(request, dict):
-            record = resolve_model_id(model, self.catalog)
-            model = record["id"]
+            model = resolve_model_id(model, self.catalog)["id"]
+        if self.model_one_mode and isinstance(request, dict) and self._validated_local_choice(request) is None:
             prompt, _history = self._history_and_prompt(request)
             plan = plan_query(prompt, retrieval=request.get("retrieval"), history=_history)
             search_on = bool(plan.get("search")) and request.get("retrieval") is not False

@@ -170,33 +170,58 @@ def _provider_lookup(query, provider, *, audit=None):
     return retrieve_provider(query, provider=provider, audit=audit)
 
 
+_PRESENTATION_COUNT = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3})"
+_PRESENTATION_SUFFIX = re.compile(
+    r"(?:[.!?]\s+|[,;]\s*|\s+and\s+)(?:please\s+)?(?:"
+    r"(?:answer|explain|respond|summari[sz]e|write)\s+(?:(?:it|this|the answer)\s+)?"
+    r"(?:in|using)\s+(?:exactly\s+)?" + _PRESENTATION_COUNT
+    + r"\s+(?:(?:short|clear|concise|simple|brief|detailed)\s+){0,3}"
+    r"(?:sentences?|paragraphs?|words?|bullet points?)|"
+    r"(?:include|provide|give|cite)\s+(?:exactly\s+)?(?:" + _PRESENTATION_COUNT
+    + r"\s+)?(?:citations?|sources?|references?))\s*[.!?]?\s*$", re.I)
+
+
+def _lookup_prompt(prompt):
+    text = prompt.strip()
+    for _ in range(3):
+        match = _PRESENTATION_SUFFIX.search(text)
+        if match is None or not text[:match.start()].strip():
+            break
+        text = text[:match.start()].rstrip()
+    return text
+
+
 def _web(query, raw_prompt, *, audit=None):
     providers = _provider_names()
     if not providers:
         return {"results": [], "search_reason": "disabled", "attempted": False}
     if re.fullmatch(r"(?:please\s+)?search\s+wikipedia\s+for\s+[^?!;\r\n]+[?!.]?", raw_prompt.strip(), re.I):
         providers = ("wikipedia",)
+    groups = (providers[:1], providers[1:]) if providers[0] == "searxng" and len(providers) > 1 else (providers,)
     deadline = monotonic() + NATIVE_SEARCH_SECONDS
     attempted = False
     reason = "provider"
-    for index, provider in enumerate(providers):
+    for index, group in enumerate(groups):
         remaining = deadline - monotonic()
         if remaining <= 0:
             reason = "deadline"
             break
-        entered = Event()
-        def run(selected=provider, admission=entered):
-            admission.set()
-            payload = (_provider_lookup(query, selected, audit=audit) if audit is not None
-                       else _provider_lookup(query, selected))
-            if not isinstance(payload, dict) or payload.get("status") != "ok":
-                return None
-            rows = _checked_rows(payload.get("results"), audit, query=query, provider=selected)
-            return dict(payload, results=rows)
-        payload = race_search([run], seconds=min(NATIVE_SEARCH_SECONDS, remaining / (len(providers) - index)))
-        attempted = attempted or entered.is_set()
+        admissions = [Event() for _ in group]
+        def job(selected, admission):
+            def run():
+                admission.set()
+                payload = (_provider_lookup(query, selected, audit=audit) if audit is not None
+                           else _provider_lookup(query, selected))
+                if not isinstance(payload, dict) or payload.get("status") != "ok":
+                    return None
+                rows = _checked_rows(payload.get("results"), audit, query=query, provider=selected)
+                return dict(payload, provider=selected, results=rows)
+            return run
+        payload = race_search([job(provider, admission) for provider, admission in zip(group, admissions)],
+                              seconds=min(NATIVE_SEARCH_SECONDS, remaining / (len(groups) - index)))
+        attempted = attempted or any(admission.is_set() for admission in admissions)
         if payload.get("status") == "ok":
-            return {"results": payload["results"], "attempted": attempted, "provider": provider}
+            return {"results": payload["results"], "attempted": attempted, "provider": payload["provider"]}
         if payload.get("search_reason") in {"deadline", "capacity"}:
             reason = payload["search_reason"]
     return {"results": [], "search_reason": reason, "attempted": attempted}
@@ -210,7 +235,9 @@ def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
     from optimize_rag import _screen_public_query
     try:
         _screen_public_query(prompt)
-        query = _native_public_query(plan["query"] or prompt, prompt)
+        lookup = _lookup_prompt(prompt)
+        query_plan = plan_query(lookup) if lookup != prompt.strip() else plan
+        query = _native_public_query(query_plan["query"] or lookup, lookup)
         query = _clean_query(checked_public_query(_screen_public_query(query)))
     except (ValueError, OSError):
         return result
@@ -229,7 +256,7 @@ def retrieve_evidence(request, prompt, plan, *, fake_mode=False, audit=None):
             return dict(result, results=rows, route="knowledge")
     if fake_mode or request.get("use_web", True) is False:
         return result
-    web = _web(query, prompt, audit=audit)
+    web = _web(query, lookup, audit=audit)
     return dict(result, results=web["results"], web_attempted=web["attempted"],
                 route="web" if web["results"] else "unavailable",
                 search_reason=web.get("search_reason"), provider=web.get("provider"))

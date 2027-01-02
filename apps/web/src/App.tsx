@@ -220,7 +220,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
           throw Error();
         } else if (status.status === 'ok') setProfileState(null);
         if (status.status !== 'ok') throw Error();
-        setNativeContext(status.mode === "gemma-native" ? ([2048, 32768, 65536].includes(status.model_context_window ?? 0) ? status.model_context_window : 2048) : undefined);
+        setNativeContext(status.mode === "gemma-native" ? ([2048, 4096, 32768, 65536].includes(status.model_context_window ?? 0) ? status.model_context_window : 2048) : undefined);
         setSearchConfigured(status.mode !== 'gemma-native' || status.web_search_configured === true);
         updateEffortLevels(status.mode === 'ollama' ? status.effort_levels : undefined);
         const localAttachments = import.meta.env.MODE !== 'keye-mobile';
@@ -443,7 +443,7 @@ export function App({ transport = runtimeTransport }: { transport?: ChatTranspor
     }));
     let wireId: string | undefined; let terminal = false; let received = false;
     const apply = (fn: (m: Message) => Message) => { if (run.current === controller) update(conversation, assistantId, fn); };
-    const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })));
+    const batch = frameBatch(text => apply(m => ({ ...m, text: m.text + text, status: 'streaming' })), requestAnimationFrame, cancelAnimationFrame, true);
     try {
       for await (const frame of transport.stream(request, controller.signal, attached ? { visual_observation: attached } : attachedDocument ? { document_attachment: attachedDocument.attachment } : web === 'auto' && searchConfigured ? undefined : false, omittedTurns => apply(m => ({ ...m, contextOmittedTurns: omittedTurns })), requestEffort, requestProfile, nativeContext)) {
         if (controller.signal.aborted || run.current !== controller) break;
