@@ -163,6 +163,9 @@ h1 { margin: 0; color: var(--accent); font-size: 17px; font-weight: 700; overflo
 }
 .user-text, .stream-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message.assistant { width: 100%; padding: 0; }
+.text-caret { display: inline-block; width: 0.08em; min-width: 1px; height: 1em; margin-inline-start: 0.04em; background: currentColor; vertical-align: text-bottom; animation: text-caret 850ms steps(1, end) infinite; }
+@keyframes text-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .text-caret { display: none; } }
 .message-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; color: var(--muted); font-size: 12px; font-weight: 450; }
 .status.loading, .status.streaming { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .loading-dots { display: inline-flex; align-items: center; gap: 4px; }

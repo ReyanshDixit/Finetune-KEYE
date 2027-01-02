@@ -6,6 +6,7 @@ import { ResponseEffortSelector, type EffortChoice } from './ResponseEffortSelec
 import { VisionPanel } from './VisionPanel';
 import { PHOTO_ACCEPT } from './photoAttachment';
 import { StreamingMessage } from './CodeBlock';
+import { useTypewriter } from './typewriter';
 import type { ChoiceHandler, ChoiceSelection } from './ChoiceCard';
 import { VideoFramesPanel } from './VideoFramesPanel';
 import { clearHistory, HISTORY_KEY, HistoryConflict, readHistory, writeHistory } from './history';
@@ -45,6 +46,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
   const assistant = m.role === 'assistant';
   const repositoryTree = assistant && repositoryTreeRequested(userPrompt);
   const streaming = m.status === 'streaming' || m.status === 'loading';
+  const reveal = useTypewriter(m.text, m.status, assistant);
   const activity = streaming && activeTool(m.tools);
   const waiting = assistant && streaming && !m.text;
   return <article data-model={m.model} className={`message ${m.role}`} aria-label={`${assistant ? 'Rey' : 'You'} message`} aria-busy={assistant && streaming}>
@@ -53,7 +55,7 @@ const Bubble = memo(function Bubble({ message: m, formatter: Formatter, onChoice
     {m.contextOmittedTurns ? <p className="notice" role="status">{m.contextOmittedTurns} earlier {m.contextOmittedTurns === 1 ? 'turn was' : 'turns were'} omitted from this request; your chat history is unchanged.</p> : null}
     <div className="message-content">
       {activity && <p className="tool-status">{activity}…</p>}
-      {m.text && (assistant ? streaming ? <StreamingMessage text={m.text} repositoryTree={repositoryTree} /> : Formatter ? <Formatter text={m.text} repositoryTree={repositoryTree} allowSources={m.allowSources !== false} showSourcePanel={false} showChoices={m.status === 'complete'} showFlows={m.status === 'complete'} choiceSelection={m.choiceSelection} onChoice={m.status === 'complete' && onChoice ? choose : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
+      {m.text && (assistant ? reveal.pending || reveal.caret ? <><span className="sr-only">{m.text}</span><p className="stream-text typewriter-text" data-slot="text-animate" aria-hidden="true">{reveal.text}<span className="text-caret" /></p></> : streaming ? <StreamingMessage text={m.text} repositoryTree={repositoryTree} /> : Formatter ? <Formatter text={m.text} repositoryTree={repositoryTree} allowSources={m.allowSources !== false} showSourcePanel={false} showChoices={m.status === 'complete'} showFlows={m.status === 'complete'} choiceSelection={m.choiceSelection} onChoice={m.status === 'complete' && onChoice ? choose : undefined} /> : <PlainMessage text={m.text} /> : <p className="user-text">{m.text}</p>)}
     </div>
     {m.error && <p className="error" role="alert">{m.error}{m.retryable === false ? ' This request cannot be retried; edit the last message.' : ' Retry is available.'}</p>}
     {m.status === 'partial' && <p className="notice">The response was cut off. Any received text is preserved. {m.retryable === false ? 'Edit the last message to continue.' : 'Retry to start again.'}</p>}
